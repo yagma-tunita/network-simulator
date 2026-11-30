@@ -2582,6 +2582,10 @@ Conventions:
 - Build Windows Lua objects under `win/` and remove shell-specific directory
   creation from the normal build path; CI now drives MinGW from PowerShell with
   the MinGW bin directory on PATH.
+- Replaced `Makefile.win` with `win/build.ps1`: Windows builds, Go tool builds,
+  and Go tests now run entirely from PowerShell with no cmd/MSYS make recipes.
+- Disable ASan leak detection on macOS (`ASAN_OPTIONS=detect_leaks=0`), which
+  does not support it; Linux keeps leak detection enabled.
 
 ---
 

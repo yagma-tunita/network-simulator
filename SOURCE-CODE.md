@@ -10,7 +10,7 @@ everything needed to build the same program:
 
 - `core/`, `device/`, `link/`, `engine/`, `topo/`, `app/`, `script/`, `win/`
 - `third_party/lua/` (bundled Lua 5.4.6, MIT)
-- `Makefile`, `Makefile.win`, `CMakeLists.txt`
+- `Makefile`, `win/build.ps1`, `CMakeLists.txt`
 - docs, tests, and licensing files
 
 If you received a binary without access to the corresponding source, contact the

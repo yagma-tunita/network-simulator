@@ -315,8 +315,9 @@ Internet/
 ├── examples/                # runnable example scenes and scripts
 ├── docs/                    # man page + user guide
 ├── legacy/                  # archived GUI/web front ends (not built)
-├── Makefile                 # build system (make -> netsim)
-├── Makefile.win             # Windows CLI build (MinGW)
+├── Makefile                 # POSIX build system (make -> netsim)
+├── win/
+│   └── build.ps1            # PowerShell Windows build (MinGW, no cmd/make)
 ├── CMakeLists.txt           # alternative CMake build
 ├── .github/workflows/ci.yml # CI (gcc/clang + check + macOS + Windows)
 ├── .clang-tidy              # static-analysis config
@@ -704,10 +705,10 @@ subset is compiled (no `os`, `io`, `package`, or `debug`). See
 and licensing into `dist/yanas-net-<version>.tar.gz`. `make install
 PREFIX=/usr/local` installs `netsim` and `docs/netsim.1`.
 
-Native Windows build (MinGW-w64; Lua is bundled, no external Lua):
+Native Windows build (PowerShell + MinGW-w64; Lua is bundled):
 
-```sh
-mingw32-make -f Makefile.win   # -> netsim.exe (CLI)
+```powershell
+powershell -ExecutionPolicy Bypass -File win\build.ps1   # -> netsim.exe
 ```
 
 Both executables embed Lua 5.4 statically and carry an icon, version resource, and
@@ -1055,10 +1056,10 @@ make test                 # unit + fuzz (ASan/UBSan) + every scenario
 bash tests/run_tests.sh   # scenarios only
 ```
 
-On Windows, build with MinGW and run the PowerShell test runner:
+On Windows, build with the PowerShell script and run the PowerShell test runner:
 
 ```powershell
-mingw32-make -f Makefile.win
+powershell -ExecutionPolicy Bypass -File win\build.ps1
 powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1
 ```
 
@@ -1069,8 +1070,8 @@ Go tooling is optional (the simulator hot path remains C++17), organized into
 `cmd/` entry points plus `internal/` packages:
 
 ```powershell
-mingw32-make -f Makefile.win tools
-mingw32-make -f Makefile.win gotest
+powershell -ExecutionPolicy Bypass -File win\build.ps1 -Tools
+powershell -ExecutionPolicy Bypass -File win\build.ps1 -Gotest
 .\build\ynstress.exe -exe .\netsim.exe -repeat 2 -jobs 4
 .\build\ynpcap.exe capture.pcap
 ```

@@ -3,7 +3,7 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
 if (-not (Test-Path '.\netsim.exe')) {
-    throw 'netsim.exe not found; run: mingw32-make -f Makefile.win'
+    throw 'netsim.exe not found; run: powershell -ExecutionPolicy Bypass -File win\build.ps1'
 }
 
 $ErrorActionPreference = 'Continue'

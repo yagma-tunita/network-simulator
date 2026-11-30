@@ -70,12 +70,12 @@ jobs:
         with:
           msystem: MINGW64
           update: true
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-make
+          install: mingw-w64-x86_64-gcc
       - name: Build CLI (bundled Lua)
         shell: powershell
         run: |
           $env:Path = "C:\msys64\mingw64\bin;$env:Path"
-          mingw32-make -f Makefile.win
+          & .\win\build.ps1
       - name: Scenario tests (PowerShell)
         shell: powershell
         run: |

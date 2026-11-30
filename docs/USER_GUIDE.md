@@ -28,7 +28,7 @@ make
 Windows (PowerShell, MinGW-w64):
 
 ```powershell
-mingw32-make -f Makefile.win
+powershell -ExecutionPolicy Bypass -File win\build.ps1
 .\netsim.exe
 ```
 

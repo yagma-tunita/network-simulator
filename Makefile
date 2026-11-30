@@ -37,6 +37,11 @@ TARGET := netsim
 
 SANFLAGS := -std=c++17 -Wall -Wextra -Werror -O1 -g \
             -fsanitize=address,undefined -fno-omit-frame-pointer -iquote .
+ifeq ($(shell uname -s),Darwin)
+ASAN_ENV := ASAN_OPTIONS=detect_leaks=0
+else
+ASAN_ENV := ASAN_OPTIONS=detect_leaks=1
+endif
 
 UNIT_SRC := tests/unit/unit_tests.cpp
 UNIT_BIN := $(BUILD)/unit_tests
@@ -78,8 +83,8 @@ fuzz: $(FUZZ_BIN)
 	./$(FUZZ_BIN)
 
 san: $(UNIT_BIN) $(FUZZ_BIN)
-	ASAN_OPTIONS=detect_leaks=1 ./$(UNIT_BIN)
-	ASAN_OPTIONS=detect_leaks=1 ./$(FUZZ_BIN)
+	$(ASAN_ENV) ./$(UNIT_BIN)
+	$(ASAN_ENV) ./$(FUZZ_BIN)
 
 tidy:
 	@for f in $(LIB_SRCS) $(APP_SRCS); do \
@@ -92,7 +97,7 @@ dist: $(TARGET)
 	tar czf dist/yanas-net-$(VERSION).tar.gz \
 		--exclude='*.o' --exclude='*.a' --exclude='*.d' --exclude='dist' \
 		core device link engine topo netstack app script tests win docs examples third_party packaging tools \
-		CMakeLists.txt Makefile Makefile.win .github .clang-tidy .gitignore .gitattributes \
+		CMakeLists.txt Makefile .github .clang-tidy .gitignore .gitattributes \
 		$(TARGET) \
 		$(if $(wildcard netsim.exe),netsim.exe) \
 		README.md LICENSE COPYRIGHT THIRD_PARTY_NOTICES.md SOURCE-CODE.md \
@@ -132,8 +137,8 @@ pcapcheck: tools $(TARGET)
 	bash tests/pcap_conformance.sh
 
 test: $(UNIT_BIN) $(FUZZ_BIN) $(TARGET)
-	ASAN_OPTIONS=detect_leaks=1 ./$(UNIT_BIN)
-	ASAN_OPTIONS=detect_leaks=1 ./$(FUZZ_BIN)
+	$(ASAN_ENV) ./$(UNIT_BIN)
+	$(ASAN_ENV) ./$(FUZZ_BIN)
 	bash tests/run_tests.sh
 
 clean:

@@ -6,8 +6,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
-    & mingw32-make -f Makefile.win -B
-    if ($LASTEXITCODE -ne 0) { throw "build failed" }
+    & (Join-Path $root 'win\build.ps1')
+    if (-not (Test-Path (Join-Path $root 'netsim.exe'))) { throw "build failed" }
 
     $ver = (Get-Content VERSION -Raw).Trim()
     New-Item -ItemType Directory -Force -Path dist | Out-Null
@@ -21,7 +21,7 @@ try {
         $p = Join-Path $root $d
         if (Test-Path $p) { Copy-Item -Recurse -Force $p (Join-Path $stage $d) }
     }
-    $srcFiles = @('CMakeLists.txt','Makefile','Makefile.win','README.md','LICENSE','COPYRIGHT',
+    $srcFiles = @('CMakeLists.txt','Makefile','README.md','LICENSE','COPYRIGHT',
                   'THIRD_PARTY_NOTICES.md','SOURCE-CODE.md','CONTRIBUTING.md','SECURITY.md',
                   'VERSION','CHANGELOG.md','DEVELOPMENT_LOG.md','.clang-tidy','.gitignore','.gitattributes')
     foreach ($f in $srcFiles) {

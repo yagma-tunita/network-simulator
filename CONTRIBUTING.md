@@ -12,10 +12,11 @@ make test         # unit + fuzz (ASan/UBSan) + scenarios + CLI
 make check        # test + coverage gate + bounded soak + throughput floor
 ```
 
-Windows (MinGW-w64):
+Windows (PowerShell, MinGW-w64):
 
-```sh
-mingw32-make -f Makefile.win      # -> netsim.exe
+```powershell
+powershell -ExecutionPolicy Bypass -File win\build.ps1  # -> netsim.exe
+powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1
 ```
 
 Use `WERROR=0` if a different compiler emits warnings you are triaging.
