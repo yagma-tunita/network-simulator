@@ -2586,6 +2586,8 @@ Conventions:
   and Go tests now run entirely from PowerShell with no cmd/MSYS make recipes.
 - Disable ASan leak detection on macOS (`ASAN_OPTIONS=detect_leaks=0`), which
   does not support it; Linux keeps leak detection enabled.
+- Use Go 1.25 in CI; Go 1.22 test binaries on current macOS/Xcode abort with a
+  missing LC_UUID load command.
 
 ---
 
