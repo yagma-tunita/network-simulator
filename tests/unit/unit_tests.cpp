@@ -216,6 +216,14 @@ static void TestIpPacket()
     CHECK(IpPacket::TryFromBytes(b, out));
     CHECK(out == p);
 
+    IpPacket q(Ipv4("10.0.0.1"), Ipv4("10.0.0.2"), IpPacket::kUdp, data);
+    q.dscp = 46;
+    q.ecn = 2;
+    b = q.ToBytes();
+    CHECK(IpPacket::TryFromBytes(b, out));
+    CHECK(out.dscp == 46);
+    CHECK(out.ecn == 2);
+
     IpPacket f(Ipv4("10.0.0.1"), Ipv4("10.0.0.2"), IpPacket::kUdp,
                std::vector<uint8_t>(24, 0xAB));
     f.identification = 0x1234;

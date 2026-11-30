@@ -65,6 +65,7 @@ STP edge hardening (\fBset-stp-portfast\fR/\fBset-stp-bpdu-guard\fR),
 IPv6 router advertisements and SLAAC (\fBra\fR/\fBra-status\fR/\fBslaac\fR),
 IPv4 multicast groups and IGMP snooping
 (\fBigmp-join\fR/\fBmulticast-send\fR/\fBigmp-snooping\fR),
+QoS DSCP egress marking (\fBqos-mark\fR/\fBqos-status\fR),
 SNMPv2c GET agent (\fBsnmp\fR/\fBsnmp-get\fR),
 an ASCII
 \fBmap\fR, \fBhelp <command>\fR, and \fBgenerate tree\fR are also available.
@@ -102,7 +103,7 @@ Run a scene or script file.
 .SH FILES
 .TP
 .I *.yn
-Scene file (JSON) with devices, ports, IPv4/IPv6 addresses, links, STP/routing/gateway/ACL/NAT/SPAN/LLDP/SNMP/RA/SLAAC/VRRP/LACP/DHCP-snooping/IGMP/PBR/security/BGP settings, and an
+Scene file (JSON) with devices, ports, IPv4/IPv6 addresses, links, STP/routing/gateway/ACL/NAT/SPAN/LLDP/SNMP/RA/SLAAC/VRRP/LACP/DHCP-snooping/IGMP/PBR/QoS/security/BGP settings, and an
 optional layout array (ignored by the CLI).
 .TP
 .I *.txt

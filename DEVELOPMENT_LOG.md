@@ -2558,6 +2558,22 @@ Conventions:
 
 ---
 
+## Phase 157 — QoS DSCP marking (2026-11-30)
+
+- Added `qos-mark <router> <dev:idx> <dscp|off>` and `qos-status`.
+- Extended `IpPacket` to carry DSCP (high 6 bits of TOS) alongside ECN, with
+  round-trip unit coverage.
+- Routers apply the egress port mark after NAT/ACL processing; unmarked ports
+  add only one boolean check. Received UDP output reports `dscp=<value>`.
+- Marks persist as scene `qosMarks`; `state` exposes the per-port mark.
+- Added the `qos_mark` scenario (router egress mark visible at the receiver,
+  save/load).
+- Tests: 578 unit checks, 154 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 57.8% project-only (floor 54%);
+  soak and perf green; build artifacts preserved.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

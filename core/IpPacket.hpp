@@ -19,6 +19,7 @@ struct IpPacket
 
     uint8_t ttl = kDefaultTtl;
     uint8_t protocol = 0;
+    uint8_t dscp = 0;
     uint8_t ecn = 0;
     uint16_t identification = 0;
     bool dontFragment = false;

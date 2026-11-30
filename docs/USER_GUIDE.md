@@ -141,6 +141,8 @@ tcp-rack <device> on|off
 tcp-pacing <device> on|off
 tcp-port-range <device> <min> <max>
 ecn-mark <router> <dev:idx> on|off
+qos-mark <router> <dev:idx> <dscp|off>
+qos-status <router>
 dhcp-server <device> on <start> <end> <prefix> <gateway> [dns] | off
 dhcp-client <device> [port-index]
 dhcp-lease-time <device> <seconds>
@@ -318,7 +320,9 @@ Don't Fragment bit; an oversized datagram on a router path reports
 `icmp frag needed from <router> mtu=<bytes>`. Multicast: `igmp-join PC2
 239.1.1.1` joins a group, `multicast-send PC1 239.1.1.1 5000 hello` sends to it,
 and `igmp-snooping SW1 on` limits delivery to member ports; `igmp-status SW1`
-lists group memberships. Real TCP: `tcp-listen PC2 on 80`
+lists group memberships. QoS: `qos-mark R1 R1:1 46` remarks egress DSCP;
+`qos-status R1` shows configured marks, and receivers report `dscp=46`.
+Real TCP: `tcp-listen PC2 on 80`
 then `tcp-connect PC1 10.0.0.2 80 hello` performs a three-way handshake, sends
 the text reliably (RTO retransmission, congestion control), and the service
 echoes it back. `tcp-send PC1 more data` appends data on an established
@@ -369,8 +373,7 @@ records accept a per-RRset TTL, honored by clients and AXFR.
 `dns-update-check PC1 10.0.0.2 example.com host.example.com 10.0.0.9` sends a
 value-dependent prerequisite and reports `ok`, `prereq` or `nxdomain`. PTR is derived from A records
 (`dns-query PC1 10.0.0.2 5.0.0.10.in-addr.arpa PTR`), and MX records use
-`dns-mx SRV example.com 10 mail.example.com`.
-Leases are renewed by unicast at 50% of the lease and rebind by broadcast at
+`dns-mx SRV example.com 10 mail.example.com`.Leases are renewed by unicast at 50% of the lease and rebind by broadcast at
 87.5%; if both fail the address expires and the port loses its IP. The server
 reclaims expired leases and supports `dhcp-release PC1`; set the server lease
 duration with `dhcp-lease-time SRV 3600`.
@@ -413,8 +416,8 @@ for IPv6. `help <command>` prints one command's usage.
   IPv6 routes, NDP neighbor caches, LLDP neighbors, and VRRP groups.
 - `save`/`load` persists ports, IPv4/IPv6 addresses, links, routes, gateways,
   ACLs, NAT, SPAN, LLDP, SNMP, OSPF virtual links, VRRP, LACP, RA/SLAAC,
-  DHCP snooping, IGMP snooping/groups, PBR, port security/storm control, and
-  BGP configuration.
+  DHCP snooping, IGMP snooping/groups, PBR, QoS marks,
+  port security/storm control, and BGP configuration.
 - `--json <file>` emits NDJSON (one record per command plus a final `summary`).
 - `--log <file>` also writes those JSON records to a file.
 - Exit codes: `0` success, `1` runtime/script error, `2` usage error.

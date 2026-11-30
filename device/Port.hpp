@@ -104,6 +104,8 @@ struct Port
     Ipv6 ip6;
     uint8_t prefix6 = 64;
     bool slaac = false;
+    bool qosMarkSet = false;
+    uint8_t qosMark = 0;
 
     uint32_t stpCost = 19;
     StpPortState stpState = StpPortState::Forwarding;

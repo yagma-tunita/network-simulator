@@ -123,6 +123,7 @@ namespace
                   << ",\"stpBpduGuard\":" << (p->stpBpduGuard ? "true" : "false")
                   << ",\"stpErrDisabled\":" << (p->stpErrDisabled ? "true" : "false")
                   << ",\"slaac\":" << (p->slaac ? "true" : "false")
+                  << ",\"qosMark\":" << (p->qosMarkSet ? int(p->qosMark) : -1)
                   << ",\"rx\":" << p->rx << ",\"tx\":" << p->tx
                   << ",\"drop\":" << p->drop << "}";
             }
@@ -322,6 +323,8 @@ namespace
             { "dhcp-release", "dhcp-release <device>" },
             { "dhcp-relay", "dhcp-relay <router> <dev:idx> <server-ip>|off" },
             { "ecn-mark", "ecn-mark <router> <dev:idx> on|off" },
+            { "qos-mark", "qos-mark <router> <dev:idx> <dscp|off>" },
+            { "qos-status", "qos-status <router>" },
             { "dns-server", "dns-server <device> on|off" },
             { "dns-ttl", "dns-ttl <device> <seconds>" },
             { "dns-negative-ttl", "dns-negative-ttl <device> <seconds>" },
@@ -711,7 +714,9 @@ void PrintHelp()
         "  dhcp-lease-time <device> <seconds>\n"
         "  dhcp-release <device>\n"
         "  dhcp-relay <router> <dev:idx> <server-ip>|off\n"
-        "  ecn-mark   <router> <dev:idx> on|off\n"
+        "  ecn-mark <router> <dev:idx> on|off\n"
+        "  qos-mark <router> <dev:idx> <dscp|off>\n"
+        "  qos-status <router>\n"
         "  dns-server <device> on|off\n"
         "  dns-ttl    <device> <seconds>\n"
         "  dns-negative-ttl <device> <seconds>\n"

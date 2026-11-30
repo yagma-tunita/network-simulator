@@ -21,6 +21,7 @@ bool IpPacket::operator==(const IpPacket &o) const
 {
     return ttl == o.ttl
         &&  protocol == o.protocol
+        &&  dscp == o.dscp
         &&  ecn == o.ecn
         &&  identification == o.identification
         &&  dontFragment == o.dontFragment
@@ -50,7 +51,7 @@ std::vector<uint8_t> IpPacket::ToBytes() const
     buf.reserve(kHeaderSize + payload.size());
 
     AppendU8(buf, 0x45);
-    AppendU8(buf, uint8_t(ecn & 0x03));
+    AppendU8(buf, uint8_t(((dscp & 0x3F) << 2) | (ecn & 0x03)));
     AppendU16(buf, uint16_t(kHeaderSize + payload.size()));
     AppendU16(buf, identification);
     uint16_t flagsOffset = uint16_t((dontFragment ? 0x4000u : 0u) |
@@ -92,7 +93,9 @@ bool IpPacket::TryFromBytes(const std::vector<uint8_t> &buf, IpPacket &out)
     out.fragmentOffset = uint16_t(flagsOffset & 0x1FFFu);
     out.ttl = ReadU8(buf, 8);
     out.protocol = ReadU8(buf, 9);
-    out.ecn = uint8_t(ReadU8(buf, 1) & 0x03);
+    uint8_t tos = ReadU8(buf, 1);
+    out.dscp = uint8_t((tos >> 2) & 0x3F);
+    out.ecn = uint8_t(tos & 0x03);
     out.srcIp = ReadIpv4(buf, 12);
     out.dstIp = ReadIpv4(buf, 16);
     out.payload = std::vector<uint8_t>(buf.begin() + kHeaderSize, buf.begin() + total);

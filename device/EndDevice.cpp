@@ -562,7 +562,10 @@ void EndDevice::HandleIp(Port *port, FramePtr frame)
 
         std::string text(d.payload.begin(), d.payload.end());
         std::cout << "udp from " << pkt.srcIp.ToString() << ":" << d.srcPort
-                  << " \"" << text << "\"\n";
+                  << " \"" << text << "\"";
+        if(pkt.dscp)
+            std::cout << " dscp=" << int(pkt.dscp);
+        std::cout << "\n";
         return;
     }
 

@@ -1034,6 +1034,9 @@ void Router::OnFrame(Port *port, FramePtr frame)
 
     ApplyNatEgress(port, egress, pkt);
 
+    if(egress->qosMarkSet)
+        pkt.dscp = egress->qosMark;
+
     auto eit = ecnMark.find(egress);
     if(eit != ecnMark.end() && eit->second && pkt.ecn == 2)
         pkt.ecn = 3;

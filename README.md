@@ -119,6 +119,8 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
 - Diagnostics and visualization: `devices`/`links`/`ports`/`routes`/`arp-table`/
   `mac-table`/`drop-stats`, `traceroute`, and `export dot|svg` (diagram without a GUI).
 - UDP datagrams with a configurable per-host echo service (`udp-echo`/`udp-send`).
+- QoS DSCP marking on router egress (`qos-mark`, `qos-status`), carried in the
+  IPv4 TOS byte and visible to receivers.
 - IPv4 multicast host groups (`igmp-join`/`igmp-leave`, `multicast-send`) with
   IGMPv2 snooping switches that prune multicast flooding to member ports.
 - Real TCP service and client (`tcp-listen`/`tcp-connect`): three-way handshake,
@@ -487,9 +489,9 @@ An IPv4 packet with a simplified (but standard-shaped) 20-byte header.
 | `void DecTtl()` | decrement TTL, guarding underflow at 0 |
 | `bool operator== const`, `std::string ToString() const` | compare / debug |
 
-The DSCP field and IP options are not modeled; identification, DF/MF and
-fragment offset are carried so links can fragment datagrams and ports can
-reassemble them. Routers drop DF datagrams that exceed the egress link MTU and
+The DSCP and ECN fields are carried; IP options are not modeled. Identification,
+DF/MF and fragment offset are carried so links can fragment datagrams and ports
+can reassemble them. Routers drop DF datagrams that exceed the egress link MTU and
 return ICMP Fragmentation Needed with the next-hop MTU.
 Version/IHL are fixed to `0x45` (IPv4, 20-byte header). This is sufficient for
 routing logic and keeps the codec simple. `ToBytes` generates the header
@@ -663,7 +665,7 @@ inside one event loop.
 | Offset | Size | Field |
 |-------:|-----:|-------|
 | 0  | 1 | version/IHL = `0x45` |
-| 1  | 1 | TOS = ECN codepoint (DSCP `0`) |
+| 1  | 1 | TOS = DSCP/ECN |
 | 2  | 2 | total length (header + payload) |
 | 4  | 2 | identification |
 | 6  | 2 | DF/MF flags + fragment offset |
@@ -852,6 +854,8 @@ tcp-rack <device> on|off                       # RACK-style loss detection
 tcp-pacing <device> on|off                     # paced transmission
 tcp-port-range <device> <min> <max>            # ephemeral local ports
 ecn-mark <router> <dev:idx> on|off             # mark ECT data as CE
+qos-mark <router> <dev:idx> <dscp|off>         # egress DSCP remark
+qos-status <router>                            # per-port DSCP marks
 dhcp-server <device> on <start> <end> <prefix> <gateway> [dns] | off
 dhcp-client <device> [port-index]              # acquire a lease
 dhcp-lease-time <device> <seconds>             # server lease duration
@@ -1021,7 +1025,7 @@ runaway scripts. `--no-lua` disables Lua entirely.
 - `pcap <file>` captures every frame transmitted on a link into a standard pcap
   file (Ethernet link type); `pcap off` stops and reports the frame count.
 - `save <file.yn>` exports the scene (devices, ports incl. IPv6 addresses, links,
-  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP snooping, IGMP snooping/groups, PBR, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config) to a `.yn` file;
+  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP snooping, IGMP snooping/groups, PBR, QoS marks, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config) to a `.yn` file;
   `load` replays it. Scenes may
   also carry an optional `layout` array (ignored by the CLI). See `tests/config.yn`.
 - `run [duration]` advances at most `duration` time units (default 1000) or until
@@ -1036,7 +1040,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (575 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (578 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -1274,6 +1278,7 @@ Implemented:
 - [x] LLDP neighbor discovery (chassis/port/TTL TLVs, per-device 30 s interval)
 - [x] VRRP first-hop redundancy with failover, virtual MAC/ARP, and persistence
 - [x] SNMPv2c GET agent with system/interface OIDs
+- [x] QoS DSCP egress marking and per-port status
 - [x] Switch port security and broadcast/multicast storm control
 - [x] LACP link aggregation with member negotiation and failover
 - [x] DHCP snooping and dynamic ARP inspection

@@ -1900,6 +1900,42 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::invalid_argument("ecn-mark <router> <dev:idx> on|off");
         r->SetEcnMark(r->portList[ref.second], t[3] == "on");
     }
+    else if (cmd == "qos-mark")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument("qos-mark <router> <dev:idx> <dscp|off>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= r->portList.size())
+            throw std::invalid_argument("qos-mark port must belong to the router");
+        Port *port = r->portList[ref.second];
+        if (t[3] == "off")
+        {
+            port->qosMarkSet = false;
+            port->qosMark = 0;
+            return;
+        }
+        unsigned dscp = std::stoul(t[3]);
+        if (dscp > 63)
+            throw std::invalid_argument("qos-mark DSCP must be 0-63");
+        port->qosMarkSet = true;
+        port->qosMark = uint8_t(dscp);
+    }
+    else if (cmd == "qos-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("qos-status <router>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        std::cout << "qos " << t[1] << ":\n";
+        for (std::size_t i = 0; i < r->portList.size(); ++i)
+            if (r->portList[i]->qosMarkSet)
+                std::cout << "  p" << i << " dscp="
+                          << int(r->portList[i]->qosMark) << "\n";
+    }
     else if (cmd == "dns-server")
     {
         if (t.size() != 3)

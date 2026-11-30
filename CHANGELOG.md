@@ -130,6 +130,8 @@ Initial product build.
 - SNMPv2c GET agent (`snmp`/`snmp-get`): community validation, system/interface
   OIDs, rx/tx counters, manager query command, persistence, and BER codec
   coverage (`snmp`).
+- QoS DSCP marking (`qos-mark`/`qos-status`): egress DSCP remarking carried in
+  the IPv4 TOS byte, receiver diagnostics, and persistence (`qos_mark`).
 - BGP wire-codec groundwork: OPEN/UPDATE/KEEPALIVE/NOTIFICATION, IPv4
   NLRI/withdrawals, and AS_PATH/NEXT_HOP/LOCAL_PREF/MED path attributes.
 - BGP control-plane groundwork: local AS/router ID, neighbors, advertised
