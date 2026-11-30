@@ -44,7 +44,7 @@ Type `demo` for an instant working example, or `help` for commands.
 |-------|---------|
 | interactive prompt | type commands one at a time |
 | `*.txt` | a script of commands, one per line (`#` comments) |
-| `*.lua` | a Lua scenario (`exec`, `run`, `log`) |
+| `*.lua` | a Lua scenario (direct `topo` API, plus `exec`, `run`, `log`) |
 | `*.yn` | a JSON scene (topology + optional layout) |
 
 ```sh
@@ -71,6 +71,8 @@ add-device <name> end|switch|router
 add-port   <device> <mac> [<ip>/<prefix>]
 connect    <dev:idx> <dev:idx> [delay]
 add-route  <router> <dst/p> <next-hop-ip>
+pbr        <router> <src/p> <dst/p> <proto|any> <next-hop> | clear
+pbr-status <router>
 add-route6 <router> <dst6/prefix> <next-hop-ip6>
 set-gateway <device> <gw-ip>
 set-gateway6 <device> <gw-ipv6>
@@ -78,11 +80,26 @@ set-vlan   <dev:idx> <vid>
 set-trunk  <dev:idx> [native-vid]
 set-stp    <switch> on|off
 set-stp-mode <switch> stp|rstp
+set-stp-portfast <switch> <dev:idx> on|off
+set-stp-bpdu-guard <switch> <dev:idx> on|off|recover
 set-bridge <switch> <priority>
 stp-status <switch>
 span       <switch> <src-dev:idx> <dst-dev:idx> | off
 lldp       <device> on|off
 lldp-table <device>
+snmp       <device> on <community>|off
+snmp-status <device>
+snmp-get   <host> <agent-ip> <community> <oid>
+vrrp       <router> <dev:idx> <vrid> <vip> [priority] | <dev:idx> off | clear
+vrrp-status <router>
+port-security <switch> <dev:idx> max <count> [shutdown|drop] | <dev:idx> off | clear
+storm-control <switch> <dev:idx> broadcast|multicast <pps> | <dev:idx> off | clear
+port-security-status <switch>
+dhcp-snooping <switch> on|off | dhcp-snooping <switch> trust <dev:idx> on|off
+arp-inspection <switch> on|off
+dhcp-snooping-status <switch>
+lacp       <switch> <dev:idx> <key> [active|passive] | <dev:idx> off | clear
+lacp-status <switch>
 set-link   <dev:idx> down|up|loss|dup|jitter|mtu|clear
 remove-device <name>
 remove-port   <dev:idx>
@@ -90,6 +107,9 @@ disconnect    <dev:idx>
 rename-device <old> <new>
 set-ip     <dev:idx> <ip>/<prefix>
 set-ip6    <dev:idx> <ipv6>[/prefix]
+ra         <router> <dev:idx> on|off
+ra-status  <router>
+slaac      <device> <dev:idx> on|off
 arp        <device> <target-ip>
 ping       <device> <target-ip> [ttl]
 ping6      <device> <ipv6>
@@ -103,6 +123,11 @@ arp-table <device> | mac-table <switch>
 export     dot|svg <file>
 udp-echo   <device> on|off [port]
 udp-send   <device> <ip> <dport> [df] <text...>
+multicast-send <device> <group> <dport> <text...>
+igmp-join  <device> <group>
+igmp-leave <device> <group>
+igmp-snooping <switch> on|off
+igmp-status <switch>
 tcp-listen <device> on|off [port]
 tcp-connect <device> <ip> <port> [text...]
 tcp-send   <device> <text...>
@@ -164,12 +189,19 @@ ospf-default-originate <router> on|off [metric] [type1|type2]
 ospf-redistribute <router> connected|static|off [metric] [type1|type2]
 ospf-area  <router> <dev:idx> <area-id>
 ospf-area-type <router> <area-id> stub|nssa|normal
+ospf-virtual-link <router> <transit-area> <remote-router-id> | clear
 ospf-summary <router> <area-id> <prefix> [not-advertise] | clear
 bgp        <router> on|off
 bgp-as     <router> <asn>
 bgp-router-id <router> <ip>
 bgp-neighbor <router> <ip> <remote-as>
 bgp-network <router> <prefix>
+bgp-reflector <router> on|off
+bgp-rr-client <router> <neighbor> on|off
+bgp-community <router> <prefix> <ASN:VALUE|well-known|clear>
+bgp-community-filter <router> <neighbor> allow|deny <ASN:VALUE|well-known>
+bgp-route-target <router> <prefix> <ASN:VALUE|clear>
+bgp-route-target-filter <router> <neighbor> allow|deny <ASN:VALUE>
 bgp-path   <router> <peer> <prefix> <next-hop> <asn...>
 bgp-status <router>
 tcp-lite-echo   <device> on|off [port]
@@ -182,6 +214,17 @@ pcap       <file> | pcap off
 save       <file.yn> | load <file.yn>
 new | demo | bench [n] | quit | help
 ```
+
+BGP peers exchange UPDATEs and re-advertise the selected eBGP best path to other
+eBGP peers (prepending the local AS and rejecting paths that contain it).
+`bgp-status <router>` shows sessions, learned paths, and the selected RIB; a
+three-router chain propagates a network end to end, and session loss withdraws
+it from downstream peers. iBGP scaling uses `bgp-reflector <router> on` plus
+`bgp-rr-client` to designate clients; reflected routes carry ORIGINATOR_ID and
+CLUSTER_LIST and are not reflected back to the source or between non-clients.
+Well-known communities (`internet`, `no-export`, `no-advertise`,
+`no-export-subconfed`) control propagation; `bgp-route-target` attaches an
+extended route target and `bgp-route-target-filter` matches it inbound.
 
 ## 6. Worked examples
 
@@ -207,7 +250,10 @@ automatically install connected IPv6 routes. Hosts use
 NDP, `routes6 R1` prints the IPv6 table, `nd6-table R1` prints resolved IPv6
 neighbors, and `traceroute6` walks IPv6 hops. Routers return ICMPv6
 unreachable/time-exceeded errors; unanswered `ping6` reports
-`ping6 timeout from <target> seq=<n>`.
+`ping6 timeout from <target> seq=<n>`. `ra R1 R1:0 on` sends router
+advertisements for that interface; `slaac PC1 PC1:0 on` makes the host solicit
+and autoconfigure an EUI-64 address plus default gateway from the advertised
+prefix. `ra-status R1` lists advertised prefixes.
 
 **Switch and VLAN.** Assign both switch ports to VLAN 10 (`set-vlan SW1:0 10`).
 Hosts in different VLANs cannot reach each other until you bridge them with a
@@ -215,15 +261,48 @@ router or trunk.
 
 **Router.** Put a router between `192.168.1.0/24` and `192.168.2.0/24`, set each
 host's gateway to the router interface, then `ping PC1 192.168.2.1`.
+`pbr R1 192.168.1.0/24 192.168.2.0/24 any 10.0.13.3` sends matching traffic to
+an explicit next hop before the destination route table; `pbr-status R1` lists
+ordered rules and `pbr R1 clear` removes them.
 
 **STP.** Connect three switches in a triangle, `set-stp` on, `run`, then ping: one
 link is blocked and traffic still flows. `set-link SW3:1 down` and `run` to watch
-reconvergence. **SPAN.** `span SW1 SW1:0 SW1:2` mirrors frames received on port 0
+reconvergence. `set-stp-portfast SW1 SW1:0 on` makes an edge port forward
+immediately; `set-stp-bpdu-guard SW1 SW1:0 on` err-disables that port if it
+receives a BPDU (`recover` clears the error). **SPAN.** `span SW1 SW1:0 SW1:2` mirrors frames received on port 0
 to port 2; `span SW1 off` clears it. **LLDP.** `lldp PC1 on` makes a host,
 switch, or router advertise every 30 s; `lldp-table PC1` lists learned neighbors
-and their chassis/port IDs, expiring after the advertised TTL.
+and their chassis/port IDs, expiring after the advertised TTL. **SNMP.**
+`snmp R1 on public` enables a v2c agent; `snmp-get PC1 10.0.0.1 public
+1.3.6.1.2.1.1.5.0` queries sysName over UDP 161. System and interface OIDs expose
+sysDescr, sysName, sysUpTime, ifNumber, ifDescr, ifOperStatus, and rx/tx octets;
+`snmp-status R1` shows the agent state. **VRRP.**
+`vrrp R1 R1:0 1 10.0.0.254 150` and `vrrp R2 R2:0 1 10.0.0.254 100` elect a
+master on the shared LAN; hosts use the virtual IP as their gateway, and
+`set-link` failure on the master triggers takeover after the master-down timer.
+`vrrp-status R1` shows groups, state, and current master. **Port security.**
+`port-security SW1 SW1:1 max 1 shutdown` limits learned MACs on an uplink;
+exceeding it drops frames and shuts the port (use `drop` to keep forwarding
+blocked without shutdown). **Storm control.**
+`storm-control SW1 SW1:0 broadcast 100` rate-limits broadcast frames per second;
+`port-security-status SW1` shows secure MACs, violations, shutdown state, and
+storm drops. **DHCP snooping.** `dhcp-snooping SW1 on` enables snooping;
+`dhcp-snooping SW1 trust SW1:2 on` marks the server/uplink as trusted.
+Server replies on untrusted ports are dropped and ACKs create IP/MAC/port
+bindings. `arp-inspection SW1 on` then drops ARP from unbound senders on
+untrusted ports; `dhcp-snooping-status SW1` lists trusted ports and bindings.
+**LACP.** `lacp SW1 SW1:1 1 active` and `lacp SW2 SW2:0 1 active`
+form a channel from matching keys; `lacp-status SW1` reports synchronization
+and partner ports. Traffic is hashed across synchronized members, flooding
+keeps one copy per channel, and a failed member link fails over to the rest.
 
 ## 7. Automation
+
+Lua scripts can build scenes directly instead of emitting command strings:
+`topo.add_device`, `topo.add_port`, `topo.connect`, `topo.add_route`,
+`topo.devices`, `topo.device`, `topo.routes`, `topo.bgp`, `topo.now`, and
+`run([seconds])`. Use `exec(line)` for commands not yet covered by the direct
+API. `tests/lua_api.lua` is a minimal example.
 
 `traceroute <dev> <ip>` sends probes with increasing TTL and prints each hop, so
 you can see the path a packet takes. Diagnostics: `devices`, `links`,
@@ -236,7 +315,10 @@ diagram you can open in a browser. `map` prints a terminal adjacency map.
 leaf (for scale experiments). UDP echo: `udp-echo PC2 on 7` then
 `udp-send PC1 10.0.0.2 7 hello` and `run`. Add `df` before the text to set the
 Don't Fragment bit; an oversized datagram on a router path reports
-`icmp frag needed from <router> mtu=<bytes>`. Real TCP: `tcp-listen PC2 on 80`
+`icmp frag needed from <router> mtu=<bytes>`. Multicast: `igmp-join PC2
+239.1.1.1` joins a group, `multicast-send PC1 239.1.1.1 5000 hello` sends to it,
+and `igmp-snooping SW1 on` limits delivery to member ports; `igmp-status SW1`
+lists group memberships. Real TCP: `tcp-listen PC2 on 80`
 then `tcp-connect PC1 10.0.0.2 80 hello` performs a three-way handshake, sends
 the text reliably (RTO retransmission, congestion control), and the service
 echoes it back. `tcp-send PC1 more data` appends data on an established
@@ -306,6 +388,10 @@ routes. `ospf-auth R1 simple secret` enables 8-byte simple-password auth;
 `ospf-passive R1 R1:0 on` suppresses Hellos and advertises the interface as a
 stub. `ospf-area R1 R1:0 0.0.0.1` assigns an interface area; a router with
 interfaces in multiple areas becomes an ABR and originates Type 3 summaries.
+Backbone connectivity through a transit area uses
+`ospf-virtual-link R1 0.0.0.1 10.0.23.3` on both endpoints (the remote router ID
+must be reachable through that transit area); `ospf-virtual-link R1 clear`
+removes all virtual links.
 `ospf-external R2 172.16.0.0/16 20` injects a Type 5 external route;
 `ospf-external R2 clear` withdraws it. `ospf-default-originate R1 on 20 type1`
 injects a default route; `ospf-redistribute R1 connected|static 30 type2`
@@ -324,9 +410,11 @@ traffic; `acl6 R1 in deny 2001:db8:1::/64 2001:db8:2::/64 icmpv6` does the same
 for IPv6. `help <command>` prints one command's usage.
 
 - `state` prints the topology and counters as JSON, including IPv4/IPv6 addresses,
-  IPv6 routes, and NDP neighbor caches.
+  IPv6 routes, NDP neighbor caches, LLDP neighbors, and VRRP groups.
 - `save`/`load` persists ports, IPv4/IPv6 addresses, links, routes, gateways,
-  ACLs, NAT, SPAN, and BGP configuration.
+  ACLs, NAT, SPAN, LLDP, SNMP, OSPF virtual links, VRRP, LACP, RA/SLAAC,
+  DHCP snooping, IGMP snooping/groups, PBR, port security/storm control, and
+  BGP configuration.
 - `--json <file>` emits NDJSON (one record per command plus a final `summary`).
 - `--log <file>` also writes those JSON records to a file.
 - Exit codes: `0` success, `1` runtime/script error, `2` usage error.

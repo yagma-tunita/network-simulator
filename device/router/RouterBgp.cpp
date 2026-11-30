@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <vector>
+#include <map>
+#include <set>
 
 namespace
 {
@@ -161,6 +163,7 @@ void Router::BgpReconnectTick(BgpSession &s, uint64_t gen)
         return;
     s.rx.clear();
     s.sentUpdates = false;
+    s.sentPrefixes.clear();
     if(s.listener)
         s.conn.Listen(s.localIp, 179);
     else
@@ -182,6 +185,7 @@ void Router::BgpSetupSession(BgpSession &s)
         s.state = 0;
         s.rx.clear();
         s.sentUpdates = false;
+        s.sentPrefixes.clear();
         if(!(s.peerIp == Ipv4::Any()))
             BgpWithdrawPeer(s.peerIp);
         BgpScheduleReconnect(s);
@@ -191,6 +195,192 @@ void Router::BgpSetupSession(BgpSession &s)
 void Router::BgpSend(BgpSession &s, const BgpMessage &msg)
 {
     s.conn.SendData(msg.ToBytes());
+}
+
+void Router::BgpRefreshAdvertisements()
+{
+    if(!bgpEnabled)
+        return;
+    for(BgpSession &s : bgpSessions)
+        if(s.state == 3)
+            BgpRefreshSession(s);
+}
+
+void Router::BgpRefreshSession(BgpSession &s)
+{
+    if(!bgpEnabled || s.state < 3)
+        return;
+
+    struct Adv
+    {
+        BgpPath path;
+        bool local = false;
+    };
+
+    auto outAllows = [&](const Ipv4Subnet &prefix) {
+        auto fit = bgpOutFilters.find(s.peerIp);
+        return fit == bgpOutFilters.end() ||
+               BgpFilterAllows(fit->second, prefix);
+    };
+
+    std::map<Ipv4Subnet, Adv> desired;
+    bool targetIbgp = s.remoteAs == bgpLocalAs;
+    bool ebgp = !targetIbgp;
+    bool targetClient = targetIbgp && bgpReflector &&
+                        bgpRrClients.find(s.peerIp) != bgpRrClients.end() &&
+                        bgpRrClients.at(s.peerIp);
+
+    auto addCommunity = [](std::vector<uint32_t> &list, uint32_t c) {
+        if(std::find(list.begin(), list.end(), c) == list.end())
+            list.push_back(c);
+    };
+    auto hasCommunity = [](const std::vector<uint32_t> &list, uint32_t c) {
+        return std::find(list.begin(), list.end(), c) != list.end();
+    };
+    auto blocked = [&](const std::vector<uint32_t> &list) {
+        if(hasCommunity(list, kBgpNoAdvertise))
+            return true;
+        if(ebgp && (hasCommunity(list, kBgpNoExport) ||
+                    hasCommunity(list, kBgpNoExportSubconfed)))
+            return true;
+        return false;
+    };
+    for(const BgpSelected &sel : bgpRib)
+    {
+        if(sel.peer == s.peerIp)
+            continue;
+        if(std::find(sel.asPath.begin(), sel.asPath.end(), bgpLocalAs) !=
+           sel.asPath.end())
+            continue;
+        if(targetIbgp && !sel.ebgp)
+        {
+            if(!bgpReflector)
+                continue;
+            auto cit = bgpRrClients.find(sel.peer);
+            bool sourceClient = cit != bgpRrClients.end() && cit->second;
+            if(!sourceClient && !targetClient)
+                continue;
+        }
+        if(!outAllows(sel.prefix))
+            continue;
+
+        Adv a;
+        a.path.prefix = sel.prefix;
+        a.path.nextHop = sel.nextHop;
+        a.path.peer = sel.peer;
+        a.path.asPath = sel.asPath;
+        a.path.ebgp = sel.ebgp;
+        a.path.communities = sel.communities;
+        a.path.extCommunities = sel.extCommunities;
+        auto cfit = bgpCommunitiesOut.find(sel.prefix);
+        if(cfit != bgpCommunitiesOut.end())
+            for(uint32_t c : cfit->second)
+                addCommunity(a.path.communities, c);
+        auto xfit = bgpExtCommunitiesOut.find(sel.prefix);
+        if(xfit != bgpExtCommunitiesOut.end())
+            a.path.extCommunities.insert(a.path.extCommunities.end(),
+                                         xfit->second.begin(),
+                                         xfit->second.end());
+        if(blocked(a.path.communities))
+            continue;
+
+        if(targetIbgp && bgpReflector && bgpRouterId.value != 0)
+        {
+            if(sel.ebgp)
+            {
+                a.path.hasOriginator = true;
+                a.path.originatorId = bgpRouterId;
+            }
+            else
+            {
+                a.path.hasOriginator = true;
+                a.path.originatorId = sel.hasOriginator
+                    ? sel.originatorId : Ipv4(sel.peer.value);
+            }
+            if(sel.hasOriginator && sel.originatorId == bgpRouterId)
+                continue;
+            a.path.clusterList = sel.clusterList;
+            uint32_t clusterId = bgpRouterId.value;
+            if(std::find(a.path.clusterList.begin(), a.path.clusterList.end(),
+                         clusterId) != a.path.clusterList.end())
+                continue;
+            a.path.clusterList.push_back(clusterId);
+        }
+        desired[sel.prefix] = a;
+    }
+
+    for(const Ipv4Subnet &prefix : bgpNetworks)
+    {
+        if(!outAllows(prefix))
+            continue;
+        Adv a;
+        a.local = true;
+        a.path.prefix = prefix;
+        a.path.nextHop = s.conn.localIp;
+        a.path.asPath = { bgpLocalAs };
+        auto cfit = bgpCommunitiesOut.find(prefix);
+        if(cfit != bgpCommunitiesOut.end())
+            a.path.communities = cfit->second;
+        auto xfit = bgpExtCommunitiesOut.find(prefix);
+        if(xfit != bgpExtCommunitiesOut.end())
+            a.path.extCommunities = xfit->second;
+        if(blocked(a.path.communities))
+            continue;
+        desired[prefix] = a;
+    }
+
+    std::set<Ipv4Subnet> now;
+    for(const auto &kv : desired)
+    {
+        const Adv &a = kv.second;
+        BgpMessage u;
+        u.type = BgpMessage::Update;
+        u.origin = 0;
+        if(ebgp)
+            u.asPath.push_back(bgpLocalAs);
+        if(!a.local)
+            u.asPath.insert(u.asPath.end(), a.path.asPath.begin(),
+                            a.path.asPath.end());
+        if(ebgp)
+        {
+            auto pit = bgpPrependOut.find(a.path.prefix);
+            if(pit != bgpPrependOut.end())
+                for(uint8_t i = 0; i < pit->second; ++i)
+                    u.asPath.push_back(bgpLocalAs);
+        }
+        u.nextHop = s.conn.localIp;
+        auto mit = bgpMedOut.find(a.path.prefix);
+        if(mit != bgpMedOut.end())
+        {
+            u.hasMed = true;
+            u.med = mit->second;
+        }
+        auto cit = bgpCommunitiesOut.find(a.path.prefix);
+        if(cit != bgpCommunitiesOut.end() && a.local)
+            u.communities = cit->second;
+        else
+            u.communities = a.path.communities;
+        u.extCommunities = a.path.extCommunities;
+        if(!ebgp)
+        {
+            u.hasOriginatorId = a.path.hasOriginator;
+            u.originatorId = a.path.originatorId;
+            u.clusterList = a.path.clusterList;
+        }
+        u.nlri.push_back(a.path.prefix);
+        BgpSend(s, u);
+        now.insert(a.path.prefix);
+    }
+
+    for(const Ipv4Subnet &prefix : s.sentPrefixes)
+        if(now.find(prefix) == now.end())
+        {
+            BgpMessage w;
+            w.type = BgpMessage::Update;
+            w.withdrawn.push_back(prefix);
+            BgpSend(s, w);
+        }
+    s.sentPrefixes = now;
 }
 
 void Router::BgpOnConnected(BgpSession &s)
@@ -219,6 +409,7 @@ void Router::BgpOnConnected(BgpSession &s)
 
     s.lastRx = clock ? clock->Now() : 0;
     s.state = 1;
+    s.sentPrefixes.clear();
     BgpMessage open;
     open.type = BgpMessage::Open;
     open.version = 4;
@@ -285,42 +476,28 @@ void Router::BgpHandle(BgpSession &s, const BgpMessage &msg)
         if(!first || s.sentUpdates)
             return;
         s.sentUpdates = true;
-        for(const Ipv4Subnet &prefix : bgpNetworks)
-        {
-            auto fit = bgpOutFilters.find(s.peerIp);
-            if(fit != bgpOutFilters.end() &&
-               !BgpFilterAllows(fit->second, prefix))
-                continue;
-            BgpMessage u;
-            u.type = BgpMessage::Update;
-            u.origin = 0;
-            u.asPath = { bgpLocalAs };
-            auto pit = bgpPrependOut.find(prefix);
-            if(pit != bgpPrependOut.end())
-                for(uint8_t i = 0; i < pit->second; ++i)
-                    u.asPath.push_back(bgpLocalAs);
-            u.nextHop = s.conn.localIp;
-            auto mit = bgpMedOut.find(prefix);
-            if(mit != bgpMedOut.end())
-            {
-                u.hasMed = true;
-                u.med = mit->second;
-            }
-            auto cit = bgpCommunitiesOut.find(prefix);
-            if(cit != bgpCommunitiesOut.end())
-                u.communities = cit->second;
-            u.nlri.push_back(prefix);
-            BgpSend(s, u);
-        }
+        BgpRefreshSession(s);
         return;
     }
 
     if(msg.type == BgpMessage::Update)
     {
+        bool ibgp = s.remoteAs == bgpLocalAs;
+        if(ibgp && bgpRouterId.value != 0)
+        {
+            if(msg.hasOriginatorId && msg.originatorId == bgpRouterId)
+                return;
+            if(std::find(msg.clusterList.begin(), msg.clusterList.end(),
+                         bgpRouterId.value) != msg.clusterList.end())
+                return;
+        }
         for(const Ipv4Subnet &prefix : msg.withdrawn)
             BgpWithdraw(s.peerIp, prefix);
         for(const Ipv4Subnet &prefix : msg.nlri)
         {
+            if(std::find(msg.asPath.begin(), msg.asPath.end(), bgpLocalAs) !=
+               msg.asPath.end())
+                continue;
             auto fit = bgpInFilters.find(s.peerIp);
             if(fit != bgpInFilters.end() &&
                !BgpFilterAllows(fit->second, prefix))
@@ -332,6 +509,10 @@ void Router::BgpHandle(BgpSession &s, const BgpMessage &msg)
             auto cfit = bgpCommunityFilters.find(s.peerIp);
             if(cfit != bgpCommunityFilters.end() &&
                !BgpCommunityFilterAllows(cfit->second, msg.communities))
+                continue;
+            auto xfit = bgpExtFilters.find(s.peerIp);
+            if(xfit != bgpExtFilters.end() &&
+               !BgpExtFilterAllows(xfit->second, msg.extCommunities))
                 continue;
             auto mitLimit = bgpMaxPrefix.find(s.peerIp);
             if(mitLimit != bgpMaxPrefix.end() && mitLimit->second > 0)
@@ -360,8 +541,15 @@ void Router::BgpHandle(BgpSession &s, const BgpMessage &msg)
             p.med = msg.hasMed ? msg.med : 0;
             p.origin = msg.origin;
             p.routerId = s.peerIp;
-            p.ebgp = !msg.asPath.empty() && msg.asPath.front() != bgpLocalAs;
+            p.ebgp = s.remoteAs != bgpLocalAs;
             p.communities = msg.communities;
+            p.extCommunities = msg.extCommunities;
+            if(ibgp)
+            {
+                p.hasOriginator = msg.hasOriginatorId;
+                p.originatorId = msg.originatorId;
+                p.clusterList = msg.clusterList;
+            }
             BgpAddPath(p);
         }
         return;

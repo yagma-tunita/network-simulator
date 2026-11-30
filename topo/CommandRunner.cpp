@@ -110,6 +110,19 @@ namespace
                   << ",\"vlan\":" << p->vlan
                   << ",\"tagged\":" << (p->tagged ? "true" : "false")
                   << ",\"state\":" << JsonQuote(StateName(p))
+                  << ",\"security\":" << (p->securityEnabled ? "true" : "false")
+                  << ",\"secureMacs\":" << p->secureMacs.size()
+                  << ",\"securityViolations\":" << p->securityViolations
+                  << ",\"securityShutdown\":" << (p->securityShutdown ? "true" : "false")
+                  << ",\"stormBroadcast\":" << p->stormBroadcast.pps
+                  << ",\"stormMulticast\":" << p->stormMulticast.pps
+                  << ",\"stormDrops\":" << (p->stormBroadcast.drops + p->stormMulticast.drops)
+                  << ",\"lacpKey\":" << p->lacpKey
+                  << ",\"lacpSynced\":" << (p->lacpSynced ? "true" : "false")
+                  << ",\"stpPortFast\":" << (p->stpPortFast ? "true" : "false")
+                  << ",\"stpBpduGuard\":" << (p->stpBpduGuard ? "true" : "false")
+                  << ",\"stpErrDisabled\":" << (p->stpErrDisabled ? "true" : "false")
+                  << ",\"slaac\":" << (p->slaac ? "true" : "false")
                   << ",\"rx\":" << p->rx << ",\"tx\":" << p->tx
                   << ",\"drop\":" << p->drop << "}";
             }
@@ -135,6 +148,29 @@ namespace
             if(ed) emitNd6(ed->ndCache);
             else if(rt) emitNd6(rt->nd6Cache);
 
+            o << ",\"lldp\":" << (d->lldpEnabled ? "true" : "false")
+              << ",\"lldpNeighbors\":[";
+            bool lf = true;
+            for(const Device::LldpNeighbor &n : d->lldpNeighbors)
+            {
+                if(n.expires <= engine.Now())
+                    continue;
+                std::size_t idx = 0;
+                for(std::size_t i = 0; i < d->portList.size(); ++i)
+                    if(d->portList[i] == n.port)
+                    {
+                        idx = i;
+                        break;
+                    }
+                if(!lf) o << ",";
+                lf = false;
+                o << "{\"port\":" << idx
+                  << ",\"chassis\":" << JsonQuote(n.chassis.ToString())
+                  << ",\"portId\":" << JsonQuote(n.portId)
+                  << ",\"expires\":" << n.expires << "}";
+            }
+            o << "]";
+
             if(rt)
             {
                 o << ",\"routes6\":[";
@@ -146,6 +182,28 @@ namespace
                     o << "{\"dst\":" << JsonQuote(r.dst.ToString())
                       << ",\"next\":" << JsonQuote(r.nextHop.ToString())
                       << ",\"direct\":" << (r.direct ? "true" : "false")
+                      << "}";
+                }
+                o << "]";
+
+                o << ",\"vrrp\":[";
+                bool vf = true;
+                for(const VrrpGroup &g : rt->vrrpGroups)
+                {
+                    std::size_t idx = 0;
+                    for(std::size_t i = 0; i < rt->portList.size(); ++i)
+                        if(rt->portList[i] == g.port) { idx = i; break; }
+                    if(!vf) o << ",";
+                    vf = false;
+                    const char *state = g.state == VrrpGroup::Master
+                        ? "master" : g.state == VrrpGroup::Backup
+                        ? "backup" : "init";
+                    o << "{\"port\":" << idx
+                      << ",\"vrid\":" << int(g.vrid)
+                      << ",\"vip\":" << JsonQuote(g.vip.ToString())
+                      << ",\"priority\":" << int(g.priority)
+                      << ",\"state\":" << JsonQuote(state)
+                      << ",\"master\":" << JsonQuote(g.masterIp.ToString())
                       << "}";
                 }
                 o << "]";
@@ -196,13 +254,33 @@ namespace
             { "connect", "connect <dev:idx> <dev:idx> [delay]" },
             { "add-route", "add-route <router> <dst/p> <next-hop-ip>" },
             { "add-route6", "add-route6 <router> <dst6/prefix> <next-hop-ip6>" },
+            { "pbr", "pbr <router> <src/p> <dst/p> <proto|any> <next-hop> | pbr <router> clear" },
+            { "pbr-status", "pbr-status <router>" },
             { "set-vlan", "set-vlan <dev:idx> <vid>" },
             { "set-trunk", "set-trunk <dev:idx> [native-vid]" },
             { "set-stp", "set-stp <switch> on|off" },
             { "set-stp-mode", "set-stp-mode <switch> stp|rstp" },
+            { "set-stp-portfast", "set-stp-portfast <switch> <dev:idx> on|off" },
+            { "set-stp-bpdu-guard", "set-stp-bpdu-guard <switch> <dev:idx> on|off|recover" },
             { "span", "span <switch> <src-dev:idx> <dst-dev:idx> | off" },
             { "lldp", "lldp <device> on|off" },
             { "lldp-table", "lldp-table <device>" },
+            { "snmp", "snmp <device> on <community>|off" },
+            { "snmp-status", "snmp-status <device>" },
+            { "snmp-get", "snmp-get <host> <agent-ip> <community> <oid>" },
+            { "ra", "ra <router> <dev:idx> on|off" },
+            { "ra-status", "ra-status <router>" },
+            { "slaac", "slaac <device> <dev:idx> on|off" },
+            { "vrrp", "vrrp <router> <dev:idx> <vrid> <virtual-ip> [priority] | <dev:idx> off | clear" },
+            { "vrrp-status", "vrrp-status <router>" },
+            { "lacp", "lacp <switch> <dev:idx> <key> [active|passive] | <dev:idx> off | clear" },
+            { "lacp-status", "lacp-status <switch>" },
+            { "port-security", "port-security <switch> <dev:idx> max <count> [shutdown|drop] | <dev:idx> off | clear" },
+            { "storm-control", "storm-control <switch> <dev:idx> broadcast|multicast <pps> | <dev:idx> off | clear" },
+            { "port-security-status", "port-security-status <switch>" },
+            { "dhcp-snooping", "dhcp-snooping <switch> on|off | dhcp-snooping <switch> trust <dev:idx> on|off" },
+            { "arp-inspection", "arp-inspection <switch> on|off" },
+            { "dhcp-snooping-status", "dhcp-snooping-status <switch>" },
             { "set-bridge", "set-bridge <switch> <priority>" },
             { "stp-status", "stp-status <switch>" },
             { "set-link", "set-link <dev:idx> down|up|loss|dup|jitter|mtu|clear ..." },
@@ -221,6 +299,11 @@ namespace
             { "export", "export dot|svg <file>" },
             { "udp-echo", "udp-echo <device> on|off [port]" },
             { "udp-send", "udp-send <device> <ip> <dport> [df] <text...>" },
+            { "multicast-send", "multicast-send <device> <group> <dport> <text...>" },
+            { "igmp-join", "igmp-join <device> <group>" },
+            { "igmp-leave", "igmp-leave <device> <group>" },
+            { "igmp-snooping", "igmp-snooping <switch> on|off" },
+            { "igmp-status", "igmp-status <switch>" },
             { "tcp-listen", "tcp-listen <device> on|off [port]" },
             { "tcp-connect", "tcp-connect <device> <ip> <port> [text...]" },
             { "tcp-send", "tcp-send <device> <text...>" },
@@ -279,6 +362,7 @@ namespace
             { "ospf-passive", "ospf-passive <router> <dev:idx> on|off" },
             { "ospf-area", "ospf-area <router> <dev:idx> <area-id>" },
             { "ospf-area-type", "ospf-area-type <router> <area-id> stub|nssa|normal" },
+            { "ospf-virtual-link", "ospf-virtual-link <router> <transit-area> <remote-router-id> | clear" },
             { "ospf-summary", "ospf-summary <router> <area-id> <prefix> [not-advertise] | clear" },
             { "ospf-external", "ospf-external <router> <ip/prefix> [metric]|clear" },
             { "ospf-default-originate", "ospf-default-originate <router> on|off [metric] [type1|type2]" },
@@ -298,9 +382,13 @@ namespace
             { "bgp-filter", "bgp-filter <router> <neighbor> in|out allow|deny <prefix>" },
             { "bgp-as-filter", "bgp-as-filter <router> <neighbor> allow|deny <asn>" },
             { "bgp-community", "bgp-community <router> <prefix> <ASN:VALUE|clear>" },
-            { "bgp-community-filter", "bgp-community-filter <router> <neighbor> allow|deny <ASN:VALUE>" },
+            { "bgp-community-filter", "bgp-community-filter <router> <neighbor> allow|deny <ASN:VALUE|well-known>" },
+            { "bgp-route-target", "bgp-route-target <router> <prefix> <ASN:VALUE|clear>" },
+            { "bgp-route-target-filter", "bgp-route-target-filter <router> <neighbor> allow|deny <ASN:VALUE>" },
             { "bgp-max-prefix", "bgp-max-prefix <router> <neighbor> <max>" },
             { "bgp-shutdown", "bgp-shutdown <router> <neighbor> on|off" },
+            { "bgp-reflector", "bgp-reflector <router> on|off" },
+            { "bgp-rr-client", "bgp-rr-client <router> <neighbor> on|off" },
             { "bgp-path", "bgp-path <router> <peer> <prefix> <next-hop> <asn...>" },
             { "bgp-status", "bgp-status <router>" },
             { "map", "map" },
@@ -553,6 +641,8 @@ void PrintHelp()
         "  connect    <dev:idx> <dev:idx> [delay]\n"
         "  add-route  <router> <dst/p> <next-hop-ip>\n"
         "  add-route6 <router> <dst6/prefix> <next-hop-ip6>\n"
+        "  pbr        <router> <src/p> <dst/p> <proto|any> <next-hop> | clear\n"
+        "  pbr-status <router>\n"
         "  arp        <device> <target-ip>\n"
         "  ping       <device> <target-ip> [ttl]\n"
         "  ping6      <device> <ipv6>\n"
@@ -562,9 +652,27 @@ void PrintHelp()
         "  set-trunk  <dev:idx> [native-vid]\n"
         "  set-stp    <switch> on|off\n"
         "  set-stp-mode <switch> stp|rstp\n"
+        "  set-stp-portfast <switch> <dev:idx> on|off\n"
+        "  set-stp-bpdu-guard <switch> <dev:idx> on|off|recover\n"
         "  span       <switch> <src-dev:idx> <dst-dev:idx> | off\n"
         "  lldp       <device> on|off\n"
         "  lldp-table <device>\n"
+        "  snmp       <device> on <community>|off\n"
+        "  snmp-status <device>\n"
+        "  snmp-get   <host> <agent-ip> <community> <oid>\n"
+        "  ra         <router> <dev:idx> on|off\n"
+        "  ra-status  <router>\n"
+        "  slaac      <device> <dev:idx> on|off\n"
+        "  vrrp       <router> <dev:idx> <vrid> <virtual-ip> [priority] | <dev:idx> off | clear\n"
+        "  vrrp-status <router>\n"
+        "  lacp       <switch> <dev:idx> <key> [active|passive] | <dev:idx> off | clear\n"
+        "  lacp-status <switch>\n"
+        "  port-security <switch> <dev:idx> max <count> [shutdown|drop] | <dev:idx> off | clear\n"
+        "  storm-control <switch> <dev:idx> broadcast|multicast <pps> | <dev:idx> off | clear\n"
+        "  port-security-status <switch>\n"
+        "  dhcp-snooping <switch> on|off | dhcp-snooping <switch> trust <dev:idx> on|off\n"
+        "  arp-inspection <switch> on|off\n"
+        "  dhcp-snooping-status <switch>\n"
         "  set-bridge <switch> <priority>\n"
         "  stp-status <switch>\n"
         "  set-link   <dev:idx> down|up|loss|dup|jitter|mtu|clear ...\n"
@@ -581,6 +689,11 @@ void PrintHelp()
         "  export     dot|svg <file>\n"
         "  udp-echo   <device> on|off [port]\n"
         "  udp-send   <device> <ip> <dport> [df] <text...>\n"
+        "  multicast-send <device> <group> <dport> <text...>\n"
+        "  igmp-join  <device> <group>\n"
+        "  igmp-leave <device> <group>\n"
+        "  igmp-snooping <switch> on|off\n"
+        "  igmp-status <switch>\n"
         "  tcp-listen <device> on|off [port]\n"
         "  tcp-connect <device> <ip> <port> [text...]\n"
         "  tcp-send   <device> <text...>\n"
@@ -639,6 +752,7 @@ void PrintHelp()
         "  ospf-passive <router> <dev:idx> on|off\n"
         "  ospf-area  <router> <dev:idx> <area-id>\n"
         "  ospf-area-type <router> <area-id> stub|nssa|normal\n"
+        "  ospf-virtual-link <router> <transit-area> <remote-router-id> | clear\n"
         "  ospf-summary <router> <area-id> <prefix> [not-advertise] | clear\n"
         "  ospf-external <router> <ip/prefix> [metric]|clear\n"
         "  ospf-default-originate <router> on|off [metric] [type1|type2]\n"
@@ -658,9 +772,13 @@ void PrintHelp()
         "  bgp-filter <router> <neighbor> in|out allow|deny <prefix>\n"
         "  bgp-as-filter <router> <neighbor> allow|deny <asn>\n"
         "  bgp-community <router> <prefix> <ASN:VALUE|clear>\n"
-        "  bgp-community-filter <router> <neighbor> allow|deny <ASN:VALUE>\n"
+        "  bgp-community-filter <router> <neighbor> allow|deny <ASN:VALUE|well-known>\n"
+        "  bgp-route-target <router> <prefix> <ASN:VALUE|clear>\n"
+        "  bgp-route-target-filter <router> <neighbor> allow|deny <ASN:VALUE>\n"
         "  bgp-max-prefix <router> <neighbor> <max>\n"
         "  bgp-shutdown <router> <neighbor> on|off\n"
+        "  bgp-reflector <router> on|off\n"
+        "  bgp-rr-client <router> <neighbor> on|off\n"
         "  bgp-path   <router> <peer> <prefix> <next-hop> <asn...>\n"
         "  bgp-status <router>\n"
         "  map\n"

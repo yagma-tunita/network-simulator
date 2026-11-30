@@ -1,6 +1,8 @@
 #include "Switch.hpp"
 #include "Port.hpp"
 #include "StpBpdu.hpp"
+#include "../core/ARP.hpp"
+#include "../core/IpPacket.hpp"
 #include "../core/Aging.hpp"
 #include "../engine/Clock.hpp"
 #include "../engine/Scheduler.hpp"
@@ -8,6 +10,7 @@
 #include <memory>
 #include <iostream>
 #include <cstddef>
+#include <set>
 
 namespace
 {
@@ -70,9 +73,24 @@ void Switch::OnFrame(Port *port, FramePtr frame)
 {
     if(!port) return;
 
+    if(port->stpErrDisabled)
+    {
+        port->CountDrop(DropReason::BpduGuard);
+        return;
+    }
+
     if(frame->type == EthernetFrame::kLLDP)
     {
         HandleLldp(port, frame);
+        return;
+    }
+
+    if(HandleSnmp(port, frame))
+        return;
+
+    if(frame->type == EthernetFrame::kSlow)
+    {
+        HandleLacp(port, *frame);
         return;
     }
 
@@ -82,7 +100,15 @@ void Switch::OnFrame(Port *port, FramePtr frame)
         return;
     }
 
-    if(stpEnabled &&
+    if(port->lacpMember)
+    {
+        if(!port->lacpSynced)
+        {
+            port->CountDrop(DropReason::Lacp);
+            return;
+        }
+    }
+    else if(stpEnabled &&
        port->stpState != StpPortState::Learning &&
        port->stpState != StpPortState::Forwarding)
     {
@@ -90,10 +116,82 @@ void Switch::OnFrame(Port *port, FramePtr frame)
         return;
     }
 
+    uint64_t now = clock ? clock->Now() : 0;
+
+    if(!ProcessDhcpSnooping(port, frame))
+        return;
+
+    if(arpInspection && frame->type == EthernetFrame::kARP)
+    {
+        ARP msg;
+        if(ARP::TryFromBytes(frame->payload, msg) &&
+           !ArpInspectionAllows(port, msg))
+        {
+            port->CountDrop(DropReason::DhcpSnooping);
+            return;
+        }
+    }
+
+    if(port->securityShutdown)
+    {
+        port->CountDrop(DropReason::Security);
+        return;
+    }
+
+    if(port->securityEnabled && !frame->src.IsGroup())
+    {
+        if(!port->secureMacs.count(frame->src))
+        {
+            if(port->secureMacs.size() >= port->securityMax)
+            {
+                ++port->securityViolations;
+                if(port->securityShutdownAction)
+                    port->securityShutdown = true;
+                port->CountDrop(DropReason::Security);
+                return;
+            }
+            port->secureMacs.insert(frame->src);
+        }
+    }
+
+    auto stormAllows = [&](Port::StormBucket &b) {
+        if(b.pps == 0)
+            return true;
+        if(now > b.last)
+        {
+            b.tokens += double(now - b.last) * double(b.pps);
+            b.last = now;
+            if(b.tokens > double(b.pps))
+                b.tokens = double(b.pps);
+        }
+        if(b.tokens >= 1.0)
+        {
+            b.tokens -= 1.0;
+            return true;
+        }
+        ++b.drops;
+        return false;
+    };
+
+    if(frame->IsBroadcast())
+    {
+        if(!stormAllows(port->stormBroadcast))
+        {
+            port->CountDrop(DropReason::Storm);
+            return;
+        }
+    }
+    else if(frame->dst.IsGroup())
+    {
+        if(!stormAllows(port->stormMulticast))
+        {
+            port->CountDrop(DropReason::Storm);
+            return;
+        }
+    }
+
     if(spanSource == port && spanDest && spanDest != port)
         Emit(spanDest, frame->HasVlan() ? frame->VlanId() : port->vlan, frame);
-
-    uint64_t now = clock ? clock->Now() : 0;
 
     if(now - lastSweep >= kSweepInterval)
     {
@@ -102,6 +200,31 @@ void Switch::OnFrame(Port *port, FramePtr frame)
     }
 
     uint16_t vid = frame->HasVlan() ? frame->VlanId() : port->vlan;
+
+    if(igmpSnooping && frame->type == EthernetFrame::kIPv4)
+    {
+        IpPacket ip;
+        if(IpPacket::TryFromBytes(frame->payload, ip) &&
+           (ip.dstIp.value & 0xF0000000u) == 0xE0000000u)
+        {
+            if(ip.protocol == IpPacket::kIgmp)
+            {
+                HandleIgmp(port, vid, ip);
+                for(Port *p : portList)
+                    if(p != port)
+                        Emit(p, vid, frame);
+                return;
+            }
+            auto it = igmpMembers.find({ vid, ip.dstIp });
+            if(it != igmpMembers.end() && !it->second.empty())
+            {
+                for(Port *p : it->second)
+                    if(p != port)
+                        Emit(p, vid, frame);
+                return;
+            }
+        }
+    }
 
     if(!frame->src.IsGroup())
         macTable[{vid, frame->src}] = Entry{ port, now };
@@ -123,7 +246,17 @@ void Switch::OnFrame(Port *port, FramePtr frame)
 
 void Switch::Emit(Port *out, uint16_t vid, FramePtr frame)
 {
-    if(stpEnabled && out->stpState != StpPortState::Forwarding)
+    if(out->lacpMember)
+    {
+        Port *requested = out;
+        out = LacpSelect(out->lacpKey, frame->dst);
+        if(!out)
+        {
+            requested->CountDrop(DropReason::Lacp);
+            return;
+        }
+    }
+    else if(stpEnabled && out->stpState != StpPortState::Forwarding)
     {
         out->CountDrop(DropReason::Stp);
         return;
@@ -153,8 +286,26 @@ void Switch::Emit(Port *out, uint16_t vid, FramePtr frame)
 
 void Switch::Flood(Port *except, uint16_t vlan, FramePtr frame)
 {
+    std::set<uint16_t> lagKeys;
+    if(except && except->lacpMember)
+        lagKeys.insert(except->lacpKey);
     for(Port* p : portList)
-        if(p != except) Emit(p, vlan, frame);
+    {
+        if(p == except)
+            continue;
+        if(p->lacpMember)
+        {
+            if(!p->lacpSynced || !p->link)
+                continue;
+            if(!lagKeys.insert(p->lacpKey).second)
+                continue;
+            Port *sel = LacpSelect(p->lacpKey, frame->src, except);
+            if(sel)
+                Emit(sel, vlan, frame);
+        }
+        else
+            Emit(p, vlan, frame);
+    }
 }
 
 void Switch::AgeOut(uint64_t now)
@@ -275,6 +426,20 @@ void Switch::HandleBpdu(Port *port, const EthernetFrame &frame)
     if(!StpBpdu::TryFromBytes(frame.payload, b)) return;
     if(stpBridgeMacSet && b.bridgeMac == stpBridgeMac) return;
 
+    if(port->stpBpduGuard)
+    {
+        port->stpErrDisabled = true;
+        ++port->stpBpduGuardCount;
+        port->stpState = StpPortState::Disabled;
+        port->stpRole = StpPortRole::None;
+        port->CountDrop(DropReason::BpduGuard);
+        RecomputeStp();
+        return;
+    }
+
+    if(port->stpPortFast)
+        port->stpPortFast = false;
+
     StpTuple nw{ b.rootPriority, b.rootMac, b.rootPathCost + port->stpCost,
                  b.bridgePriority, b.bridgeMac, b.portId };
 
@@ -337,6 +502,13 @@ void Switch::RecomputeStp()
     {
         Port* p = portList[i];
 
+        if(p->stpErrDisabled)
+        {
+            p->stpRole = StpPortRole::None;
+            p->stpState = StpPortState::Disabled;
+            continue;
+        }
+
         bool isRoot = (int(i) == stpRootPort);
         bool designated = false;
 
@@ -363,7 +535,7 @@ void Switch::RecomputeStp()
         {
             p->stpRole = isRoot ? StpPortRole::Root : StpPortRole::Designated;
 
-            if(rstp)
+            if(p->stpPortFast || rstp)
             {
                 p->stpState = StpPortState::Forwarding;
                 continue;
@@ -458,14 +630,29 @@ void Switch::PrintStp() const
     for(std::size_t i = 0; i < portList.size(); ++i)
     {
         Port* p = portList[i];
-        std::cout << "  p" << i << " " << StateName(p->stpState) << "\n";
+        std::cout << "  p" << i << " " << StateName(p->stpState)
+                  << " portfast=" << (p->stpPortFast ? "on" : "off")
+                  << " guard=" << (p->stpBpduGuard ? "on" : "off")
+                  << " err-disabled=" << (p->stpErrDisabled ? "on" : "off")
+                  << "\n";
     }
 }
 
 void Switch::OnLinkDown(Port *port)
 {
-    if(!port || !stpEnabled) return;
+    if(!port) return;
+    if(port->lacpMember)
+    {
+        port->lacpSynced = false;
+        port->lacpSeen = false;
+        port->lacpPartnerState = 0;
+        macTable.clear();
+        StartLacp();
+    }
+    if(!stpEnabled) return;
     macTable.clear();
+    if(port->stpErrDisabled)
+        return;
     port->stpHasBest = false;
     port->stpState = StpPortState::Blocking;
     port->stpRole = StpPortRole::Alternate;
@@ -475,8 +662,19 @@ void Switch::OnLinkDown(Port *port)
 
 void Switch::OnLinkUp(Port *port)
 {
-    if(!port || !stpEnabled) return;
+    if(!port) return;
+    if(port->lacpMember)
+    {
+        port->lacpSynced = false;
+        port->lacpSeen = false;
+        port->lacpPartnerState = 0;
+        macTable.clear();
+        StartLacp();
+    }
+    if(!stpEnabled) return;
     macTable.clear();
+    if(port->stpErrDisabled)
+        return;
     port->stpHasBest = false;
     RecomputeStp();
     SendBpdus();

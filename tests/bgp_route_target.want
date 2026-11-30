@@ -1,0 +1,1 @@
+bgp R3: on as=65003 id=3.3.3.3 neighbors=1 networks=1 paths=0 rib=0

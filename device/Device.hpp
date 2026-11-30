@@ -25,6 +25,9 @@ struct Device
     bool lldpEnabled = false;
     uint64_t lldpGen = 0;
     std::vector<LldpNeighbor> lldpNeighbors;
+    bool snmpEnabled = false;
+    std::string snmpCommunity;
+    std::string snmpName;
 
     Device() = default;
     Device(const Device &) = delete;
@@ -37,6 +40,7 @@ struct Device
     void LldpTick(uint64_t gen);
     void SendLldp(Port *port);
     bool HandleLldp(Port *port, FramePtr frame);
+    bool HandleSnmp(Port *port, FramePtr frame);
 
     virtual void OnLinkUp(Port *) {}
     virtual void OnLinkDown(Port *) {}

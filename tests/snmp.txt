@@ -1,0 +1,14 @@
+add-device PC1 end
+add-device R1 router
+add-port PC1 aa:aa:aa:aa:aa:01 10.0.0.10/24
+add-port R1 aa:00:00:00:00:01 10.0.0.1/24
+connect PC1:0 R1:0
+snmp R1 on public
+save tests/netsim_snmp_saved.yn
+new
+load tests/netsim_snmp_saved.yn
+snmp-get PC1 10.0.0.1 public 1.3.6.1.2.1.1.5.0
+run 100
+snmp-get PC1 10.0.0.1 public 1.3.6.1.2.1.2.1.0
+run 100
+snmp-status R1

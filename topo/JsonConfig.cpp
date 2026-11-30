@@ -229,6 +229,21 @@ namespace
     {
         return std::to_string(static_cast<long long>(d));
     }
+
+    std::string BgpCommunityText(uint32_t c)
+    {
+        if(c == 0) return "internet";
+        if(c == Router::kBgpNoExport) return "no-export";
+        if(c == Router::kBgpNoAdvertise) return "no-advertise";
+        if(c == Router::kBgpNoExportSubconfed) return "no-export-subconfed";
+        return std::to_string(c >> 16) + ":" + std::to_string(c & 0xFFFF);
+    }
+
+    std::string BgpRouteTargetText(uint64_t v)
+    {
+        return std::to_string((v >> 32) & 0xFFFF) + ":" +
+               std::to_string(v & 0xFFFFFFFFu);
+    }
 }
 
 bool SaveTopologyJson(const Topology &topo, const std::string &path,
@@ -345,6 +360,276 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     }
     out << "],\n";
 
+    out << "  \"lldp\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        if(!kv.second->lldpEnabled)
+            continue;
+        if(!first) out << ",";
+        first = false;
+        out << Quote(kv.first);
+    }
+    out << "],\n";
+
+    out << "  \"snmp\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        if(!kv.second->snmpEnabled)
+            continue;
+        if(!first) out << ",";
+        first = false;
+        out << "{\"device\":" << Quote(kv.first)
+            << ",\"community\":" << Quote(kv.second->snmpCommunity) << "}";
+    }
+    out << "],\n";
+
+    out << "  \"ra\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r)
+            continue;
+        for(const auto &ra : r->raEnabled)
+        {
+            if(!ra.second)
+                continue;
+            auto pit = pmap.find(ra.first);
+            if(pit == pmap.end())
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"port\":" << Quote(pit->second.first + ":" +
+                                         std::to_string(pit->second.second))
+                << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"slaac\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Device *d = kv.second.get();
+        for(Port *p : d->portList)
+        {
+            if(!p->slaac)
+                continue;
+            auto pit = pmap.find(p);
+            if(pit == pmap.end())
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"device\":" << Quote(kv.first)
+                << ",\"port\":" << Quote(pit->second.first + ":" +
+                                         std::to_string(pit->second.second))
+                << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"ospfVlinks\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r)
+            continue;
+        for(const auto &v : r->ospfVirtualLinks)
+        {
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"area\":" << Quote(Ipv4(v.second).ToString())
+                << ",\"id\":" << Quote(Ipv4(v.first).ToString()) << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"vrrp\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r)
+            continue;
+        for(const VrrpGroup &g : r->vrrpGroups)
+        {
+            auto pit = pmap.find(g.port);
+            if(pit == pmap.end())
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"port\":" << Quote(pit->second.first + ":" +
+                                         std::to_string(pit->second.second))
+                << ",\"vrid\":" << int(g.vrid)
+                << ",\"vip\":" << Quote(g.vip.ToString())
+                << ",\"priority\":" << int(g.priority) << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"lacp\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Switch *sw = dynamic_cast<const Switch *>(kv.second.get());
+        if(!sw)
+            continue;
+        for(Port *p : sw->portList)
+        {
+            if(!p->lacpMember)
+                continue;
+            auto pit = pmap.find(p);
+            if(pit == pmap.end())
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"switch\":" << Quote(kv.first)
+                << ",\"port\":" << Quote(pit->second.first + ":" +
+                                         std::to_string(pit->second.second))
+                << ",\"key\":" << p->lacpKey
+                << ",\"mode\":" << Quote(p->lacpActive ? "active" : "passive")
+                << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"dhcpSnooping\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Switch *sw = dynamic_cast<const Switch *>(kv.second.get());
+        if(!sw || (!sw->dhcpSnooping && !sw->arpInspection))
+            continue;
+        if(!first) out << ",";
+        first = false;
+        out << "{\"switch\":" << Quote(kv.first)
+            << ",\"enabled\":" << (sw->dhcpSnooping ? "true" : "false")
+            << ",\"arp\":" << (sw->arpInspection ? "true" : "false") << "}";
+    }
+    out << "],\n";
+
+    out << "  \"dhcpTrust\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Switch *sw = dynamic_cast<const Switch *>(kv.second.get());
+        if(!sw)
+            continue;
+        for(const auto &t : sw->dhcpTrusted)
+        {
+            if(!t.second)
+                continue;
+            auto pit = pmap.find(t.first);
+            if(pit == pmap.end())
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"switch\":" << Quote(kv.first)
+                << ",\"port\":" << Quote(pit->second.first + ":" +
+                                         std::to_string(pit->second.second))
+                << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"igmpSnooping\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Switch *sw = dynamic_cast<const Switch *>(kv.second.get());
+        if(!sw || !sw->igmpSnooping)
+            continue;
+        if(!first) out << ",";
+        first = false;
+        out << "{\"switch\":" << Quote(kv.first) << "}";
+    }
+    out << "],\n";
+
+    out << "  \"igmpGroups\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const EndDevice *e = dynamic_cast<const EndDevice *>(kv.second.get());
+        if(!e)
+            continue;
+        for(const Ipv4 &group : e->multicastGroups)
+        {
+            if(!first) out << ",";
+            first = false;
+            out << "{\"device\":" << Quote(kv.first)
+                << ",\"group\":" << Quote(group.ToString()) << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"portSecurity\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Switch *sw = dynamic_cast<const Switch *>(kv.second.get());
+        if(!sw)
+            continue;
+        for(Port *p : sw->portList)
+        {
+            if(!p->securityEnabled)
+                continue;
+            auto pit = pmap.find(p);
+            if(pit == pmap.end())
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"switch\":" << Quote(kv.first)
+                << ",\"port\":" << Quote(pit->second.first + ":" +
+                                         std::to_string(pit->second.second))
+                << ",\"max\":" << p->securityMax
+                << ",\"action\":" << Quote(p->securityShutdownAction
+                                            ? "shutdown" : "drop") << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"stormControl\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Switch *sw = dynamic_cast<const Switch *>(kv.second.get());
+        if(!sw)
+            continue;
+        for(Port *p : sw->portList)
+        {
+            auto pit = pmap.find(p);
+            if(pit == pmap.end())
+                continue;
+            std::string ref = pit->second.first + ":" +
+                              std::to_string(pit->second.second);
+            if(p->stormBroadcast.pps != 0)
+            {
+                if(!first) out << ",";
+                first = false;
+                out << "{\"switch\":" << Quote(kv.first)
+                    << ",\"port\":" << Quote(ref)
+                    << ",\"kind\":\"broadcast\",\"pps\":"
+                    << p->stormBroadcast.pps << "}";
+            }
+            if(p->stormMulticast.pps != 0)
+            {
+                if(!first) out << ",";
+                first = false;
+                out << "{\"switch\":" << Quote(kv.first)
+                    << ",\"port\":" << Quote(ref)
+                    << ",\"kind\":\"multicast\",\"pps\":"
+                    << p->stormMulticast.pps << "}";
+            }
+        }
+    }
+    out << "],\n";
+
     out << "  \"bgp\": [";
     first = true;
     for(const auto &kv : topo.devices)
@@ -355,7 +640,9 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         bool any = r->bgpEnabled || r->bgpLocalAs != 0 ||
                    !(r->bgpRouterId == Ipv4::Any()) ||
                    !r->bgpNeighbors.empty() || !r->bgpNetworks.empty() ||
-                   !r->bgpLocalPrefIn.empty() || !r->bgpMedOut.empty();
+                   !r->bgpLocalPrefIn.empty() || !r->bgpMedOut.empty() ||
+                   !r->bgpExtCommunitiesOut.empty() || !r->bgpExtFilters.empty() ||
+                   r->bgpReflector || !r->bgpRrClients.empty();
         if(!any)
             continue;
         if(!first) out << ",";
@@ -420,9 +707,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
                 if(!cf) out << ",";
                 cf = false;
                 out << "{\"prefix\":" << Quote(ckv.first.ToString())
-                    << ",\"value\":" << Quote(
-                        std::to_string(c >> 16) + ":" +
-                        std::to_string(c & 0xFFFF)) << "}";
+                    << ",\"value\":" << Quote(BgpCommunityText(c)) << "}";
             }
         out << "],\"inFilters\":[";
         bool inf = true;
@@ -466,9 +751,29 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
                 cff = false;
                 out << "{\"ip\":" << Quote(fkv.first.ToString())
                     << ",\"action\":" << Quote(f.permit ? "allow" : "deny")
-                    << ",\"value\":" << Quote(
-                        std::to_string(f.community >> 16) + ":" +
-                        std::to_string(f.community & 0xFFFF)) << "}";
+                    << ",\"value\":" << Quote(BgpCommunityText(f.community)) << "}";
+            }
+        out << "],\"extCommunities\":[";
+        bool xf = true;
+        for(const auto &xkv : r->bgpExtCommunitiesOut)
+            for(uint64_t v : xkv.second)
+            {
+                if(!xf) out << ",";
+                xf = false;
+                out << "{\"prefix\":" << Quote(xkv.first.ToString())
+                    << ",\"value\":" << Quote(BgpRouteTargetText(v)) << "}";
+            }
+        out << "],\"extFilters\":[";
+        bool xff = true;
+        for(const auto &fkv : r->bgpExtFilters)
+            for(const BgpExtFilter &f : fkv.second)
+            {
+                if(!xff) out << ",";
+                xff = false;
+                out << "{\"ip\":" << Quote(fkv.first.ToString())
+                    << ",\"action\":" << Quote(f.permit ? "allow" : "deny")
+                    << ",\"value\":" << Quote(BgpRouteTargetText(f.value))
+                    << "}";
             }
         out << "],\"maxPrefix\":[";
         bool mpf = true;
@@ -478,6 +783,16 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             mpf = false;
             out << "{\"ip\":" << Quote(m.first.ToString())
                 << ",\"max\":" << m.second << "}";
+        }
+        out << "],\"reflector\":" << (r->bgpReflector ? "true" : "false")
+            << ",\"rrClients\":[";
+        bool rrf = true;
+        for(const auto &c : r->bgpRrClients)
+        {
+            if(!c.second) continue;
+            if(!rrf) out << ",";
+            rrf = false;
+            out << Quote(c.first.ToString());
         }
         out << "]}";
     }
@@ -516,6 +831,32 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     }
     out << "],\n";
 
+    out << "  \"stpPorts\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Switch *sw = dynamic_cast<const Switch *>(kv.second.get());
+        if(!sw)
+            continue;
+        for(Port *p : sw->portList)
+        {
+            if(!p->stpPortFast && !p->stpBpduGuard)
+                continue;
+            auto pit = pmap.find(p);
+            if(pit == pmap.end())
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"switch\":" << Quote(kv.first)
+                << ",\"port\":" << Quote(pit->second.first + ":" +
+                                         std::to_string(pit->second.second))
+                << ",\"portfast\":" << (p->stpPortFast ? "true" : "false")
+                << ",\"guard\":" << (p->stpBpduGuard ? "true" : "false")
+                << "}";
+        }
+    }
+    out << "],\n";
+
     out << "  \"routes\": [";
     first = true;
     for(const auto &kv : topo.devices)
@@ -548,6 +889,25 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             out << "{\"router\":" << Quote(kv.first)
                 << ",\"dst\":" << Quote(rt.dst.ToString())
                 << ",\"next\":" << Quote(rt.nextHop.ToString()) << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"pbr\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r) continue;
+        for(const PbrRule &rule : r->pbrRules)
+        {
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"src\":" << Quote(rule.src.ToString())
+                << ",\"dst\":" << Quote(rule.dst.ToString())
+                << ",\"proto\":" << int(rule.proto)
+                << ",\"next\":" << Quote(rule.nextHop.ToString()) << "}";
         }
     }
     out << "],\n";
@@ -735,6 +1095,13 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
         for(const auto &r : routes6->arr)
             cmds.push_back("add-route6 " + r.S("router") + " " + r.S("dst") + " " + r.S("next"));
 
+    const JVal *pbr = root.Get("pbr");
+    if(pbr && pbr->type == JVal::Arr)
+        for(const auto &p : pbr->arr)
+            cmds.push_back("pbr " + p.S("router") + " " + p.S("src") + " " +
+                           p.S("dst") + " " + Int(p.N("proto")) + " " +
+                           p.S("next"));
+
     const JVal *gws = root.Get("gateways");
     if(gws && gws->type == JVal::Arr)
         for(const auto &g : gws->arr)
@@ -772,11 +1139,105 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
                            " " + Int(n.N("public")) + " " + n.S("inside-ip") +
                            " " + Int(n.N("inside-port")));
 
+    const JVal *stpPorts = root.Get("stpPorts");
+    if(stpPorts && stpPorts->type == JVal::Arr)
+        for(const auto &s : stpPorts->arr)
+        {
+            cmds.push_back("set-stp-portfast " + s.S("switch") + " " +
+                           s.S("port") + " " +
+                           (s.B("portfast", false) ? "on" : "off"));
+            cmds.push_back("set-stp-bpdu-guard " + s.S("switch") + " " +
+                           s.S("port") + " " +
+                           (s.B("guard", false) ? "on" : "off"));
+        }
+
     const JVal *span = root.Get("span");
     if(span && span->type == JVal::Arr)
         for(const auto &s : span->arr)
             cmds.push_back("span " + s.S("switch") + " " + s.S("src") +
                            " " + s.S("dst"));
+
+    const JVal *lldp = root.Get("lldp");
+    if(lldp && lldp->type == JVal::Arr)
+        for(const auto &v : lldp->arr)
+            if(v.type == JVal::Str && !v.str.empty())
+                cmds.push_back("lldp " + v.str + " on");
+
+    const JVal *snmp = root.Get("snmp");
+    if(snmp && snmp->type == JVal::Arr)
+        for(const auto &s : snmp->arr)
+            cmds.push_back("snmp " + s.S("device") + " on " +
+                           s.S("community"));
+
+    const JVal *ra = root.Get("ra");
+    if(ra && ra->type == JVal::Arr)
+        for(const auto &r : ra->arr)
+            cmds.push_back("ra " + r.S("router") + " " + r.S("port") + " on");
+
+    const JVal *slaac = root.Get("slaac");
+    if(slaac && slaac->type == JVal::Arr)
+        for(const auto &s : slaac->arr)
+            cmds.push_back("slaac " + s.S("device") + " " + s.S("port") + " on");
+
+    const JVal *ospfVlinks = root.Get("ospfVlinks");
+    if(ospfVlinks && ospfVlinks->type == JVal::Arr)
+        for(const auto &v : ospfVlinks->arr)
+            cmds.push_back("ospf-virtual-link " + v.S("router") + " " +
+                           v.S("area") + " " + v.S("id"));
+
+    const JVal *vrrp = root.Get("vrrp");
+    if(vrrp && vrrp->type == JVal::Arr)
+        for(const auto &v : vrrp->arr)
+            cmds.push_back("vrrp " + v.S("router") + " " + v.S("port") + " " +
+                           Int(v.N("vrid")) + " " + v.S("vip") + " " +
+                           Int(v.N("priority", 100)));
+
+    const JVal *lacp = root.Get("lacp");
+    if(lacp && lacp->type == JVal::Arr)
+        for(const auto &l : lacp->arr)
+            cmds.push_back("lacp " + l.S("switch") + " " + l.S("port") + " " +
+                           Int(l.N("key")) + " " + l.S("mode", "active"));
+
+    const JVal *dhcpSnooping = root.Get("dhcpSnooping");
+    if(dhcpSnooping && dhcpSnooping->type == JVal::Arr)
+        for(const auto &s : dhcpSnooping->arr)
+        {
+            if(s.B("enabled", false))
+                cmds.push_back("dhcp-snooping " + s.S("switch") + " on");
+            if(s.B("arp", false))
+                cmds.push_back("arp-inspection " + s.S("switch") + " on");
+        }
+
+    const JVal *dhcpTrust = root.Get("dhcpTrust");
+    if(dhcpTrust && dhcpTrust->type == JVal::Arr)
+        for(const auto &t : dhcpTrust->arr)
+            cmds.push_back("dhcp-snooping " + t.S("switch") + " trust " +
+                           t.S("port") + " on");
+
+    const JVal *igmpSnooping = root.Get("igmpSnooping");
+    if(igmpSnooping && igmpSnooping->type == JVal::Arr)
+        for(const auto &s : igmpSnooping->arr)
+            cmds.push_back("igmp-snooping " + s.S("switch") + " on");
+
+    const JVal *igmpGroups = root.Get("igmpGroups");
+    if(igmpGroups && igmpGroups->type == JVal::Arr)
+        for(const auto &g : igmpGroups->arr)
+            cmds.push_back("igmp-join " + g.S("device") + " " +
+                           g.S("group"));
+
+    const JVal *portSecurity = root.Get("portSecurity");
+    if(portSecurity && portSecurity->type == JVal::Arr)
+        for(const auto &p : portSecurity->arr)
+            cmds.push_back("port-security " + p.S("switch") + " " +
+                           p.S("port") + " max " + Int(p.N("max")) + " " +
+                           p.S("action", "shutdown"));
+
+    const JVal *stormControl = root.Get("stormControl");
+    if(stormControl && stormControl->type == JVal::Arr)
+        for(const auto &s : stormControl->arr)
+            cmds.push_back("storm-control " + s.S("switch") + " " +
+                           s.S("port") + " " + s.S("kind") + " " +
+                           Int(s.N("pps")));
 
     const JVal *bgp = root.Get("bgp");
     if(bgp && bgp->type == JVal::Arr)
@@ -812,6 +1273,15 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
                 for(const auto &n : networks->arr)
                     if(n.type == JVal::Str)
                         cmds.push_back("bgp-network " + router + " " + n.str);
+
+            if(b.B("reflector", false))
+                cmds.push_back("bgp-reflector " + router + " on");
+            const JVal *rrClients = b.Get("rrClients");
+            if(rrClients && rrClients->type == JVal::Arr)
+                for(const auto &c : rrClients->arr)
+                    if(c.type == JVal::Str)
+                        cmds.push_back("bgp-rr-client " + router + " " +
+                                       c.str + " on");
 
             const JVal *localPref = b.Get("localPref");
             if(localPref && localPref->type == JVal::Arr)
@@ -869,6 +1339,19 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
             if(communityFilters && communityFilters->type == JVal::Arr)
                 for(const auto &f : communityFilters->arr)
                     cmds.push_back("bgp-community-filter " + router + " " +
+                                   f.S("ip") + " " + f.S("action") + " " +
+                                   f.S("value"));
+
+            const JVal *extCommunities = b.Get("extCommunities");
+            if(extCommunities && extCommunities->type == JVal::Arr)
+                for(const auto &c : extCommunities->arr)
+                    cmds.push_back("bgp-route-target " + router + " " +
+                                   c.S("prefix") + " " + c.S("value"));
+
+            const JVal *extFilters = b.Get("extFilters");
+            if(extFilters && extFilters->type == JVal::Arr)
+                for(const auto &f : extFilters->arr)
+                    cmds.push_back("bgp-route-target-filter " + router + " " +
                                    f.S("ip") + " " + f.S("action") + " " +
                                    f.S("value"));
 

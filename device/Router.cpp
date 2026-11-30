@@ -2,6 +2,7 @@
 #include "Port.hpp"
 #include "../link/Link.hpp"
 #include "../core/IcmpMessage.hpp"
+#include "../core/ARP.hpp"
 #include "../core/UdpDatagram.hpp"
 #include "../core/TcpSegment.hpp"
 #include "../core/RipMessage.hpp"
@@ -202,6 +203,13 @@ void Router::BgpReapplyPolicy()
             it = bgpPaths.erase(it);
             continue;
         }
+        auto eit = bgpExtFilters.find(it->peer);
+        if(eit != bgpExtFilters.end() &&
+           !BgpExtFilterAllows(eit->second, it->extCommunities))
+        {
+            it = bgpPaths.erase(it);
+            continue;
+        }
         auto pit = bgpLocalPrefIn.find(it->peer);
         it->localPref = pit != bgpLocalPrefIn.end()
             ? pit->second : it->receivedLocalPref;
@@ -240,6 +248,17 @@ bool Router::BgpCommunityFilterAllows(
     return true;
 }
 
+bool Router::BgpExtFilterAllows(
+    const std::vector<BgpExtFilter> &filters,
+    const std::vector<uint64_t> &communities) const
+{
+    for(const BgpExtFilter &f : filters)
+        for(uint64_t community : communities)
+            if(community == f.value)
+                return f.permit;
+    return true;
+}
+
 void Router::BgpSelect()
 {
     bgpRib.clear();
@@ -258,7 +277,11 @@ void Router::BgpSelect()
     for(const auto &kv : best)
     {
         const BgpPath &p = *kv.second;
-        bgpRib.push_back(BgpSelected{ p.prefix, p.nextHop, p.peer, p.asPath });
+        bgpRib.push_back(BgpSelected{ p.prefix, p.nextHop, p.peer,
+                                       p.asPath, p.ebgp,
+                                       p.hasOriginator, p.originatorId,
+                                       p.clusterList, p.communities,
+                                       p.extCommunities });
         if(!bgpEnabled)
             continue;
         Port *egress = PortForNextHop(p.nextHop);
@@ -271,6 +294,7 @@ void Router::BgpSelect()
         routeTable.push_back(r);
         MarkRoutesDirty();
     }
+    BgpRefreshAdvertisements();
 }
 
 void Router::AddRoute(const Ipv4Subnet &dst, const Ipv4 &nextHop, bool direct)
@@ -820,10 +844,38 @@ void Router::OnFrame(Port *port, FramePtr frame)
         return;
     }
 
-    if((port->mac != frame->dst) && !frame->IsBroadcast() && !frame->dst.IsGroup()) return;
+    if(HandleSnmp(port, frame))
+        return;
+
+    if((port->mac != frame->dst) && !frame->IsBroadcast() && !frame->dst.IsGroup())
+    {
+        bool vrrpMac = false;
+        for(const VrrpGroup &g : vrrpGroups)
+            if(g.port == port && g.state == VrrpGroup::Master &&
+               frame->dst == VrrpVirtualMac(g.vrid))
+            {
+                vrrpMac = true;
+                break;
+            }
+        if(!vrrpMac)
+            return;
+    }
 
     if(frame->type == EthernetFrame::kARP)
     {
+        ARP msg;
+        if(ARP::TryFromBytes(frame->payload, msg) && msg.IsRequest())
+            for(const VrrpGroup &g : vrrpGroups)
+                if(g.port == port && g.state == VrrpGroup::Master &&
+                   msg.targetIp == g.vip)
+                {
+                    ARP reply = ARP::MakeReply(g.vip, VrrpVirtualMac(g.vrid),
+                                               msg.senderIp, msg.senderMac);
+                    port->Send(std::make_shared<const EthernetFrame>(
+                        msg.senderMac, VrrpVirtualMac(g.vrid),
+                        EthernetFrame::kARP, reply.ToBytes()));
+                    return;
+                }
         arp.HandleArp(port, *frame);
         FlushPending();
         return;
@@ -839,6 +891,12 @@ void Router::OnFrame(Port *port, FramePtr frame)
 
     IpPacket pkt;
     if(!IpPacket::TryFromBytes(frame->payload, pkt)) return;
+
+    if(pkt.protocol == IpPacket::kVrrp)
+    {
+        HandleVrrp(port, pkt, frame->src);
+        return;
+    }
 
     if(pkt.protocol == IpPacket::kTcp && IsMyIp(pkt.dstIp) &&
        pkt.payload.size() >= 4 &&
@@ -869,9 +927,17 @@ void Router::OnFrame(Port *port, FramePtr frame)
 
     if(pkt.protocol == IpPacket::kOspf)
     {
-        if(ospfEnabled)
+        bool allSpf = pkt.dstIp.value == 0xE0000005u ||
+                      pkt.dstIp.value == 0xE0000006u;
+        if(ospfEnabled &&
+           (allSpf || IsMyIp(pkt.dstIp) ||
+            (ospfRouterId != 0 && pkt.dstIp.value == ospfRouterId)))
+        {
             HandleOspf(port, pkt, frame->src);
-        return;
+            return;
+        }
+        if(allSpf)
+            return;
     }
 
     if(!AclAllows(aclIn, pkt))
@@ -882,11 +948,17 @@ void Router::OnFrame(Port *port, FramePtr frame)
 
     ApplyNatIngress(port, pkt);
 
-    if(IsMyIp(pkt.dstIp))
+    VrrpGroup *vipGroup = nullptr;
+    if(!IsMyIp(pkt.dstIp) && pkt.protocol == IpPacket::kIcmp)
+        vipGroup = VrrpMasterOnPort(port, pkt.dstIp);
+
+    if(IsMyIp(pkt.dstIp) || vipGroup)
     {
         Port *me = nullptr;
         for(Port *p : portList)
             if(p->hasIp && p->ip == pkt.dstIp) { me = p; break; }
+        if(!me && vipGroup)
+            me = port;
 
         if(me && pkt.protocol == IpPacket::kIcmp)
         {
@@ -896,7 +968,8 @@ void Router::OnFrame(Port *port, FramePtr frame)
             {
                 IcmpMessage rep = req;
                 rep.type = IcmpMessage::kEchoReply;
-                IpPacket out(me->ip, pkt.srcIp, IpPacket::kIcmp, rep.ToBytes());
+                Ipv4 src = vipGroup ? pkt.dstIp : me->ip;
+                IpPacket out(src, pkt.srcIp, IpPacket::kIcmp, rep.ToBytes());
                 port->Send(std::make_shared<const EthernetFrame>(
                     frame->src, port->mac, EthernetFrame::kIPv4, out.ToBytes()));
             }
@@ -912,15 +985,38 @@ void Router::OnFrame(Port *port, FramePtr frame)
     }
     pkt.DecTtl();
 
-    const Route* r = FindRoute(pkt.dstIp);
-    if(!r)
-    {
-        port->CountDrop(DropReason::NoRoute);
-        SendIcmpError(port, *frame, pkt, IcmpMessage::kDestUnreachable);
-        return;
-    }
+    const PbrRule *pbr = nullptr;
+    for(const PbrRule &rule : pbrRules)
+        if(rule.src.Contains(pkt.srcIp) && rule.dst.Contains(pkt.dstIp) &&
+           (rule.proto == 0 || rule.proto == pkt.protocol))
+        {
+            pbr = &rule;
+            break;
+        }
 
-    Ipv4 nextIp = r->direct ? pkt.dstIp : r->nextHop;
+    Ipv4 nextIp;
+    if(pbr)
+    {
+        const Route *nr = FindRoute(pbr->nextHop);
+        if(!nr)
+        {
+            port->CountDrop(DropReason::NoRoute);
+            SendIcmpError(port, *frame, pkt, IcmpMessage::kDestUnreachable);
+            return;
+        }
+        nextIp = nr->direct ? pbr->nextHop : nr->nextHop;
+    }
+    else
+    {
+        const Route* r = FindRoute(pkt.dstIp);
+        if(!r)
+        {
+            port->CountDrop(DropReason::NoRoute);
+            SendIcmpError(port, *frame, pkt, IcmpMessage::kDestUnreachable);
+            return;
+        }
+        nextIp = r->direct ? pkt.dstIp : r->nextHop;
+    }
 
     Port* egress = PortForNextHop(nextIp);
     if(!egress)
@@ -980,7 +1076,9 @@ void Router::SendIcmp6(Port *egress, const Ipv6 &src, const Ipv6 &dst,
     Ipv6Packet pkt(src, dst, Icmpv6Message::kNextHeader,
                    msg.ToBytes(src, dst));
     if(msg.type == Icmpv6Message::kNeighborSolicit ||
-       msg.type == Icmpv6Message::kNeighborAdvert)
+       msg.type == Icmpv6Message::kNeighborAdvert ||
+       msg.type == Icmpv6Message::kRouterSolicit ||
+       msg.type == Icmpv6Message::kRouterAdvert)
         pkt.hopLimit = 255;
     egress->Send(std::make_shared<const EthernetFrame>(
         dstMac, egress->mac, EthernetFrame::kIPv6, pkt.ToBytes()));
@@ -1067,6 +1165,13 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
     bool multicast = pkt.dstIp.bytes[0] == 0xFF;
     if(multicast || IsMyIp6(pkt.dstIp))
     {
+        if(msg.type == Icmpv6Message::kRouterSolicit)
+        {
+            auto it = raEnabled.find(port);
+            if(it != raEnabled.end() && it->second)
+                SendRa(port);
+            return;
+        }
         if(msg.type == Icmpv6Message::kNeighborSolicit)
         {
             Port *targetPort = nullptr;

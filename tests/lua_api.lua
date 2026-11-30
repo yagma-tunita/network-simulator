@@ -1,0 +1,17 @@
+topo.add_device("PC1", "end")
+topo.add_device("PC2", "end")
+topo.add_port("PC1", "aa:aa:aa:aa:aa:01", "10.0.0.1/24")
+topo.add_port("PC2", "aa:aa:aa:aa:aa:02", "10.0.0.2/24")
+topo.connect("PC1:0", "PC2:0", 1)
+
+local d = topo.device("PC1")
+assert(d and d.kind == "end")
+assert(#d.ports == 1)
+assert(d.ports[1].ip == "10.0.0.1")
+assert(d.ports[1].prefix == 24)
+assert(#topo.devices() == 2)
+
+exec("ping PC1 10.0.0.2")
+run(50)
+assert(topo.now() >= 50)
+log("lua api done")

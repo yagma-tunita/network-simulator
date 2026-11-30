@@ -9,6 +9,11 @@
 #include "core/Mac.hpp"
 #include "core/BgpMessage.hpp"
 #include "core/Lldp.hpp"
+#include "core/VrrpPacket.hpp"
+#include "core/LacpPacket.hpp"
+#include "core/RouterAdvert.hpp"
+#include "core/IgmpMessage.hpp"
+#include "core/SnmpMessage.hpp"
 #include "core/DhcpMessage.hpp"
 #include "core/DnsMessage.hpp"
 #include "core/OspfPacket.hpp"
@@ -56,6 +61,17 @@ int main()
         (void)BgpMessage::TryFromBytes(buf, bgp);
         LldpFrame lldp;
         (void)LldpFrame::TryFromBytes(buf, lldp);
+        VrrpPacket vrrp;
+        (void)VrrpPacket::TryFromBytes(buf, vrrp);
+        LacpPacket lacp;
+        (void)LacpPacket::TryFromBytes(buf, lacp);
+        uint16_t raLifetime = 0;
+        RaPrefixInfo raPrefix;
+        (void)ParseRouterAdvert(buf, raLifetime, raPrefix);
+        IgmpMessage igmp;
+        (void)IgmpMessage::TryFromBytes(buf, igmp);
+        SnmpMessage snmp;
+        (void)SnmpMessage::TryFromBytes(buf, snmp);
         UdpDatagram udp;
         (void)UdpDatagram::TryFromBytes(buf, udp);
         TcpSegment tcp;

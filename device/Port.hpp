@@ -8,6 +8,7 @@
 #include "StpBpdu.hpp"
 #include <cstdint>
 #include <map>
+#include <set>
 #include <vector>
 
 struct Link;
@@ -71,6 +72,11 @@ enum class DropReason : uint8_t
     Vlan,
     Parse,
     Resource,
+    Security,
+    Storm,
+    Lacp,
+    BpduGuard,
+    DhcpSnooping,
     Count
 };
 
@@ -80,6 +86,14 @@ const char *DropReasonName(DropReason reason);
 
 struct Port
 {
+    struct StormBucket
+    {
+        uint32_t pps = 0;
+        double tokens = 0;
+        uint64_t last = 0;
+        uint64_t drops = 0;
+    };
+
     Mac mac;
     uint16_t vlan = 0;
     bool tagged = false;
@@ -89,10 +103,15 @@ struct Port
     bool hasIp6 = false;
     Ipv6 ip6;
     uint8_t prefix6 = 64;
+    bool slaac = false;
 
     uint32_t stpCost = 19;
     StpPortState stpState = StpPortState::Forwarding;
     StpPortRole stpRole = StpPortRole::None;
+    bool stpPortFast = false;
+    bool stpBpduGuard = false;
+    bool stpErrDisabled = false;
+    uint64_t stpBpduGuardCount = 0;
     bool stpHasBest = false;
     StpBpdu stpBest;
     uint64_t stpBestAt = 0;
@@ -103,6 +122,26 @@ struct Port
     uint64_t tx = 0;
     uint64_t drop = 0;
     uint64_t dropByReason[DropReasonCount] = {};
+
+    bool securityEnabled = false;
+    uint32_t securityMax = 0;
+    bool securityShutdownAction = true;
+    bool securityShutdown = false;
+    uint64_t securityViolations = 0;
+    std::set<Mac> secureMacs;
+    StormBucket stormBroadcast;
+    StormBucket stormMulticast;
+
+    bool lacpMember = false;
+    uint16_t lacpKey = 0;
+    bool lacpActive = true;
+    bool lacpSynced = false;
+    bool lacpSeen = false;
+    uint64_t lacpLastRx = 0;
+    uint16_t lacpPartnerKey = 0;
+    uint16_t lacpPartnerPort = 0;
+    Mac lacpPartnerSystem;
+    uint8_t lacpPartnerState = 0;
 
     void CountDrop(DropReason reason)
     {

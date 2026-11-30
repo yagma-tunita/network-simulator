@@ -1,0 +1,24 @@
+add-device PC1 end
+add-device PC2 end
+add-device SRV end
+add-device SW1 switch
+add-port PC1 aa:aa:aa:aa:aa:01
+add-port PC2 aa:aa:aa:aa:aa:02 10.0.0.50/24
+add-port SRV aa:aa:aa:aa:aa:03 10.0.0.1/24
+add-port SW1 aa:00:00:00:00:01
+add-port SW1 aa:00:00:00:00:02
+add-port SW1 aa:00:00:00:00:03
+connect PC1:0 SW1:0
+connect PC2:0 SW1:1
+connect SRV:0 SW1:2
+dhcp-server SRV on 10.0.0.100 10.0.0.110 24 10.0.0.1 10.0.0.1
+dhcp-snooping SW1 on
+dhcp-snooping SW1 trust SW1:2 on
+arp-inspection SW1 on
+dhcp-client PC1 0
+run 1000
+dhcp-snooping-status SW1
+ping PC1 10.0.0.1
+run 100
+ping PC2 10.0.0.1
+run 100

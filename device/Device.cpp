@@ -2,10 +2,14 @@
 #include "Port.hpp"
 #include "../link/Link.hpp"
 #include "../core/Lldp.hpp"
+#include "../core/SnmpMessage.hpp"
+#include "../core/IpPacket.hpp"
+#include "../core/UdpDatagram.hpp"
 #include "../engine/Clock.hpp"
 #include "../engine/Scheduler.hpp"
 #include "../engine/Event.hpp"
 #include <memory>
+#include <algorithm>
 
 namespace
 {
@@ -99,5 +103,109 @@ bool Device::HandleLldp(Port *port, FramePtr frame)
     n.portId = lldp.portId;
     n.expires = now + lldp.ttl;
     lldpNeighbors.push_back(n);
+    return true;
+}
+
+bool Device::HandleSnmp(Port *port, FramePtr frame)
+{
+    if(!snmpEnabled || !port || !port->hasIp ||
+       frame->type != EthernetFrame::kIPv4 || frame->dst != port->mac)
+        return false;
+
+    IpPacket ip;
+    if(!IpPacket::TryFromBytes(frame->payload, ip) ||
+       ip.protocol != IpPacket::kUdp || !(ip.dstIp == port->ip))
+        return false;
+    UdpDatagram udp;
+    if(!UdpDatagram::TryFromBytes(ip.payload, udp) || udp.dstPort != 161)
+        return false;
+
+    SnmpMessage req;
+    if(!SnmpMessage::TryFromBytes(udp.payload, req))
+        return true;
+    if(req.pduType != SnmpMessage::kGetRequest ||
+       req.community != snmpCommunity)
+        return true;
+
+    SnmpMessage resp;
+    resp.version = 1;
+    resp.community = snmpCommunity;
+    resp.pduType = SnmpMessage::kGetResponse;
+    resp.requestId = req.requestId;
+    resp.oid = req.oid;
+    resp.valueType = SnmpMessage::kNull;
+
+    std::vector<uint32_t> oid = req.oid;
+    auto equals = [&](std::initializer_list<uint32_t> list) {
+        if(oid.size() != list.size())
+            return false;
+        return std::equal(list.begin(), list.end(), oid.begin());
+    };
+    auto prefix = [&](std::initializer_list<uint32_t> list, uint32_t &last) {
+        if(oid.size() <= list.size())
+            return false;
+        if(!std::equal(list.begin(), list.end(), oid.begin()))
+            return false;
+        last = oid.back();
+        return true;
+    };
+
+    if(equals({ 1, 3, 6, 1, 2, 1, 1, 1, 0 }))
+    {
+        resp.valueType = SnmpMessage::kOctetString;
+        resp.stringValue = snmpName.empty() ? "yanas net device" : snmpName;
+    }
+    else if(equals({ 1, 3, 6, 1, 2, 1, 1, 5, 0 }))
+    {
+        resp.valueType = SnmpMessage::kOctetString;
+        resp.stringValue = snmpName;
+    }
+    else if(equals({ 1, 3, 6, 1, 2, 1, 1, 3, 0 }))
+    {
+        resp.valueType = SnmpMessage::kInteger;
+        resp.intValue = int32_t(clock ? clock->Now() : 0);
+    }
+    else if(equals({ 1, 3, 6, 1, 2, 1, 2, 1, 0 }))
+    {
+        resp.valueType = SnmpMessage::kInteger;
+        resp.intValue = int32_t(portList.size());
+    }
+    else
+    {
+        uint32_t idx = 0;
+        if(prefix({ 1, 3, 6, 1, 2, 1, 2, 2, 1, 2 }, idx) &&
+           idx >= 1 && idx <= portList.size())
+        {
+            resp.valueType = SnmpMessage::kOctetString;
+            resp.stringValue = "port " + std::to_string(idx);
+        }
+        else if(prefix({ 1, 3, 6, 1, 2, 1, 2, 2, 1, 8 }, idx) &&
+                idx >= 1 && idx <= portList.size())
+        {
+            Port *p = portList[idx - 1];
+            resp.valueType = SnmpMessage::kInteger;
+            resp.intValue = (p->link && p->link->enabled) ? 1 : 2;
+        }
+        else if(prefix({ 1, 3, 6, 1, 2, 1, 2, 2, 1, 10 }, idx) &&
+                idx >= 1 && idx <= portList.size())
+        {
+            resp.valueType = SnmpMessage::kInteger;
+            resp.intValue = int32_t(portList[idx - 1]->rx);
+        }
+        else if(prefix({ 1, 3, 6, 1, 2, 1, 2, 2, 1, 16 }, idx) &&
+                idx >= 1 && idx <= portList.size())
+        {
+            resp.valueType = SnmpMessage::kInteger;
+            resp.intValue = int32_t(portList[idx - 1]->tx);
+        }
+    }
+
+    UdpDatagram out;
+    out.srcPort = 161;
+    out.dstPort = udp.srcPort;
+    out.payload = resp.ToBytes();
+    IpPacket reply(port->ip, ip.srcIp, IpPacket::kUdp, out.ToBytes());
+    port->Send(std::make_shared<const EthernetFrame>(
+        frame->src, port->mac, EthernetFrame::kIPv4, reply.ToBytes()));
     return true;
 }

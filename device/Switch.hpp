@@ -1,11 +1,17 @@
 #pragma once
 
 #include "../core/Mac.hpp"
+#include "../core/Ipv4.hpp"
 #include "Device.hpp"
 #include <unordered_map>
+#include <map>
+#include <set>
 #include <utility>
 #include <cstdint>
 #include <cstddef>
+
+struct ARP;
+struct IpPacket;
 
 
 struct Switch : Device
@@ -47,8 +53,25 @@ struct Switch : Device
     Mac stpRootMac;
     uint32_t stpRootCost = 0;
     int stpRootPort = -1;
+    uint64_t lacpGen = 0;
     Port *spanSource = nullptr;
     Port *spanDest = nullptr;
+
+    struct DhcpBinding
+    {
+        Mac mac;
+        Ipv4 ip;
+        Port *port = nullptr;
+        uint64_t expires = 0;
+    };
+
+    bool dhcpSnooping = false;
+    bool arpInspection = false;
+    bool igmpSnooping = false;
+    std::map<Port*, bool> dhcpTrusted;
+    std::map<Ipv4, DhcpBinding> dhcpBindings;
+    std::map<Mac, Port*> dhcpClientPorts;
+    std::map<std::pair<uint16_t, Ipv4>, std::set<Port*>> igmpMembers;
 
     void OnFrame(Port* port, FramePtr frame) override;
     void SetSpan(Port *source, Port *dest)
@@ -76,4 +99,16 @@ struct Switch : Device
     void ScheduleStp(std::size_t idx, int phase);
     void OnStpTimer(std::size_t idx, int phase);
     void PrintStp() const;
+
+    void StartLacp();
+    void LacpTick(uint64_t gen);
+    void SendLacp(Port *port);
+    void HandleLacp(Port *port, const EthernetFrame &frame);
+    Port *LacpSelect(uint16_t key, const Mac &hash, Port *except = nullptr);
+    bool HasLacpMembers() const;
+
+    bool ProcessDhcpSnooping(Port *port, FramePtr frame);
+    bool ArpInspectionAllows(Port *port, const ARP &msg);
+    void AgeDhcpBindings(uint64_t now);
+    void HandleIgmp(Port *port, uint16_t vlan, const IpPacket &pkt);
 };

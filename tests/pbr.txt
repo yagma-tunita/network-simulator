@@ -1,0 +1,39 @@
+add-device PC1 end
+add-device PC2 end
+add-device R1 router
+add-device R2 router
+add-device R3 router
+add-device R4 router
+add-port PC1 aa:aa:aa:aa:aa:01 192.168.1.1/24
+add-port PC2 aa:aa:aa:aa:aa:02 192.168.2.1/24
+add-port R1 aa:00:00:00:00:01 192.168.1.254/24
+add-port R1 aa:00:00:00:00:02 10.0.12.1/24
+add-port R1 aa:00:00:00:00:03 10.0.13.1/24
+add-port R2 aa:00:00:00:00:04 10.0.12.2/24
+add-port R2 aa:00:00:00:00:05 10.0.24.2/24
+add-port R3 aa:00:00:00:00:06 10.0.13.3/24
+add-port R3 aa:00:00:00:00:07 10.0.34.3/24
+add-port R4 aa:00:00:00:00:08 10.0.24.4/24
+add-port R4 aa:00:00:00:00:09 10.0.34.4/24
+add-port R4 aa:00:00:00:00:0a 192.168.2.254/24
+connect PC1:0 R1:0
+connect R1:1 R2:0
+connect R1:2 R3:0
+connect R2:1 R4:0
+connect R3:1 R4:1
+connect R4:2 PC2:0
+set-gateway PC1 192.168.1.254
+set-gateway PC2 192.168.2.254
+add-route R1 192.168.2.0/24 10.0.12.2
+add-route R2 192.168.1.0/24 10.0.12.1
+add-route R2 192.168.2.0/24 10.0.24.4
+add-route R3 192.168.1.0/24 10.0.13.1
+add-route R3 192.168.2.0/24 10.0.34.4
+add-route R4 192.168.1.0/24 10.0.24.2
+pbr R1 192.168.1.0/24 192.168.2.0/24 any 10.0.13.3
+save tests/netsim_pbr_saved.yn
+new
+load tests/netsim_pbr_saved.yn
+traceroute PC1 192.168.2.1
+run 200
+pbr-status R1

@@ -72,12 +72,16 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   and static IPv6 routes, router forwarding with 128-bit longest-prefix
   matching and NDP next-hop resolution, ICMPv6 errors, `ping6`/`traceroute6`,
   `ping6` timeouts, `nd6-table`, and IPv6 ACLs.
+- IPv6 SLAAC: routers advertise prefixes (`ra`, periodic + solicited) and hosts
+  form EUI-64 addresses plus a default gateway (`slaac`).
 - Ports and point-to-point links with automatic back-reference wiring.
 - Host behavior: ARP resolution and an ARP cache.
 - Switch behavior: MAC learning, flooding, unicast forwarding, MAC-table aging,
   and ingress port mirroring (`span`).
 - Router behavior: longest-prefix routing table, TTL handling, next-hop ARP,
   MAC-header rewrite, and automatic connected routes per configured port.
+- Policy-based routing (`pbr`): ordered source/destination/protocol match rules
+  override the destination route table with an explicit next hop.
 - Shared ARP agent for hosts and routers (time-based cache aging + request/reply).
 - VLAN: port-based isolation on access ports plus 802.1Q trunk tagging across
   switches, carried in a real TPID/TCI header on the frame.
@@ -85,21 +89,38 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   port states with forward delay, enabled per switch.
 - STP reconvergence on link up/down (with MAC flush) and per-port rx/tx/drop counters.
 - STP Hello/Max-Age keepalives and an RSTP-style rapid mode (`set-stp-mode`).
+- STP edge hardening: per-port `set-stp-portfast` immediate forwarding and
+  `set-stp-bpdu-guard` err-disable on received BPDUs, with `recover`.
 - LLDP neighbor discovery (`lldp on|off`, `lldp-table`): hosts, switches, and
   routers exchange chassis/port/TTL TLVs over `01:80:c2:00:00:0e`; entries age
   out after their advertised TTL.
+- SNMPv2c GET agent (`snmp`, `snmp-get`): community check, sysDescr/sysName/
+  sysUpTime, interface table, and octet counters over UDP 161.
+- Switch port security (`port-security`): per-port learned-MAC limits with
+  drop or shutdown violations; `port-security-status` reports violations and
+  secure MACs.
+- Broadcast/multicast storm control (`storm-control`): per-port token buckets
+  with drop counters.
+- LACP link aggregation (`lacp`, `lacp-status`): actor/partner negotiation,
+  synchronized member selection with per-flow hashing, single-copy flooding,
+  and failover when a member link drops.
+- DHCP snooping and ARP inspection (`dhcp-snooping`, `arp-inspection`):
+  trusted-server enforcement, lease bindings, and unbound ARP drop on
+  untrusted ports.
 - Frame capture to `.pcap`, JSON topology `save` / `load`, and a bounded `run`.
 - ICMP: echo (ping) with RTT + timeout, Time Exceeded, and Destination Unreachable.
 - Hosts queue outbound traffic behind automatic ARP resolution and keep a gateway.
 - Event-driven, delayed frame delivery with an optional event trace.
 - Engine-owned logical time for deterministic, single-threaded simulation.
 - Makefile (optional Lua via `LUA=1`/pkg-config) and CMake builds.
-- Lua scenario scripting (real Lua 5.4; `exec` / `run` / `log`).
+- Lua scenario scripting (real Lua 5.4; direct `topo` API plus `exec` / `run` / `log`).
 - Editing/automation: `remove-device`/`remove-port`/`disconnect`/`rename-device`/
   `set-ip`, `state` JSON snapshots, and Ctrl-C to interrupt a long run.
 - Diagnostics and visualization: `devices`/`links`/`ports`/`routes`/`arp-table`/
   `mac-table`/`drop-stats`, `traceroute`, and `export dot|svg` (diagram without a GUI).
 - UDP datagrams with a configurable per-host echo service (`udp-echo`/`udp-send`).
+- IPv4 multicast host groups (`igmp-join`/`igmp-leave`, `multicast-send`) with
+  IGMPv2 snooping switches that prune multicast flooding to member ports.
 - Real TCP service and client (`tcp-listen`/`tcp-connect`): three-way handshake,
   sequence/ACK, out-of-order reassembly, RTT-based RTO with oldest-unacked
   retransmission, RST (including resets for unmatched segments), basic
@@ -155,16 +176,26 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   Type 4 ASBR summaries, Type 5 external routes (`ospf-external`), default
   origination (`ospf-default-originate`), connected/static redistribution
   (`ospf-redistribute`), area range summaries (`ospf-summary`), stub and
-  NSSA areas (`ospf-area-type`) with Type 7 translation, interface cost/passive
+  NSSA areas (`ospf-area-type`) with Type 7 translation, backbone virtual
+  links through a transit area (`ospf-virtual-link`), interface cost/passive
   policy, and simple-password, MD5, SHA-1 or SHA-256 authentication (`ospf-auth`).
 - BGP over TCP: configured eBGP neighbors establish active/passive sessions on
   TCP 179, exchange OPEN/KEEPALIVE and UPDATE messages, install selected
   prefixes into the forwarding table, run 30-second keepalive / 90-second hold
   timers, and reconnect after session failure. Withdrawals and peer-down events
-  remove paths; per-neighbor local-preference, outbound MED, prefix filters,
+  remove paths; selected eBGP paths are re-advertised to other eBGP peers with
+  the local AS prepended and AS-path loop rejection. iBGP peers exchange routes
+  through route reflectors (`bgp-reflector`, `bgp-rr-client`) with
+  ORIGINATOR_ID/CLUSTER_LIST loop prevention. Per-neighbor
+  local-preference, outbound MED, prefix filters,
   inbound AS-path filters, outbound AS-path prepend, outbound community
-  attachment plus inbound community filters, per-neighbor prefix limits, and
-  administrative neighbor shutdown are supported.
+  attachment (ASN:VALUE plus `internet`/`no-export`/`no-advertise`/
+  `no-export-subconfed` semantics), route targets, inbound community/extended
+  filters, per-neighbor prefix limits, and administrative neighbor shutdown are
+  supported.
+- VRRP first-hop redundancy (`vrrp`, `vrrp-status`): priority election,
+  1-second advertisements, master-down takeover, virtual MAC/ARP ownership,
+  gratuitous ARP, per-interface groups, and `save`/`load` persistence.
 - Link impairment (`set-link ... loss/dup/jitter/mtu/clear`) for reliability
   testing and MTU-driven fragmentation.
 - Per-router ACLs (in/out, allow/deny by source/destination prefix and protocol).
@@ -275,7 +306,7 @@ Internet/
 ├── netstack/                # real TCP stack (state machine, reliability)
 │   └── TcpConnection.hpp / .cpp
 ├── script/                  # bundled Lua bridge (static)
-│   └── LuaScript.hpp / .cpp # exposes exec/run/log to Lua 5.4
+│   └── LuaScript.hpp / .cpp # Lua 5.4 direct topology API + exec/run/log
 ├── tests/                   # unit, fuzz, and scenario tests
 │   ├── unit/unit_tests.cpp  # codec/addressing unit tests
 │   ├── fuzz_parsers.cpp     # deterministic parser fuzzing
@@ -763,15 +794,32 @@ add-device <name> end|switch|router
 add-port   <device> <mac> [<ip>/<prefix>]     # no ip = L2 (switch) port
 connect    <dev:idx> <dev:idx> [delay]         # e.g. connect PC1:0 SW1:0
 add-route  <router> <dst/p> <next-hop-ip>      # static routes (connected auto)
+pbr        <router> <src/p> <dst/p> <proto|any> <next-hop> | clear
+pbr-status <router>                            # ordered policy rules
 set-vlan   <dev:idx> <vid>                     # access port in VLAN <vid>
 set-trunk  <dev:idx> [native-vid]              # 802.1Q trunk (tagged); native default 1
 set-stp    <switch> on|off                     # enable/disable spanning tree
 set-stp-mode <switch> stp|rstp                 # RSTP-style rapid mode
+set-stp-portfast <switch> <dev:idx> on|off     # edge port immediate forwarding
+set-stp-bpdu-guard <switch> <dev:idx> on|off|recover  # err-disable on BPDU
 set-bridge <switch> <priority>                 # bridge priority (default 32768)
 stp-status <switch>                            # print root + per-port state
 span       <switch> <src-dev:idx> <dst-dev:idx> | off  # ingress port mirroring
 lldp       <device> on|off                     # LLDP advertisement + discovery
 lldp-table <device>                            # learned LLDP neighbors
+snmp       <device> on <community>|off         # SNMPv2c agent
+snmp-status <device>
+snmp-get   <host> <agent-ip> <community> <oid> # query an agent
+vrrp       <router> <dev:idx> <vrid> <vip> [priority] | <dev:idx> off | clear
+vrrp-status <router>                           # groups, state, master
+port-security <switch> <dev:idx> max <count> [shutdown|drop] | off | clear
+storm-control <switch> <dev:idx> broadcast|multicast <pps> | off | clear
+port-security-status <switch>                  # security/storm counters
+dhcp-snooping <switch> on|off | dhcp-snooping <switch> trust <dev:idx> on|off
+arp-inspection <switch> on|off
+dhcp-snooping-status <switch>                  # trust + DHCP bindings
+lacp       <switch> <dev:idx> <key> [active|passive] | off | clear
+lacp-status <switch>                           # member sync/partner state
 set-link   <dev:idx> down|up|loss|dup|jitter|mtu|clear
 stats      <device>                            # per-port rx/tx/drop counters
 drop-stats <device>                            # per-port drop-reason breakdown
@@ -785,6 +833,11 @@ traceroute6 <device> <ipv6> [max-hops]         # ICMPv6 traceroute
 export     dot|svg <file>                      # export topology diagram
 udp-echo   <device> on|off [port]              # UDP echo service
 udp-send   <device> <ip> <dport> [df] <text...>  # send a UDP datagram
+multicast-send <device> <group> <dport> <text...> # send IPv4 multicast
+igmp-join  <device> <group>                    # join a multicast group
+igmp-leave <device> <group>                    # leave a multicast group
+igmp-snooping <switch> on|off                  # prune multicast flooding
+igmp-status <switch>                           # group-to-port memberships
 tcp-listen <device> on|off [port]              # real TCP echo service
 tcp-connect <device> <ip> <port> [text...]     # real TCP client
 tcp-send   <device> <text...>                  # send on an established connection
@@ -843,6 +896,7 @@ ospf-cost  <router> <dev:idx> <1-65535>          # interface cost
 ospf-passive <router> <dev:idx> on|off           # suppress Hellos
 ospf-area  <router> <dev:idx> <area-id>          # per-interface OSPF area
 ospf-area-type <router> <area-id> stub|nssa|normal    # area policy
+ospf-virtual-link <router> <transit-area> <router-id> [clear]  # backbone virtual link
 ospf-summary <router> <area-id> <prefix> [not-advertise] | clear
 ospf-external <router> <ip/prefix> [metric]|clear  # Type 5 external route
 ospf-default-originate <router> on|off [metric] [type1|type2]
@@ -857,10 +911,14 @@ bgp-med    <router> <prefix> <value>           # outbound MED
 bgp-prepend <router> <prefix> <count>          # outbound AS-path prepend
 bgp-filter <router> <neighbor> in|out allow|deny <prefix>  # ordered prefix filter
 bgp-as-filter <router> <neighbor> allow|deny <asn>         # inbound AS-path filter
-bgp-community <router> <prefix> <ASN:VALUE|clear>         # outbound communities
-bgp-community-filter <router> <neighbor> allow|deny <ASN:VALUE>
+bgp-community <router> <prefix> <ASN:VALUE|well-known|clear>  # outbound communities
+bgp-community-filter <router> <neighbor> allow|deny <ASN:VALUE|well-known>
+bgp-route-target <router> <prefix> <ASN:VALUE|clear>          # outbound extended community
+bgp-route-target-filter <router> <neighbor> allow|deny <ASN:VALUE>
 bgp-max-prefix <router> <neighbor> <max>       # per-peer prefix limit
 bgp-shutdown <router> <neighbor> on|off        # administrative shutdown
+bgp-reflector <router> on|off                  # route-reflector role
+bgp-rr-client <router> <neighbor> on|off       # mark an iBGP route-reflector client
 bgp-path   <router> <peer> <prefix> <next-hop> <asn...>  # offline path injection
 bgp-status <router>                            # neighbors, paths, selected RIB
 tcp-lite-echo   <device> on|off [port]          # deprecated (NOT TCP)
@@ -884,6 +942,9 @@ arp        <device> <target-ip>                # inject an ARP request
 nd6-table  <device>                            # IPv6 neighbor cache
 ping       <device> <target-ip> [ttl]          # ICMP echo (auto-ARP, RTT)
 ping6      <device> <ipv6>                     # ICMPv6 echo with NDP
+ra         <router> <dev:idx> on|off           # IPv6 router advertisements
+ra-status  <router>                            # advertised prefixes
+slaac      <device> <dev:idx> on|off           # SLAAC client
 run [duration] | wait [duration] | step [n] | trace on|off       # bounded run / idle wait / step / trace
 pcap       <file> | pcap off                    # capture frames to a .pcap file
 save       <file.yn>                            # export scene (.yn, JSON)
@@ -909,30 +970,42 @@ want the engine to advance. There is no implicit final drain.
 ## Lua scripting
 
 Lua is bundled (statically linked), so `.lua` files run with no external Lua
-installation. A `.lua` file is executed as a scenario and gets three globals:
+installation. A `.lua` file is executed as a scenario and gets direct access to
+the live topology plus the command escape hatch:
 
-| Function | Meaning |
-|----------|---------|
-| `exec(line)` | run one simulator command (same syntax as `.txt` scripts) |
-| `run()` | drain the event queue (the `run` command) |
-| `log(...)` | print its arguments |
+| API | Meaning |
+|-----|---------|
+| `topo.add_device(name, kind)` | add an `end`/`switch`/`router` |
+| `topo.add_port(device, mac [, ip/prefix])` | add a port, return its index |
+| `topo.connect(a, b [, delay])` | connect two `dev:port` endpoints |
+| `topo.add_route(router, dst, nextHop)` | install a static route |
+| `topo.devices()` | array of device names |
+| `topo.device(name)` | table with `kind` and per-port `mac/ip/prefix/...` |
+| `topo.routes(router)` | array of `{dst, next, direct, bgp, ...}` |
+| `topo.bgp(router)` | AS, router ID, path/RIB counts, selected prefixes |
+| `topo.now()` | current logical time |
+| `run([seconds])` | drain events, or advance by a bounded duration |
+| `exec(line)` | run one remaining flat CLI command |
+| `log(...)` / `print(...)` | print its arguments |
 
-Example (`tests/lua_ping.lua`):
+Direct API example (`tests/lua_api.lua`):
 
 ```lua
-exec("add-device PC1 end")
-exec("add-device PC2 end")
-exec("add-port PC1 aa:aa:aa:aa:aa:01 192.168.1.1/24")
-exec("add-port PC2 aa:aa:aa:aa:aa:02 192.168.1.2/24")
-exec("connect PC1:0 PC2:0")
+topo.add_device("PC1", "end")
+topo.add_device("PC2", "end")
+topo.add_port("PC1", "aa:aa:aa:aa:aa:01", "10.0.0.1/24")
+topo.add_port("PC2", "aa:aa:aa:aa:aa:02", "10.0.0.2/24")
+topo.connect("PC1:0", "PC2:0")
 
-for i = 1, 2 do
-    exec("ping PC1 192.168.1.2")
-    run()
-end
+local d = topo.device("PC1")
+assert(d.ports[1].ip == "10.0.0.1")
+
+exec("ping PC1 10.0.0.2")
+run(50)
+log("lua api done")
 ```
 
-Lua adds loops, variables, tables, and conditionals on top of the line commands,
+Lua adds loops, variables, tables, and conditionals on top of the topology,
 which is what makes large or parameterized scenarios practical.
 
 Lua runs in a restricted sandbox by default: only the base library (minus
@@ -947,7 +1020,7 @@ runaway scripts. `--no-lua` disables Lua entirely.
 - `pcap <file>` captures every frame transmitted on a link into a standard pcap
   file (Ethernet link type); `pcap off` stops and reports the frame count.
 - `save <file.yn>` exports the scene (devices, ports incl. IPv6 addresses, links,
-  STP/SPAN, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config) to a `.yn` file;
+  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP snooping, IGMP snooping/groups, PBR, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config) to a `.yn` file;
   `load` replays it. Scenes may
   also carry an optional `layout` array (ignored by the CLI). See `tests/config.yn`.
 - `run [duration]` advances at most `duration` time units (default 1000) or until
@@ -961,8 +1034,8 @@ Three layers of tests, all runnable with `make test`:
 - `tests/unit/unit_tests.cpp` — unit tests for the codecs and addressing
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
-  packet/LSA checksums plus LLDP TLV round-trip (528 checks), built with
-  `-Werror` + ASan/UBSan.
+  packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
+  round-trips (575 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -975,6 +1048,7 @@ Three layers of tests, all runnable with `make test`:
   errors/timeouts/routing/ACLs and scene persistence, SPAN mirroring, DHCP/DNS,
   NAT, RIP, and OSPF (adjacency/Full/loss/authentication).
 - `tests/lua_ping.lua` — a Lua scenario (loop + `exec` + `run`) when Lua is built.
+- `tests/lua_api.lua` — direct `topo` API build, queries, bounded `run`, and ping.
 
 ```sh
 make test                 # unit + fuzz (ASan/UBSan) + every scenario
@@ -1164,8 +1238,9 @@ Implemented:
 - [x] `Port`, `Link`, `Device` base
 - [x] `EndDevice` (ARP host)
 - [x] `Switch` (learning, flooding, forwarding, aging)
-- [x] `Router` (longest-prefix routing, TTL, next-hop ARP, MAC rewrite,
+- [x] Router (longest-prefix routing, TTL, next-hop ARP, MAC rewrite,
       automatic connected routes)
+- [x] Policy-based routing (`pbr`) with ordered match rules
 - [x] Shared `ArpAgent` (time-aged ARP cache)
 - [x] Shared `Aging` helper (`core/Aging.hpp`)
 - [x] Router: ARP pending-packet queue (hold until the next hop resolves)
@@ -1189,12 +1264,18 @@ Implemented:
 - [x] Bounded resources: router ARP pending cap/timeout, `bench` input clamp
 - [x] Spanning Tree (STP): root election, Blocking/Learning/Forwarding (forward delay)
 - [x] ICMP Time Exceeded / unreachable, ping timeout + RTT, host auto-ARP
-- [x] Lua scripting (real Lua 5.4; `exec` / `run` / `log`)
+- [x] Lua scripting (real Lua 5.4; direct `topo` API plus `exec` / `run` / `log`)
 - [x] CI (gcc/clang matrix) + `.clang-tidy` config
 - [x] STP link-failure reconvergence (`set-link down|up`) with MAC flush
 - [x] Per-port rx/tx/drop counters (`stats <device>`) and drop reasons (`drop-stats`)
 - [x] STP Hello/Max-Age keepalives + RSTP-style rapid mode + ingress SPAN mirroring
+- [x] STP portfast and BPDU guard (err-disable/recover)
 - [x] LLDP neighbor discovery (chassis/port/TTL TLVs, per-device 30 s interval)
+- [x] VRRP first-hop redundancy with failover, virtual MAC/ARP, and persistence
+- [x] SNMPv2c GET agent with system/interface OIDs
+- [x] Switch port security and broadcast/multicast storm control
+- [x] LACP link aggregation with member negotiation and failover
+- [x] DHCP snooping and dynamic ARP inspection
 - [x] pcap frame capture (`pcap <file>` / `pcap off`)
 - [x] JSON topology save/load (`save` / `load`)
 - [x] Bounded `run [duration]` (safe with periodic timers)
@@ -1205,6 +1286,7 @@ Implemented:
 - [x] Diagnostics (`devices`/`links`/`ports`/`routes`/`arp-table`/`mac-table`),
       `traceroute`, and topology `export dot|svg`
 - [x] UDP datagrams + host echo service; `map` and `generate tree` for scale
+- [x] IGMPv2 host groups and IGMP snooping multicast pruning
 - [x] Experimental `tcp-lite` (NOT TCP); ACLs; `help <command>`; link impairment;
       TCP checksum/options groundwork
 - [x] Real TCP stack exposed: handshake, data, RTO retransmission, FIN/TIME_WAIT,
@@ -1214,12 +1296,16 @@ Implemented:
 - [x] RIP v2-lite dynamic routing (broadcast updates, split horizon, timers)
 - [x] OSPFv2: RFC packets, DR/BDR, per-area LSDB, SPF, ABR Type 3/4 summaries,
       Type 5 external routes with withdrawal, stub/NSSA areas with Type 7
-      translation/withdrawal, cost/passive, MD5/SHA-1/SHA-256 auth
+      translation/withdrawal, virtual links, cost/passive, MD5/SHA-1/SHA-256 auth
 - [x] IPv6 host addressing, NDP, ICMPv6 `ping6`/traceroute/errors, `nd6-table`,
       connected/static routing, IPv6 ACLs, and router forwarding
+- [x] IPv6 router advertisements and SLAAC host autoconfiguration
 - [x] IPv4/IPv6 ACLs with ordered in/out allow/deny rules; ACL/NAT persistence
 - [x] BGP wire codec, TCP peering, UPDATE-to-RIB, keepalive/hold timers,
-      best-path selection, and route installation/withdrawal
+      best-path selection, eBGP transit propagation, iBGP route reflection, and
+      route installation/withdrawal
+- [x] BGP well-known communities, no-export/no-advertise propagation rules,
+      route targets, and extended-community filters
 - [x] TCP PMTU decrease with re-segmentation and basic upward re-probing
 - [x] Hard resource caps (topology, event queue, pcap, scripts, scenes)
 - [x] Interactive line editing, history, and Tab completion
@@ -1261,8 +1347,7 @@ Planned:
 
 - [ ] TCP: reference-stack capture corpus for offline PCAP conformance (no live
       networking or TAP bridge).
-- [ ] OSPF virtual links, IPv6 OSPFv3, full RSTP.
-- [ ] BGP advanced community semantics (well-known/extended communities).
+- [ ] IPv6 OSPFv3, full RSTP.
 - [ ] Scale/engineering: `--jobs` parallel scenarios, `src/` restructure, CMake
       presets, three-platform CI.
 - [ ] Full IEEE 802.1w proposal/agreement (current RSTP mode is a rapid subset)

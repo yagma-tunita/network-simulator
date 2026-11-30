@@ -1,0 +1,42 @@
+add-device PC1 end
+add-device PC2 end
+add-device R1 router
+add-device R2 router
+add-device SW1 switch
+add-device SW2 switch
+add-port PC1 aa:aa:aa:aa:aa:01 10.0.0.10/24
+add-port R1 aa:00:00:00:00:01 10.0.0.1/24
+add-port R2 aa:00:00:00:00:02 10.0.0.2/24
+add-port SW1 aa:00:00:00:00:03
+add-port SW1 aa:00:00:00:00:04
+add-port SW1 aa:00:00:00:00:05
+add-port PC2 aa:aa:aa:aa:aa:02 10.1.0.10/24
+add-port R1 aa:00:00:00:00:06 10.1.0.1/24
+add-port R2 aa:00:00:00:00:07 10.1.0.2/24
+add-port SW2 aa:00:00:00:00:08
+add-port SW2 aa:00:00:00:00:09
+add-port SW2 aa:00:00:00:00:0a
+connect PC1:0 SW1:0
+connect R1:0 SW1:1
+connect R2:0 SW1:2
+connect PC2:0 SW2:0
+connect R1:1 SW2:1
+connect R2:1 SW2:2
+set-gateway PC1 10.0.0.254
+set-gateway PC2 10.1.0.254
+vrrp R1 R1:0 1 10.0.0.254 150
+vrrp R2 R2:0 1 10.0.0.254 100
+vrrp R1 R1:1 2 10.1.0.254 150
+vrrp R2 R2:1 2 10.1.0.254 100
+save tests/netsim_vrrp_saved.yn
+new
+load tests/netsim_vrrp_saved.yn
+run 8
+ping PC1 10.1.0.10
+run 100
+set-link R1:0 down
+set-link R1:1 down
+run 8
+vrrp-status R2
+ping PC1 10.1.0.10
+run 100

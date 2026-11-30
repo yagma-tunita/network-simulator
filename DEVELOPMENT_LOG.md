@@ -2289,6 +2289,289 @@ Conventions:
 
 ---
 
+## Phase 142 — LLDP persistence and state diagnostics (2026-11-28)
+
+- `save` writes the names of LLDP-enabled devices under the scene's `lldp`
+  array; `load` restores their advertising through the normal `lldp` command.
+- `state` now includes each device's `lldp` flag and active
+  `lldpNeighbors` (port, chassis, port ID, expiry).
+- Added the `lldp_persist` scenario (save → new → load → advertise → learn).
+- Tests: 528 unit checks, 137 scenarios; Linux/Windows scenario suites and Go
+  tests pass; coverage 55.5% (floor 54%); soak and perf green; build artifacts
+  preserved.
+
+---
+
+## Phase 143 — eBGP transit path propagation (2026-11-28)
+
+- Selected eBGP best paths are now re-advertised to other eBGP neighbors,
+  prepending the local AS and rejecting any received AS_PATH that already
+  contains the local AS.
+- Each session tracks the prefixes it advertised; local or learned prefixes
+  that stop being selected are withdrawn downstream. Outbound filters and
+  existing prepend/MED/community policy apply to propagated paths.
+- iBGP sessions keep the previous local-network-only behavior, avoiding
+  reflection loops without route-reflector support.
+- Added `bgp_transit` (three-router chain learns and pings end to end) and
+  `bgp_transit_withdraw` (link loss withdraws the path downstream) scenarios.
+- Tests: 528 unit checks, 139 scenarios; Linux/Windows scenario suites and Go
+  tests pass; coverage 55.6% (floor 54%); soak and perf green; build artifacts
+  preserved.
+
+---
+
+## Phase 144 — BGP route reflection (2026-11-28)
+
+- Added `bgp-reflector <router> on|off` and
+  `bgp-rr-client <router> <neighbor> on|off`; both persist through
+  `save`/`load`.
+- BGP ORIGINATOR_ID and CLUSTER_LIST attributes are encoded/decoded; reflected
+  routes append the local cluster ID, preserve the originator, and are rejected
+  on originator/cluster loops.
+- Reflection rules: client→client and client↔non-client are reflected,
+  non-client→non-client is not; source peers never receive their own path.
+- Added the `bgp_rr` scenario: two iBGP clients and one eBGP peer around a
+  reflector, with save/load, learned RIB entries, and end-to-end ping.
+- Added codec unit checks for ORIGINATOR_ID/CLUSTER_LIST.
+- Tests: 531 unit checks, 140 scenarios; Linux/Windows scenario suites and Go
+  tests pass; coverage 55.4% (floor 54%); soak and perf green; build artifacts
+  preserved.
+
+---
+
+## Phase 145 — Direct Lua topology API (2026-11-28)
+
+- Added a `topo` table to the Lua sandbox: `add_device`, `add_port`,
+  `add_route`, `connect`, `devices`, `device`, `routes`, `bgp`, and `now`.
+  Scripts now build and inspect scenes through typed calls instead of only
+  emitting command strings.
+- `run([seconds])` advances the engine by a bounded duration; `exec` remains for
+  commands not yet covered by the direct API.
+- Ports expose MAC/IP/IPv6/VLAN fields; device queries expose kind and ports;
+  router queries expose routes and BGP path/RIB summaries.
+- Added `tests/lua_api.lua` (builds a link via `topo`, queries it, runs, pings)
+  and updated `examples/05_lua.lua` to the direct style.
+- Tests: 531 unit checks, 140 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 55.4% (floor 54%); soak and perf
+  green; build artifacts preserved.
+
+---
+
+## Phase 146 — OSPF virtual links (2026-11-28)
+
+- Added `ospf-virtual-link <router> <transit-area> <remote-router-id>` and
+  `... clear`, persisted in the scene as `ospfVlinks`.
+- Virtual interfaces carry backbone Hellos as unicast OSPF through the transit
+  area, form point-to-point Full adjacencies without DR election, and originate
+  Type 4 router links. Remote-prefix routes resolve through the transit
+  interface's physical next hop to avoid recursive loops.
+- OSPF unicast to a local router ID is accepted while transit routers forward
+  non-local OSPF packets normally.
+- `ospf-status` labels virtual interfaces as `vlink:<router-id>`.
+- Added the `ospf_vlink` scenario (two ABRs, transit area, backbone prefix
+  exchange, end-to-end ping).
+- Tests: 531 unit checks, 141 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 55.3% (floor 54%); soak and perf
+  green; build artifacts preserved.
+
+---
+
+## Phase 147 — VRRP first-hop redundancy (2026-11-28)
+
+- Added `vrrp <router> <dev:idx> <vrid> <vip> [priority]`, per-port `off`, and
+  `clear`, plus `vrrp-status`; configuration persists as `vrrp` in scenes.
+- Implemented VRRPv2 advertisements (IP protocol 112, 224.0.0.18, group MAC),
+  priority election with master-down takeover, virtual MAC ownership, ARP
+  replies for the virtual IP, and gratuitous ARP on takeover.
+- Master routers answer ICMP echo to the virtual IP and forward transit traffic
+  received on the virtual MAC; link down/up resets the group state machine.
+- `state` includes VRRP groups, state, and current master.
+- Added `core/VrrpPacket` codec tests/fuzz and the `vrrp_failover` scenario
+  (two LANs, two groups, master link loss, takeover, save/load, restored ping).
+- Tests: 537 unit checks, 142 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 54.7% (floor 54%); soak and perf
+  green; build artifacts preserved.
+
+---
+
+## Phase 148 — Port security and storm control (2026-11-28)
+
+- Added `port-security <switch> <dev:idx> max <count> [shutdown|drop]`, per-port
+  `off`, `clear`, and `port-security-status`; secure MACs and violation counters
+  are per port.
+- Added `storm-control <switch> <dev:idx> broadcast|multicast <pps>`, per-port
+  `off`, `clear`; token buckets drop excess broadcast/multicast frames.
+- Added `security` and `storm` drop reasons to `drop-stats`.
+- Security/storm configuration persists in scenes; `state` exposes per-port
+  security/storm counters.
+- Added `port_security` (two-switch uplink MAC-limit violation/shutdown with
+  save/load) and `storm_control` (broadcast rate limiting) scenarios.
+- Tests: 537 unit checks, 144 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 54.7% (floor 54%); soak and perf
+  green; build artifacts preserved.
+
+---
+
+## Phase 149 — LACP link aggregation (2026-11-28)
+
+- Added `lacp <switch> <dev:idx> <key> [active|passive]`, per-port `off`,
+  `clear`, and `lacp-status`; configuration persists as `lacp` in scenes.
+- Added the LACP slow-protocol codec (actor/partner TLVs, state bits) with unit
+  and fuzz coverage.
+- Members exchange LACP PDUs, sync per key, hash unicast egress across synced
+  members, and send a single copy per channel when flooding. Frames arriving on
+  unsynced members are dropped (`lacp` drop reason).
+- Link down/up clears member sync and flushes learned MACs; remaining members
+  keep forwarding. LACP member ports bypass per-port STP states.
+- Added the `lacp_failover` scenario (dual-link channel, save/load, member link
+  loss, continued ping).
+- Tests: 542 unit checks, 145 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 54.5% (floor 54%); soak and perf
+  green; build artifacts preserved.
+
+---
+
+## Phase 150 — STP portfast and BPDU guard (2026-11-28)
+
+- Added `set-stp-portfast <switch> <dev:idx> on|off` and
+  `set-stp-bpdu-guard <switch> <dev:idx> on|off|recover`.
+- Portfast edge ports skip Listening/Learning and forward immediately; a
+  received BPDU on a non-guarded portfast port clears the edge flag.
+- BPDU guard err-disables the port on an external BPDU, counts the event, and
+  drops subsequent traffic (`bpdu-guard` reason); `recover` re-enters STP.
+- `stp-status` reports portfast/guard/err-disabled; configuration persists as
+  `stpPorts`; `state` exposes the flags.
+- Added the `stp_guard` scenario (portfast host port, guarded switch port,
+  save/load, err-disable).
+- Tests: 542 unit checks, 146 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 54.6% (floor 54%); soak and perf
+  green; build artifacts preserved.
+
+---
+
+## Phase 151 — IPv6 router advertisements and SLAAC (2026-11-28)
+
+- Added `ra <router> <dev:idx> on|off` with periodic (30 s) and RS-triggered
+  router advertisements, `ra-status`, and `slaac <device> <dev:idx> on|off`.
+- Hosts send router solicitations, process RA prefix information, form an
+  EUI-64 interface address, install a default gateway, and cache the router's
+  link-layer address.
+- Added the `core/RouterAdvert` builder/parser with unit and fuzz coverage.
+- RA/SLAAC configuration persists as scene `ra`/`slaac` arrays; `state` exposes
+  the per-port SLAAC flag.
+- Added the `slaac` scenario (router advertisement, host autoconfiguration,
+  save/load, ping6 through the learned default gateway).
+- Tests: 548 unit checks, 147 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 54.4% (floor 54%); soak and perf
+  green; build artifacts preserved.
+
+---
+
+## Phase 152 — DHCP snooping and dynamic ARP inspection (2026-11-28)
+
+- Added `dhcp-snooping <switch> on|off`, per-port `trust`, `arp-inspection
+  <switch> on|off`, and `dhcp-snooping-status`.
+- Snooping tracks DHCP client ports, records lease bindings from trusted
+  Offer/ACK messages, and drops server replies arriving on untrusted ports.
+- ARP inspection validates sender IP/MAC/port against snooped bindings on
+  untrusted ports; valid leases keep forwarding, unbound senders are dropped
+  (`dhcp-snooping` reason).
+- Configuration persists as `dhcpSnooping`/`dhcpTrust`; bindings age by lease.
+- Added the `dhcp_snooping` scenario (trusted DHCP server, client binding,
+  valid ping, unbound static host ARP dropped).
+- Tests: 548 unit checks, 148 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 54.2% (floor 54%); soak and perf
+  green; build artifacts preserved.
+
+---
+
+## Phase 153 — BGP community semantics and route targets (2026-11-28)
+
+- `bgp-community` and `bgp-community-filter` accept well-known names plus
+  `ASN:VALUE`; NO_EXPORT/NO_EXPORT_SUBCONFED block eBGP propagation and
+  NO_ADVERTISE blocks all peers, while `internet` is a no-op.
+- Added BGP extended-community (attribute 16) encoding/decoding and route-target
+  configuration/filtering (`bgp-route-target`,
+  `bgp-route-target-filter`).
+- Propagated selected paths carry their communities and route targets; outbound
+  policy merges per-prefix attachments, and learned ext communities are stored
+  on paths.
+- Scene persistence stores well-known names and route-target values.
+- Added `bgp_community_semantics` (no-export stops downstream propagation,
+  save/load) and `bgp_route_target` (route-target attach/filter denial) plus
+  codec/filter unit checks.
+- Tests: 563 unit checks, 150 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 54.2% (floor 54%); soak and perf
+  green; build artifacts preserved.
+
+---
+
+## Phase 154 — Policy-based routing (2026-11-28)
+
+- Added ordered `pbr <router> <src/p> <dst/p> <proto|any> <next-hop>` rules,
+  `pbr <router> clear`, and `pbr-status`.
+- Matching transit packets use the explicit next hop (with recursive lookup);
+  non-matching traffic keeps longest-prefix routing. The rule loop runs only
+  when at least one rule is configured.
+- Rules persist as scene `pbr` entries; `save`/`load` restores them.
+- Added the `pbr` scenario: two equal paths, source/destination match steers
+  traceroute through 10.0.13.3 instead of the routed path, with save/load.
+- Tests: 563 unit checks, 151 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 54.3% (floor 54%); soak and perf
+  green; build artifacts preserved.
+
+---
+
+## Phase 155 — IGMP snooping and IPv4 multicast (2026-11-28)
+
+- Added `igmp-join`/`igmp-leave`, `multicast-send`, `igmp-snooping`, and
+  `igmp-status`; hosts maintain group membership and send/receive multicast UDP.
+- Implemented IGMPv2 report/leave encoding with checksum, switch snooping per
+  VLAN/group, member-only data forwarding, and report propagation.
+- Hosts accept IPv4 group frames only for groups they joined; snooping state and
+  group membership persist in scenes.
+- Added `igmp_snooping` (one joined receiver, one non-member, member-only
+  delivery, save/load) and IGMP codec unit/fuzz coverage.
+- Tests: 567 unit checks, 152 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 54.1% (floor 54%); soak and perf
+  green; build artifacts preserved.
+
+---
+
+## Phase 156 — SNMPv2c GET agent (2026-11-28)
+
+- Added `snmp <device> on <community>|off`, `snmp-status`, and
+  `snmp-get <host> <agent-ip> <community> <oid>`.
+- Implemented a BER codec for SNMP GetRequest/GetResponse with integer, octet
+  string, null, and OID values.
+- Agents answer system (`sysDescr`, `sysName`, `sysUpTime`) and ifTable
+  (`ifNumber`, `ifDescr`, `ifOperStatus`, `ifInOctets`, `ifOutOctets`) OIDs over
+  UDP 161; manager replies print the requested value.
+- SNMP configuration persists in scenes; disabled agents add no packet-path
+  work beyond the enabled check.
+- Added codec unit/fuzz coverage and the `snmp` scenario (agent query, ifNumber,
+  save/load).
+- Tests: 575 unit checks, 153 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 57.8% project-only (floor 54%;
+  system/third-party headers excluded); soak and perf green; build artifacts
+  preserved.
+
+---
+
+## Deferred work — terminal UX and Lua (2026-11-29)
+
+- The current terminal interaction is not considered user-friendly enough.
+- Do not start the UX/terminal-experience redesign until the planned enterprise
+  routing/switching feature set is complete; continue feature work first.
+- When that work starts, use Lua as the primary user-friendliness layer, with
+  direct `.lua` APIs rather than translating scripts into command strings:
+  guided setup, reusable workflow scripts, validation helpers, richer
+  interactive help, and scenario templates.
+- Keep the C++ data plane and protocol implementations unchanged; Lua remains
+  orchestration/assistance, not packet processing.
+
+---
+
 ## Validation approach (2026-11-20)
 
 Each increment was verified with small, focused tests compiled against the

@@ -115,6 +115,29 @@ std::vector<uint8_t> BgpMessage::ToBytes() const
                     AppendU32(comm, c);
                 AppendAttribute(attrs, 0xC0, 8, comm);
             }
+            if(!extCommunities.empty())
+            {
+                std::vector<uint8_t> ext;
+                for(uint64_t c : extCommunities)
+                {
+                    AppendU32(ext, uint32_t(c >> 32));
+                    AppendU32(ext, uint32_t(c));
+                }
+                AppendAttribute(attrs, 0xC0, 16, ext);
+            }
+            if(hasOriginatorId)
+            {
+                std::vector<uint8_t> orig;
+                AppendIpv4(orig, originatorId);
+                AppendAttribute(attrs, 0x80, 9, orig);
+            }
+            if(!clusterList.empty())
+            {
+                std::vector<uint8_t> clusters;
+                for(uint32_t c : clusterList)
+                    AppendU32(clusters, c);
+                AppendAttribute(attrs, 0x80, 10, clusters);
+            }
         }
 
         AppendU16(body, uint16_t(withdrawnBytes.size()));
@@ -261,6 +284,25 @@ bool BgpMessage::TryFromBytes(const std::vector<uint8_t> &buf, BgpMessage &out)
             for(std::size_t p = off; p < vend; p += 4)
                 out.communities.push_back(ReadU32(buf, p));
         }
+        else if(code == 16 && vlen % 8 == 0)
+        {
+            for(std::size_t p = off; p < vend; p += 8)
+            {
+                uint64_t v = (uint64_t(ReadU32(buf, p)) << 32) |
+                             uint64_t(ReadU32(buf, p + 4));
+                out.extCommunities.push_back(v);
+            }
+        }
+        else if(code == 9 && vlen == 4)
+        {
+            out.hasOriginatorId = true;
+            out.originatorId = Ipv4(ReadU32(buf, off));
+        }
+        else if(code == 10 && vlen % 4 == 0)
+        {
+            for(std::size_t p = off; p < vend; p += 4)
+                out.clusterList.push_back(ReadU32(buf, p));
+        }
         off = vend;
     }
 
@@ -278,7 +320,11 @@ bool BgpMessage::operator==(const BgpMessage &o) const
         && origin == o.origin && asPath == o.asPath
         && nextHop == o.nextHop && hasLocalPref == o.hasLocalPref
         && localPref == o.localPref && hasMed == o.hasMed && med == o.med
-        && communities == o.communities;
+        && communities == o.communities
+        && extCommunities == o.extCommunities
+        && hasOriginatorId == o.hasOriginatorId
+        && originatorId == o.originatorId
+        && clusterList == o.clusterList;
 }
 
 std::string BgpMessage::ToString() const

@@ -94,6 +94,42 @@ Initial product build.
 - LLDP neighbor discovery: hosts, switches, and routers exchange
   chassis/port/TTL/system-name TLVs every 30 s; `lldp` enables advertising and
   `lldp-table` lists learned neighbors until their TTL expires.
+- LLDP enabled devices and learned neighbors are exported by `save`/`state`;
+  `load` restores LLDP advertising.
+- VRRP first-hop redundancy (`vrrp`/`vrrp-status`): per-interface virtual IPs,
+  priority election, advertisements, master-down takeover, virtual MAC/ARP
+  ownership, gratuitous ARP, state output, and `save`/`load` persistence
+  (`vrrp_failover`).
+- Switch port security (`port-security`): per-port learned-MAC limits with
+  drop/shutdown actions, secure-MAC tracking, violation counters, and
+  persistence (`port_security`).
+- Storm control (`storm-control`): per-port broadcast/multicast token buckets
+  with drop counters and persistence (`storm_control`).
+- LACP link aggregation (`lacp`/`lacp-status`): actor/partner negotiation,
+  synchronized member selection with per-flow hashing, single-copy flooding,
+  member failover, state output, and persistence (`lacp_failover`).
+- STP edge hardening: `set-stp-portfast` immediate forwarding and
+  `set-stp-bpdu-guard` err-disable on received BPDUs with `recover`;
+  configuration persists (`stp_guard`).
+- IPv6 router advertisements and SLAAC: `ra` sends periodic/solicited prefix
+  advertisements, `slaac` hosts form EUI-64 addresses and default gateways,
+  `ra-status` shows prefixes, and configuration persists (`slaac`).
+- DHCP snooping and dynamic ARP inspection: trusted-port server enforcement,
+  DHCP lease bindings, unbound ARP drop on untrusted ports, status output, and
+  persistence (`dhcp_snooping`).
+- BGP community semantics: `internet`/`no-export`/`no-advertise`/
+  `no-export-subconfed` names, propagation blocking, route-target extended
+  communities, extended-community filters, persistence, and codec coverage
+  (`bgp_community_semantics`).
+- Policy-based routing (`pbr`/`pbr-status`): ordered source/destination/protocol
+  rules override the destination table with an explicit next hop; rules persist
+  (`pbr`).
+- IPv4 multicast: IGMPv2 host joins/leaves, `multicast-send`, switch IGMP
+  snooping with per-VLAN group membership, filtered data delivery, status, and
+  persistence (`igmp_snooping`).
+- SNMPv2c GET agent (`snmp`/`snmp-get`): community validation, system/interface
+  OIDs, rx/tx counters, manager query command, persistence, and BER codec
+  coverage (`snmp`).
 - BGP wire-codec groundwork: OPEN/UPDATE/KEEPALIVE/NOTIFICATION, IPv4
   NLRI/withdrawals, and AS_PATH/NEXT_HOP/LOCAL_PREF/MED path attributes.
 - BGP control-plane groundwork: local AS/router ID, neighbors, advertised
@@ -105,6 +141,12 @@ Initial product build.
 - BGP route installation: selected paths are installed into the forwarding
   table; UPDATE withdrawals and peer-down events remove them. The `bgp_session`
   scenario now pings across an eBGP-learned route.
+- BGP transit propagation: selected eBGP best paths are re-advertised to other
+  eBGP peers with the local AS prepended and AS-path loop rejection; withdrawn
+  or lost paths cascade downstream (`bgp_transit`, `bgp_transit_withdraw`).
+- BGP route reflection: iBGP peers scale through `bgp-reflector` and
+  `bgp-rr-client`; reflected routes carry ORIGINATOR_ID/CLUSTER_LIST, avoid the
+  source peer, and are not reflected between non-clients (`bgp_rr`).
 - BGP timers: 30-second KEEPALIVE and 90-second hold timers; expired sessions
   are torn down and their learned routes withdrawn (`bgp_hold` scenario).
 - BGP reconnect: active sessions retry after failure while passive listeners
@@ -266,6 +308,9 @@ Initial product build.
 - OSPF NSSA (`ospf-area-type ... nssa`): Type 7 external LSAs inside the area,
   ABR Type 7-to-Type 5 translation, NSSA default summary, Type 5 suppression,
   and Type 7 withdrawal.
+- OSPF virtual links (`ospf-virtual-link`): backbone adjacency over a transit
+  area via unicast OSPF, Type 4 router links, remote-prefix propagation, and
+  save/load persistence (`ospf_vlink`).
 - CI now runs Go tool tests and the Windows PowerShell scenario suite; `make
   check` includes Go tests before coverage/soak/perf.
 - OSPF stub areas (`ospf-area-type`): external LSAs are suppressed, the ABR
@@ -292,6 +337,10 @@ Initial product build.
 - Lua is bundled: Lua 5.4.6 sources live in `third_party/lua/` and are compiled
   statically into the CLI (safe subset; no external Lua install). The MIT notice
   ships with the product (`THIRD_PARTY_NOTICES.md`).
+- Lua direct topology API: `.lua` scenarios call `topo.add_device`,
+  `topo.add_port`, `topo.connect`, `topo.add_route`, `topo.devices`,
+  `topo.device`, `topo.routes`, `topo.bgp`, and `topo.now` directly, with
+  `run(seconds)` for bounded execution; `exec` remains for the long tail.
 - Terminal-only product: interactive CLI plus `.txt`/`.lua`/`.yn` inputs,
   `state` JSON snapshots, and Ctrl-C to interrupt a running simulation. Editing
   commands: `remove-device`, `remove-port`, `disconnect`, `rename-device`,

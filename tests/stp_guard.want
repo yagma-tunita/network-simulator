@@ -1,0 +1,2 @@
+  p0 forwarding portfast=on guard=off err-disabled=off
+  p1 disabled portfast=off guard=on err-disabled=on

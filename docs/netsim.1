@@ -45,11 +45,27 @@ per-area LSDB/SPF and ABR Type 3/4 summaries, Type 5 external routes/default
 origination/redistribution, area summaries, stub/NSSA areas (Type 7 translation), interface
 cost/passive policy and
 simple-password, MD5, SHA-1 or SHA-256
-authentication (\fBospf\fR/\fBospf-status\fR/\fBospf-auth\fR/\fBospf-cost\fR/\fBospf-passive\fR/\fBospf-area\fR).
+authentication (\fBospf\fR/\fBospf-status\fR/\fBospf-auth\fR/\fBospf-cost\fR/\fBospf-passive\fR/\fBospf-area\fR);
+backbone virtual links use \fBospf-virtual-link\fR.
 BGP configuration and TCP peer sessions use \fBbgp\fR/\fBbgp-as\fR/
-\fBbgp-neighbor\fR/\fBbgp-network\fR/\fBbgp-status\fR. Router
+\fBbgp-neighbor\fR/\fBbgp-network\fR/\fBbgp-status\fR; selected eBGP best paths
+are propagated to other eBGP peers, and iBGP route reflection uses
+\fBbgp-reflector\fR/\fBbgp-rr-client\fR. Well-known communities and route
+targets use \fBbgp-community\fR/\fBbgp-route-target\fR. Router
 \fBacl\fR/\fBacl6\fR rules, \fBset-link ... loss|dup|jitter|mtu|clear\fR impairment,
+policy-based routing (\fBpbr\fR/\fBpbr-status\fR),
 \fBspan\fR ingress port mirroring, LLDP discovery (\fBlldp\fR/\fBlldp-table\fR),
+VRRP first-hop redundancy (\fBvrrp\fR/\fBvrrp-status\fR),
+switch port security and storm control
+(\fBport-security\fR/\fBstorm-control\fR/\fBport-security-status\fR),
+DHCP snooping and ARP inspection
+(\fBdhcp-snooping\fR/\fBarp-inspection\fR/\fBdhcp-snooping-status\fR),
+LACP aggregation (\fBlacp\fR/\fBlacp-status\fR),
+STP edge hardening (\fBset-stp-portfast\fR/\fBset-stp-bpdu-guard\fR),
+IPv6 router advertisements and SLAAC (\fBra\fR/\fBra-status\fR/\fBslaac\fR),
+IPv4 multicast groups and IGMP snooping
+(\fBigmp-join\fR/\fBmulticast-send\fR/\fBigmp-snooping\fR),
+SNMPv2c GET agent (\fBsnmp\fR/\fBsnmp-get\fR),
 an ASCII
 \fBmap\fR, \fBhelp <command>\fR, and \fBgenerate tree\fR are also available.
 .SH OPTIONS
@@ -86,14 +102,15 @@ Run a scene or script file.
 .SH FILES
 .TP
 .I *.yn
-Scene file (JSON) with devices, ports, IPv4/IPv6 addresses, links, STP/routing/gateway/ACL/NAT/SPAN/BGP settings, and an
+Scene file (JSON) with devices, ports, IPv4/IPv6 addresses, links, STP/routing/gateway/ACL/NAT/SPAN/LLDP/SNMP/RA/SLAAC/VRRP/LACP/DHCP-snooping/IGMP/PBR/security/BGP settings, and an
 optional layout array (ignored by the CLI).
 .TP
 .I *.txt
 Line-command script.
 .TP
 .I *.lua
-Lua scenario script (sandboxed by default; see SECURITY).
+Lua scenario script (sandboxed by default; direct \fBtopo\fR API plus
+\fBexec\fR/\fBrun\fR/\fBlog\fR; see SECURITY).
 .SH LIMITS
 Devices 4096; ports 65536 (1024 per device); links 65536; event queue 5,000,000;
 pcap 2,000,000 frames / 256 MiB; scripts 16 MiB / 1,000,000 lines; scenes

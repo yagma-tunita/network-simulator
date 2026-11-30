@@ -17,6 +17,7 @@
 #include <vector>
 #include <string>
 #include <list>
+#include <set>
 #include <cstddef>
 
 struct Port;
@@ -65,6 +66,10 @@ struct BgpPath
     Ipv4 routerId;
     bool ebgp = true;
     std::vector<uint32_t> communities;
+    std::vector<uint64_t> extCommunities;
+    bool hasOriginator = false;
+    Ipv4 originatorId;
+    std::vector<uint32_t> clusterList;
 };
 
 struct BgpSelected
@@ -73,6 +78,12 @@ struct BgpSelected
     Ipv4 nextHop;
     Ipv4 peer;
     std::vector<uint16_t> asPath;
+    bool ebgp = true;
+    bool hasOriginator = false;
+    Ipv4 originatorId;
+    std::vector<uint32_t> clusterList;
+    std::vector<uint32_t> communities;
+    std::vector<uint64_t> extCommunities;
 };
 
 struct BgpFilter
@@ -91,6 +102,34 @@ struct BgpCommunityFilter
 {
     uint32_t community = 0;
     bool permit = true;
+};
+
+struct BgpExtFilter
+{
+    uint64_t value = 0;
+    bool permit = true;
+};
+
+struct PbrRule
+{
+    Ipv4Subnet src;
+    Ipv4Subnet dst;
+    uint8_t proto = 0;
+    Ipv4 nextHop;
+};
+
+struct VrrpGroup
+{
+    enum State : uint8_t { Init = 0, Backup = 1, Master = 2 };
+
+    Port *port = nullptr;
+    uint8_t vrid = 0;
+    Ipv4 vip;
+    uint8_t priority = 100;
+    uint8_t state = Init;
+    uint64_t masterDownUntil = 0;
+    uint64_t nextAdvert = 0;
+    Ipv4 masterIp;
 };
 
 struct Router : Device
@@ -188,6 +227,12 @@ struct Router : Device
         uint8_t priority = 1;
         uint16_t cost = 1;
         bool passive = false;
+        bool virtualLink = false;
+        uint32_t vlinkRouterId = 0;
+        uint32_t vlinkTransitArea = 0;
+        Ipv4 vlinkLocalIp;
+        Ipv4 vlinkNextHop;
+        Port *vlinkEgress = nullptr;
         uint64_t waitUntil = 0;
         Ipv4 dr;
         Ipv4 bdr;
@@ -275,6 +320,7 @@ struct Router : Device
     std::map<Port *, uint16_t> ospfCostCfg;
     std::map<Port *, bool> ospfPassiveCfg;
     std::map<Port *, Ipv4> ospfAreaCfg;
+    std::map<uint32_t, uint32_t> ospfVirtualLinks;
     std::map<uint32_t, bool> ospfStubAreas;
     std::map<uint32_t, bool> ospfNssaAreas;
     std::map<uint32_t, std::map<OspfKey, OspfLsa>> ospfLsdb;
@@ -299,6 +345,9 @@ struct Router : Device
     std::vector<OspfInterface> ospfIfaces;
 
     bool bgpEnabled = false;
+    static constexpr uint32_t kBgpNoExport = 0xFFFFFF01u;
+    static constexpr uint32_t kBgpNoAdvertise = 0xFFFFFF02u;
+    static constexpr uint32_t kBgpNoExportSubconfed = 0xFFFFFF03u;
     uint16_t bgpLocalAs = 0;
     Ipv4 bgpRouterId;
     uint64_t bgpGen = 0;
@@ -311,8 +360,13 @@ struct Router : Device
     std::map<Ipv4, std::vector<BgpFilter>> bgpOutFilters;
     std::map<Ipv4, std::vector<BgpAsFilter>> bgpInAsFilters;
     std::map<Ipv4, std::vector<BgpCommunityFilter>> bgpCommunityFilters;
+    std::map<Ipv4, std::vector<BgpExtFilter>> bgpExtFilters;
+    std::map<Ipv4Subnet, std::vector<uint64_t>> bgpExtCommunitiesOut;
     std::map<Ipv4, uint32_t> bgpMaxPrefix;
     std::map<Ipv4, bool> bgpShutdown;
+    std::map<Ipv4, bool> bgpRrClients;
+    std::vector<PbrRule> pbrRules;
+    bool bgpReflector = false;
     std::vector<Ipv4Subnet> bgpNetworks;
     std::vector<BgpPath> bgpPaths;
     std::vector<BgpSelected> bgpRib;
@@ -329,8 +383,13 @@ struct Router : Device
         uint64_t keepGen = 0;
         uint64_t reconnectGen = 0;
         std::vector<uint8_t> rx;
+        std::set<Ipv4Subnet> sentPrefixes;
     };
     std::list<BgpSession> bgpSessions;
+    std::vector<VrrpGroup> vrrpGroups;
+    uint64_t vrrpGen = 0;
+    std::map<Port *, bool> raEnabled;
+    uint64_t raGen = 0;
     void BgpStart();
     void BgpStop();
     void BgpSetupSession(BgpSession &s);
@@ -355,7 +414,11 @@ struct Router : Device
     bool BgpCommunityFilterAllows(
         const std::vector<BgpCommunityFilter> &filters,
         const std::vector<uint32_t> &communities) const;
+    bool BgpExtFilterAllows(const std::vector<BgpExtFilter> &filters,
+                            const std::vector<uint64_t> &communities) const;
     void BgpSelect();
+    void BgpRefreshAdvertisements();
+    void BgpRefreshSession(BgpSession &s);
 
     void FlushPending();
     void AgeOutPending(uint64_t now);
@@ -385,30 +448,55 @@ struct Router : Device
     void SendRipOnPort(Port *p);
     void HandleRip(Port *ingress, const IpPacket &pkt, const UdpDatagram &dgram);
 
+    void StartVrrp();
+    void VrrpTick(uint64_t gen);
+    void SendVrrpAdvert(VrrpGroup &g);
+    void SendVrrpGratuitous(VrrpGroup &g);
+    void HandleVrrp(Port *ingress, const IpPacket &pkt, const Mac &srcMac);
+    VrrpGroup *VrrpMasterOnPort(Port *port, const Ipv4 &vip);
+    static Mac VrrpVirtualMac(uint8_t vrid);
+    void OnLinkUp(Port *port) override;
+    void OnLinkDown(Port *port) override;
+
+    void StartRa();
+    void RaTick(uint64_t gen);
+    void SendRa(Port *port);
+
     uint32_t ComputeOspfRouterId() const;
     void SetOspf(bool on);
     void OspfTick(uint64_t gen);
     void SendOspfHellos();
     void SendOspfHello(Port *p);
+    void SendOspfVirtualHello(OspfInterface &ifc);
     void SendOspfPacket(Port *egress, const OspfPacket &pkt,
                         const Ipv4 &dstIp, const Mac &dstMac);
+    void SendOspfVirtual(OspfInterface &ifc, const OspfPacket &pkt);
+    void SendOspfReply(OspfInterface &ifc, Port *ingress,
+                       const OspfPacket &pkt, const Ipv4 &dstIp,
+                       const Mac &dstMac);
+    OspfInterface *OspfFindVirtual(Port *ingress, const OspfPacket &pkt);
     void HandleOspf(Port *ingress, const IpPacket &pkt, const Mac &srcMac);
-    void HandleOspfHello(Port *ingress, const OspfPacket &pkt,
-                         const Mac &srcMac, const Ipv4 &srcIp);
+    void HandleOspfHello(OspfInterface &ifc, Port *ingress,
+                         const OspfPacket &pkt, const Mac &srcMac,
+                         const Ipv4 &srcIp);
     void OspfElect(OspfInterface &ifc);
     void OspfMaybeAdjacency(OspfInterface &ifc, OspfNeighbor &n);
     void OspfSendDdInitial(OspfInterface &ifc, OspfNeighbor &n);
     void OspfSendDdFull(OspfInterface &ifc, OspfNeighbor &n);
-    void OspfHandleDd(Port *ingress, const OspfPacket &pkt, const Mac &srcMac,
+    void OspfHandleDd(OspfInterface &ifc, Port *ingress,
+                      const OspfPacket &pkt, const Mac &srcMac,
                       const Ipv4 &srcIp);
     void OspfProcessHeaders(OspfInterface &ifc, OspfNeighbor &n,
                             const std::vector<OspfLsaHeader> &headers);
     void OspfSendLsr(OspfInterface &ifc, OspfNeighbor &n);
-    void OspfHandleLsr(Port *ingress, const OspfPacket &pkt,
-                       const Mac &srcMac, const Ipv4 &srcIp);
-    void OspfHandleLsu(Port *ingress, const OspfPacket &pkt,
-                       const Mac &srcMac, const Ipv4 &srcIp);
-    void OspfHandleLsaAck(Port *ingress, const OspfPacket &pkt);
+    void OspfHandleLsr(OspfInterface &ifc, Port *ingress,
+                       const OspfPacket &pkt, const Mac &srcMac,
+                       const Ipv4 &srcIp);
+    void OspfHandleLsu(OspfInterface &ifc, Port *ingress,
+                       const OspfPacket &pkt, const Mac &srcMac,
+                       const Ipv4 &srcIp);
+    void OspfHandleLsaAck(OspfInterface &ifc, Port *ingress,
+                          const OspfPacket &pkt);
     void OspfSendLsu(OspfInterface &ifc, OspfNeighbor &n,
                      const std::vector<OspfLsa> &lsas);
     void OspfFlood(uint32_t area, const OspfLsa &lsa, Port *except);

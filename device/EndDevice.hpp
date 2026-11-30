@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <map>
+#include <set>
 #include <unordered_map>
 #include <utility>
 #include <list>
@@ -56,6 +57,10 @@ struct EndDevice : Device
 
     bool udpEchoEnabled = false;
     uint16_t udpEchoPort = 7;
+    bool snmpPending = false;
+    uint32_t snmpRequestId = 1;
+    std::string snmpPendingOid;
+    std::set<Ipv4> multicastGroups;
 
     bool tcpEchoEnabled = false;
     uint16_t tcpEchoPort = 0;
@@ -352,6 +357,8 @@ struct EndDevice : Device
     void SetClock(Clock *c) override;
     void SetGateway(const Ipv4 &gw) { gateway = gw; hasGateway = true; }
     void SetGateway6(const Ipv6 &gw) { gateway6 = gw; hasGateway6 = true; }
+    void StartSlaac(Port *port);
+    void SendRs(Port *port);
     void SendArpRequest(Ipv4 targetIp);
     bool Lookup(Ipv4 ip, Mac &outMac);
     bool ResolveNextHop6(const Ipv6 &target, Port *&egress, Ipv6 &nextHop);
@@ -361,6 +368,12 @@ struct EndDevice : Device
     void Traceroute6(const Ipv6 &targetIp, uint8_t maxHops = 30);
     void SendUdp(Ipv4 targetIp, uint16_t dstPort, const std::string &payload,
                  uint16_t srcPort = 0, bool dontFragment = false);
+    void SnmpGet(Ipv4 targetIp, const std::string &community,
+                 const std::string &oid);
+    void IgmpJoin(Ipv4 group);
+    void IgmpLeave(Ipv4 group);
+    void SendMulticast(Ipv4 group, uint16_t dstPort, const std::string &payload);
+    void SendIgmp(uint8_t type, Ipv4 group);
     void SetUdpEcho(bool on, uint16_t port = 7);
     void SetTcpEcho(bool on, uint16_t port = 0);
     void TcpEchoClient(Ipv4 targetIp, uint16_t dstPort, const std::string &text);

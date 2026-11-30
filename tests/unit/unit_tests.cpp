@@ -6,6 +6,11 @@
 #include "core/Icmpv6Message.hpp"
 #include "core/BgpMessage.hpp"
 #include "core/Lldp.hpp"
+#include "core/VrrpPacket.hpp"
+#include "core/LacpPacket.hpp"
+#include "core/RouterAdvert.hpp"
+#include "core/IgmpMessage.hpp"
+#include "core/SnmpMessage.hpp"
 #include "core/Mac.hpp"
 #include "core/ARP.hpp"
 #include "core/IpPacket.hpp"
@@ -23,6 +28,7 @@
 #include "device/StpBpdu.hpp"
 #include "device/EndDevice.hpp"
 #include "device/Router.hpp"
+#include "device/Switch.hpp"
 #include "device/Port.hpp"
 #include "topo/Topology.hpp"
 #include "topo/JsonConfig.hpp"
@@ -1250,6 +1256,11 @@ static void TestBgpMessage()
     update.hasMed = true;
     update.med = 50;
     update.communities = { (65001u << 16) | 100u };
+    update.extCommunities = { (uint64_t(0x0002) << 48) |
+                              (uint64_t(65001) << 32) | 7u };
+    update.hasOriginatorId = true;
+    update.originatorId = Ipv4("1.1.1.1");
+    update.clusterList = { 0x02020202u, 0x03030303u };
     b = update.ToBytes();
     CHECK(BgpMessage::TryFromBytes(b, out));
     CHECK(out == update);
@@ -1257,6 +1268,11 @@ static void TestBgpMessage()
     CHECK(out.nlri[0].prefix == 24);
     CHECK(out.communities.size() == 1);
     CHECK(out.communities[0] == ((65001u << 16) | 100u));
+    CHECK(out.hasOriginatorId);
+    CHECK(out.originatorId == Ipv4("1.1.1.1"));
+    CHECK(out.clusterList.size() == 2);
+    CHECK(out.extCommunities.size() == 1);
+    CHECK(out.extCommunities[0] == update.extCommunities[0]);
 
     BgpMessage note;
     note.type = BgpMessage::Notification;
@@ -1320,6 +1336,14 @@ static void TestBgpPolicy()
         communities, { (65001u << 16) | 100u }));
     CHECK(r.BgpCommunityFilterAllows(communities, { (65002u << 16) | 200u }));
 
+    BgpExtFilter denyExt;
+    denyExt.value = (uint64_t(0x0002) << 48) | (uint64_t(65001) << 32) | 7u;
+    denyExt.permit = false;
+    std::vector<BgpExtFilter> extFilters{ denyExt };
+    CHECK(!r.BgpExtFilterAllows(extFilters, { denyExt.value }));
+    CHECK(r.BgpExtFilterAllows(extFilters,
+                               { (uint64_t(0x0002) << 48) | 9u }));
+
     BgpPath path;
     path.prefix = p;
     path.peer = Ipv4("10.0.0.2");
@@ -1345,6 +1369,163 @@ static void TestLldp()
     CHECK(out.portId == "p3");
     CHECK(LldpFrame::Multicast() == Mac("01:80:c2:00:00:0e"));
     CHECK(!LldpFrame::TryFromBytes(std::vector<uint8_t>(3, 0), out));
+}
+
+static void TestVrrpPacket()
+{
+    VrrpPacket p;
+    p.vrid = 7;
+    p.priority = 150;
+    p.addresses = { Ipv4("10.0.0.254") };
+    std::vector<uint8_t> b = p.ToBytes();
+    VrrpPacket out;
+    CHECK(VrrpPacket::TryFromBytes(b, out));
+    CHECK(out == p);
+    CHECK(out.vrid == 7);
+    CHECK(out.addresses.size() == 1);
+    CHECK(out.addresses[0] == Ipv4("10.0.0.254"));
+    b[6] ^= 0xFF;
+    CHECK(!VrrpPacket::TryFromBytes(b, out));
+}
+
+static void TestLacpPacket()
+{
+    LacpPacket p;
+    p.actor.system = Mac("aa:bb:cc:dd:ee:ff");
+    p.actor.key = 7;
+    p.actor.port = 3;
+    p.actor.state = 0x3D;
+    p.partner.system = Mac("11:22:33:44:55:66");
+    p.partner.key = 7;
+    p.partner.port = 9;
+    std::vector<uint8_t> b = p.ToBytes();
+    LacpPacket out;
+    CHECK(LacpPacket::TryFromBytes(b, out));
+    CHECK(out == p);
+    CHECK(out.actor.key == 7);
+    CHECK(out.partner.port == 9);
+    CHECK(!LacpPacket::TryFromBytes(std::vector<uint8_t>(4, 0), out));
+}
+
+static void TestRouterAdvert()
+{
+    RaPrefixInfo info;
+    info.prefix = Ipv6("2001:db8:1::");
+    info.prefixLen = 64;
+    std::vector<uint8_t> b = BuildRouterAdvert(1800, info);
+    uint16_t lifetime = 0;
+    RaPrefixInfo out;
+    CHECK(ParseRouterAdvert(b, lifetime, out));
+    CHECK(lifetime == 1800);
+    CHECK(out.prefix == info.prefix);
+    CHECK(out.prefixLen == 64);
+    CHECK(out.autonomous);
+    CHECK(!ParseRouterAdvert(std::vector<uint8_t>(4, 0), lifetime, out));
+}
+
+static void TestDhcpSnooping()
+{
+    Switch sw;
+    sw.dhcpSnooping = true;
+    Port client;
+    Port server;
+    client.mac = Mac("aa:aa:aa:aa:aa:01");
+    server.mac = Mac("aa:aa:aa:aa:aa:02");
+    sw.portList.push_back(&client);
+    sw.portList.push_back(&server);
+    sw.dhcpTrusted[&server] = true;
+    sw.arpInspection = true;
+
+    auto frame = [](const DhcpMessage &m, const Mac &src, uint16_t sp,
+                    uint16_t dp, Ipv4 sip, Ipv4 dip) {
+        UdpDatagram u;
+        u.srcPort = sp;
+        u.dstPort = dp;
+        u.payload = m.ToBytes();
+        IpPacket ip(sip, dip, IpPacket::kUdp, u.ToBytes());
+        return std::make_shared<const EthernetFrame>(
+            Mac::Broadcast(), src, EthernetFrame::kIPv4, ip.ToBytes());
+    };
+
+    DhcpMessage req;
+    req.op = DhcpMessage::BootRequest;
+    req.type = DhcpMessage::Request;
+    req.chaddr = client.mac;
+    CHECK(sw.ProcessDhcpSnooping(&client,
+          frame(req, client.mac, 68, 67, Ipv4::Any(), Ipv4("255.255.255.255"))));
+
+    DhcpMessage ack;
+    ack.op = DhcpMessage::BootReply;
+    ack.type = DhcpMessage::Ack;
+    ack.chaddr = client.mac;
+    ack.yiaddr = Ipv4("10.0.0.100");
+    ack.hasLease = true;
+    ack.leaseTime = 300;
+    CHECK(sw.ProcessDhcpSnooping(&server,
+          frame(ack, server.mac, 67, 68, Ipv4("10.0.0.1"),
+                Ipv4("255.255.255.255"))));
+    CHECK(sw.dhcpBindings.size() == 1);
+    auto bit = sw.dhcpBindings.find(Ipv4("10.0.0.100"));
+    CHECK(bit != sw.dhcpBindings.end());
+    CHECK(bit->second.port == &client);
+
+    ARP good = ARP::MakeRequest(Ipv4("10.0.0.100"), client.mac,
+                                Ipv4("10.0.0.1"));
+    CHECK(sw.ArpInspectionAllows(&client, good));
+    ARP bad = ARP::MakeRequest(Ipv4("10.0.0.100"),
+                               Mac("aa:aa:aa:aa:aa:99"), Ipv4("10.0.0.1"));
+    CHECK(!sw.ArpInspectionAllows(&client, bad));
+    CHECK(sw.ArpInspectionAllows(&server, bad));
+    CHECK(!sw.ProcessDhcpSnooping(&client,
+          frame(ack, server.mac, 67, 68, Ipv4("10.0.0.1"),
+                Ipv4("255.255.255.255"))));
+
+    DhcpMessage rel;
+    rel.op = DhcpMessage::BootRequest;
+    rel.type = DhcpMessage::Release;
+    rel.chaddr = client.mac;
+    CHECK(sw.ProcessDhcpSnooping(&client,
+          frame(rel, client.mac, 68, 67, Ipv4("10.0.0.100"),
+                Ipv4("10.0.0.1"))));
+    CHECK(sw.dhcpBindings.empty());
+}
+
+static void TestIgmpMessage()
+{
+    IgmpMessage m;
+    m.type = IgmpMessage::kReport;
+    m.group = Ipv4("239.1.1.1");
+    std::vector<uint8_t> b = m.ToBytes();
+    IgmpMessage out;
+    CHECK(IgmpMessage::TryFromBytes(b, out));
+    CHECK(out == m);
+    CHECK(out.group == Ipv4("239.1.1.1"));
+    b[2] ^= 0xFF;
+    CHECK(!IgmpMessage::TryFromBytes(b, out));
+}
+
+static void TestSnmpMessage()
+{
+    SnmpMessage req;
+    req.pduType = SnmpMessage::kGetRequest;
+    req.community = "public";
+    req.requestId = 42;
+    CHECK(SnmpMessage::ParseOid("1.3.6.1.2.1.1.5.0", req.oid));
+    std::vector<uint8_t> b = req.ToBytes();
+    SnmpMessage out;
+    CHECK(SnmpMessage::TryFromBytes(b, out));
+    CHECK(out == req);
+    CHECK(SnmpMessage::OidString(out.oid) == "1.3.6.1.2.1.1.5.0");
+
+    SnmpMessage resp = req;
+    resp.pduType = SnmpMessage::kGetResponse;
+    resp.valueType = SnmpMessage::kOctetString;
+    resp.stringValue = "R1";
+    b = resp.ToBytes();
+    CHECK(SnmpMessage::TryFromBytes(b, out));
+    CHECK(out.valueType == SnmpMessage::kOctetString);
+    CHECK(out.stringValue == "R1");
+    CHECK(!SnmpMessage::ParseOid("1.3.x", req.oid));
 }
 
 static void TestHmacTsig()
@@ -2380,6 +2561,12 @@ int main()
     TestBgpSelection();
     TestBgpPolicy();
     TestLldp();
+    TestVrrpPacket();
+    TestLacpPacket();
+    TestRouterAdvert();
+    TestDhcpSnooping();
+    TestIgmpMessage();
+    TestSnmpMessage();
     TestHmacTsig();
     TestRipMessage();
     TestOspfPacket();

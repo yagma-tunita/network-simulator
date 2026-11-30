@@ -1,0 +1,2 @@
+  p2 key=1 mode=active synced=yes partner-key=1 partner-port=2 partner=aa:00:00:00:00:04
+ping reply from 10.0.0.2 seq=2

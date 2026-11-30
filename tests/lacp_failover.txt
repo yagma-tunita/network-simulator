@@ -1,0 +1,32 @@
+add-device PC1 end
+add-device PC2 end
+add-device SW1 switch
+add-device SW2 switch
+add-port PC1 aa:aa:aa:aa:aa:01 10.0.0.1/24
+add-port PC2 aa:aa:aa:aa:aa:02 10.0.0.2/24
+add-port SW1 aa:00:00:00:00:01
+add-port SW1 aa:00:00:00:00:02
+add-port SW1 aa:00:00:00:00:03
+add-port SW2 aa:00:00:00:00:04
+add-port SW2 aa:00:00:00:00:05
+add-port SW2 aa:00:00:00:00:06
+connect PC1:0 SW1:0
+connect SW1:1 SW2:0
+connect SW1:2 SW2:1
+connect PC2:0 SW2:2
+lacp SW1 SW1:1 1 active
+lacp SW1 SW1:2 1 active
+lacp SW2 SW2:0 1 active
+lacp SW2 SW2:1 1 active
+save tests/netsim_lacp_saved.yn
+new
+load tests/netsim_lacp_saved.yn
+run 6
+lacp-status SW1
+ping PC1 10.0.0.2
+run 50
+set-link SW1:1 down
+run 6
+lacp-status SW1
+ping PC1 10.0.0.2
+run 50

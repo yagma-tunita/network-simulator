@@ -1,0 +1,12 @@
+add-device PC1 end
+add-device SW1 switch
+add-port PC1 aa:aa:aa:aa:aa:01 10.0.0.1/24
+add-port SW1 aa:00:00:00:00:01
+add-port SW1 aa:00:00:00:00:02
+connect PC1:0 SW1:0
+storm-control SW1 SW1:0 broadcast 1
+arp PC1 10.0.0.99
+arp PC1 10.0.0.98
+arp PC1 10.0.0.97
+run 5
+port-security-status SW1

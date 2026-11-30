@@ -15,6 +15,8 @@ struct Icmpv6Message
     static constexpr uint8_t kTimeExceeded = 3;
     static constexpr uint8_t kNeighborSolicit = 135;
     static constexpr uint8_t kNeighborAdvert = 136;
+    static constexpr uint8_t kRouterSolicit = 133;
+    static constexpr uint8_t kRouterAdvert = 134;
     static constexpr uint8_t kNextHeader = 58;
 
     uint8_t type = kEchoRequest;

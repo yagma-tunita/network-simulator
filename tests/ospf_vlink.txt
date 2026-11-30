@@ -1,0 +1,38 @@
+add-device PC1 end
+add-device PC3 end
+add-device R1 router
+add-device R2 router
+add-device R3 router
+add-port PC1 aa:aa:aa:aa:aa:01 192.168.1.1/24
+add-port R1 aa:00:00:00:00:01 192.168.1.254/24
+add-port R1 aa:00:00:00:00:02 10.0.12.1/24
+add-port R2 aa:00:00:00:00:03 10.0.12.2/24
+add-port R2 aa:00:00:00:00:04 10.0.23.2/24
+add-port R3 aa:00:00:00:00:05 10.0.23.3/24
+add-port R3 aa:00:00:00:00:06 192.168.3.254/24
+add-port PC3 aa:aa:aa:aa:aa:03 192.168.3.1/24
+connect PC1:0 R1:0
+connect R1:1 R2:0
+connect R2:1 R3:0
+connect R3:1 PC3:0
+set-gateway PC1 192.168.1.254
+set-gateway PC3 192.168.3.254
+ospf-router-id R1 10.0.12.1
+ospf-router-id R2 10.0.12.2
+ospf-router-id R3 10.0.23.3
+ospf-area R1 R1:0 0.0.0.0
+ospf-area R1 R1:1 0.0.0.1
+ospf-area R2 R2:0 0.0.0.1
+ospf-area R2 R2:1 0.0.0.1
+ospf-area R3 R3:0 0.0.0.1
+ospf-area R3 R3:1 0.0.0.0
+ospf-virtual-link R1 0.0.0.1 10.0.23.3
+ospf-virtual-link R3 0.0.0.1 10.0.12.1
+ospf R1 on
+ospf R2 on
+ospf R3 on
+run 400
+ospf-status R1
+ospf-status R3
+ping PC1 192.168.3.1
+run 200

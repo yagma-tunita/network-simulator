@@ -6,7 +6,10 @@
 #include "../core/Ipv6Subnet.hpp"
 #include "../core/IcmpMessage.hpp"
 #include "../core/Icmpv6Message.hpp"
+#include "../core/RouterAdvert.hpp"
 #include "../core/UdpDatagram.hpp"
+#include "../core/IgmpMessage.hpp"
+#include "../core/SnmpMessage.hpp"
 #include "../core/TcpSegment.hpp"
 #include "../engine/Clock.hpp"
 #include "../engine/Scheduler.hpp"
@@ -21,6 +24,14 @@
 
 namespace
 {
+    Mac MulticastMac(const Ipv4 &group)
+    {
+        return Mac(0x01, 0x00, 0x5e,
+                   uint8_t((group.value >> 16) & 0x7F),
+                   uint8_t((group.value >> 8) & 0xFF),
+                   uint8_t(group.value & 0xFF));
+    }
+
     struct PingTimeoutEvent : Event
     {
         EndDevice *dev;
@@ -85,8 +96,11 @@ void EndDevice::OnFrame(Port *port, FramePtr frame)
         return;
     }
 
+    if (HandleSnmp(port, frame))
+        return;
+
     if ((port->mac != frame->dst) && !frame->IsBroadcast() &&
-        !(frame->type == EthernetFrame::kIPv6 && frame->dst.IsGroup()))
+        !frame->dst.IsGroup())
         return;
 
     if (frame->type == EthernetFrame::kARP)
@@ -122,7 +136,9 @@ void EndDevice::SendIpv6(Port *egress, const Ipv6 &dstIp, const Mac &dstMac,
                    msg.ToBytes(egress->ip6, dstIp));
     pkt.hopLimit = hopLimit;
     if(msg.type == Icmpv6Message::kNeighborSolicit ||
-       msg.type == Icmpv6Message::kNeighborAdvert)
+       msg.type == Icmpv6Message::kNeighborAdvert ||
+       msg.type == Icmpv6Message::kRouterSolicit ||
+       msg.type == Icmpv6Message::kRouterAdvert)
         pkt.hopLimit = 255;
 
     egress->Send(std::make_shared<const EthernetFrame>(
@@ -292,9 +308,34 @@ void EndDevice::AdvanceTrace6()
     SendTrace6Probe();
 }
 
+void EndDevice::StartSlaac(Port *port)
+{
+    if(!port)
+        return;
+    port->slaac = true;
+    SendRs(port);
+}
+
+void EndDevice::SendRs(Port *port)
+{
+    if(!port || !port->link)
+        return;
+
+    Ipv6 src;
+    Ipv6 dst("ff02::2");
+    Icmpv6Message rs;
+    rs.type = Icmpv6Message::kRouterSolicit;
+    Ipv6Packet pkt(src, dst, Icmpv6Message::kNextHeader,
+                   rs.ToBytes(src, dst));
+    pkt.hopLimit = 255;
+    port->Send(std::make_shared<const EthernetFrame>(
+        Mac(0x33, 0x33, 0x00, 0x00, 0x00, 0x02), port->mac,
+        EthernetFrame::kIPv6, pkt.ToBytes()));
+}
+
 void EndDevice::HandleIpv6(Port *port, FramePtr frame)
 {
-    if(!port || !port->hasIp6)
+    if(!port)
         return;
 
     Ipv6Packet pkt;
@@ -307,6 +348,36 @@ void EndDevice::HandleIpv6(Port *port, FramePtr frame)
 
     Icmpv6Message msg;
     if(!Icmpv6Message::TryFromBytes(pkt.payload, pkt.srcIp, pkt.dstIp, msg))
+        return;
+
+    if(msg.type == Icmpv6Message::kRouterAdvert)
+    {
+        if(!port->slaac)
+            return;
+        uint16_t lifetime = 0;
+        RaPrefixInfo info;
+        if(!ParseRouterAdvert(msg.payload, lifetime, info) ||
+           !info.autonomous || info.prefixLen > 64)
+            return;
+        Ipv6 addr = info.prefix;
+        addr.bytes[8] = uint8_t(port->mac.bytes[0] ^ 0x02);
+        addr.bytes[9] = port->mac.bytes[1];
+        addr.bytes[10] = port->mac.bytes[2];
+        addr.bytes[11] = 0xFF;
+        addr.bytes[12] = 0xFE;
+        addr.bytes[13] = port->mac.bytes[3];
+        addr.bytes[14] = port->mac.bytes[4];
+        addr.bytes[15] = port->mac.bytes[5];
+        port->ip6 = addr;
+        port->prefix6 = info.prefixLen;
+        port->hasIp6 = true;
+        ndCache[pkt.srcIp] = frame->src;
+        if(lifetime > 0)
+            SetGateway6(pkt.srcIp);
+        return;
+    }
+
+    if(!port->hasIp6)
         return;
 
     if(msg.type == Icmpv6Message::kNeighborSolicit)
@@ -438,7 +509,11 @@ void EndDevice::HandleIp(Port *port, FramePtr frame)
         }
     }
 
-    if (!port->hasIp || !(pkt.dstIp == port->ip))
+    if (!port->hasIp)
+        return;
+    bool multicast = (pkt.dstIp.value & 0xF0000000u) == 0xE0000000u;
+    if (!(pkt.dstIp == port->ip) &&
+        !(multicast && multicastGroups.count(pkt.dstIp)))
         return;
 
     if (pkt.protocol == IpPacket::kUdp)
@@ -464,6 +539,24 @@ void EndDevice::HandleIp(Port *port, FramePtr frame)
             (dnsUpdateActive && d.dstPort == dnsUpdatePort))
         {
             HandleDns(port, pkt, d);
+            return;
+        }
+
+        if (snmpPending && d.dstPort == 40001)
+        {
+            SnmpMessage resp;
+            if(SnmpMessage::TryFromBytes(d.payload, resp) &&
+               resp.pduType == SnmpMessage::kGetResponse)
+            {
+                std::string value = "null";
+                if(resp.valueType == SnmpMessage::kInteger)
+                    value = std::to_string(resp.intValue);
+                else if(resp.valueType == SnmpMessage::kOctetString)
+                    value = resp.stringValue;
+                std::cout << "snmp " << SnmpMessage::OidString(resp.oid)
+                          << " = " << value << "\n";
+            }
+            snmpPending = false;
             return;
         }
 
@@ -1854,6 +1947,78 @@ void EndDevice::SendUdp(Ipv4 targetIp, uint16_t dstPort, const std::string &payl
         if (!alreadyPending)
             arp.SendArpRequest(nextHop, egress);
     }
+}
+
+void EndDevice::IgmpJoin(Ipv4 group)
+{
+    multicastGroups.insert(group);
+    SendIgmp(IgmpMessage::kReport, group);
+}
+
+void EndDevice::IgmpLeave(Ipv4 group)
+{
+    if(multicastGroups.erase(group) == 0)
+        return;
+    SendIgmp(IgmpMessage::kLeave, group);
+}
+
+void EndDevice::SendIgmp(uint8_t type, Ipv4 group)
+{
+    Port *egress = nullptr;
+    for(Port *p : portList)
+        if(p->hasIp)
+        {
+            egress = p;
+            break;
+        }
+    if(!egress)
+        return;
+
+    IgmpMessage msg;
+    msg.type = type;
+    msg.group = group;
+    IpPacket pkt(egress->ip, group, IpPacket::kIgmp, msg.ToBytes());
+    pkt.ttl = 1;
+    egress->Send(std::make_shared<const EthernetFrame>(
+        MulticastMac(group), egress->mac, EthernetFrame::kIPv4, pkt.ToBytes()));
+}
+
+void EndDevice::SendMulticast(Ipv4 group, uint16_t dstPort,
+                              const std::string &payload)
+{
+    Port *egress = nullptr;
+    for(Port *p : portList)
+        if(p->hasIp)
+        {
+            egress = p;
+            break;
+        }
+    if(!egress)
+        return;
+
+    UdpDatagram d;
+    d.srcPort = 40000;
+    d.dstPort = dstPort;
+    d.payload.assign(payload.begin(), payload.end());
+    IpPacket pkt(egress->ip, group, IpPacket::kUdp, d.ToBytes());
+    pkt.ttl = 1;
+    egress->Send(std::make_shared<const EthernetFrame>(
+        MulticastMac(group), egress->mac, EthernetFrame::kIPv4, pkt.ToBytes()));
+}
+
+void EndDevice::SnmpGet(Ipv4 targetIp, const std::string &community,
+                        const std::string &oid)
+{
+    SnmpMessage req;
+    req.pduType = SnmpMessage::kGetRequest;
+    req.community = community;
+    req.requestId = int32_t(snmpRequestId++);
+    if(!SnmpMessage::ParseOid(oid, req.oid))
+        return;
+    snmpPending = true;
+    snmpPendingOid = oid;
+    std::vector<uint8_t> bytes = req.ToBytes();
+    SendUdp(targetIp, 161, std::string(bytes.begin(), bytes.end()), 40001);
 }
 
 void EndDevice::Traceroute(Ipv4 targetIp, uint8_t maxHops)

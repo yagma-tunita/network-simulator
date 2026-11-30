@@ -45,6 +45,11 @@ rm -f ./*.gcov
 ( cd "$COV" && gcov obj/core/*.gcno obj/device/*.gcno obj/device/end/*.gcno obj/device/router/*.gcno obj/link/*.gcno obj/engine/*.gcno obj/topo/*.gcno obj/netstack/*.gcno ) >/tmp/yn_gcov.txt 2>&1 || true
 
 awk -v THRESH="$THRESHOLD" '
+  /^File / {
+    infile = ($0 !~ /\/usr\// && $0 !~ /third_party\// && $0 !~ /\/usr\/lib\//);
+    next;
+  }
+  !infile { next }
   /Lines executed:/ {
     p=$2; sub(/.*:/,"",p); sub(/%/,"",p); t=$4+0;
     executed += (p+0)*t/100.0; total += t;
@@ -52,11 +57,11 @@ awk -v THRESH="$THRESHOLD" '
   END {
     if(total == 0) { print "coverage: no data"; exit 1; }
     pct = executed*100.0/total;
-    printf "coverage: %.1f%% (%d/%d lines), threshold %s%%\n", pct, int(executed+0.5), total, THRESH;
+    printf "coverage: %.1f%% (%d/%d project lines), threshold %s%%\n", pct, int(executed+0.5), total, THRESH;
     if(pct+0 < THRESH+0) exit 1;
   }
 ' /tmp/yn_gcov.txt
 
 rc=$?
-rm -f tests/netsim_test.pcap tests/netsim_tcp_test.pcap tests/netsim_saved.yn tests/netsim_ipv6_saved.yn tests/netsim_acl_saved.yn tests/netsim_acl6_saved.yn tests/netsim_nat_saved.yn tests/netsim_span_saved.yn tests/netsim_bgp_saved.yn tests/netsim_bgp_filter_saved.yn tests/netsim_bgp_asf_saved.yn tests/netsim_bgp_prepend_saved.yn tests/netsim_bgp_comm_saved.yn tests/netsim_bgp_max_saved.yn
+rm -f tests/netsim_test.pcap tests/netsim_tcp_test.pcap tests/netsim_saved.yn tests/netsim_ipv6_saved.yn tests/netsim_acl_saved.yn tests/netsim_acl6_saved.yn tests/netsim_nat_saved.yn tests/netsim_span_saved.yn tests/netsim_bgp_saved.yn tests/netsim_bgp_filter_saved.yn tests/netsim_bgp_asf_saved.yn tests/netsim_bgp_prepend_saved.yn tests/netsim_bgp_comm_saved.yn tests/netsim_bgp_max_saved.yn tests/netsim_lldp_saved.yn tests/netsim_bgp_rr_saved.yn tests/netsim_vrrp_saved.yn tests/netsim_portsec_saved.yn tests/netsim_lacp_saved.yn tests/netsim_stpguard_saved.yn tests/netsim_slaac_saved.yn tests/netsim_bgp_comm_saved2.yn tests/netsim_bgp_rt_saved.yn tests/netsim_pbr_saved.yn tests/netsim_igmp_saved.yn tests/netsim_snmp_saved.yn
 exit "$rc"

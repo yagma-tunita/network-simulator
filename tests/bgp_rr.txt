@@ -1,0 +1,56 @@
+add-device PC1 end
+add-device PC3 end
+add-device C1 router
+add-device RR router
+add-device C2 router
+add-device E router
+add-port PC1 aa:aa:aa:aa:aa:01 192.168.1.1/24
+add-port C1 aa:00:00:00:00:01 192.168.1.254/24
+add-port C1 aa:00:00:00:00:02 10.0.10.1/24
+add-port RR aa:00:00:00:00:03 10.0.10.2/24
+add-port RR aa:00:00:00:00:04 10.0.20.2/24
+add-port C2 aa:00:00:00:00:05 10.0.20.1/24
+add-port C2 aa:00:00:00:00:06 192.168.3.254/24
+add-port PC3 aa:aa:aa:aa:aa:03 192.168.3.1/24
+add-port RR aa:00:00:00:00:07 10.0.30.2/24
+add-port E aa:00:00:00:00:08 10.0.30.1/24
+connect PC1:0 C1:0
+connect C1:1 RR:0
+connect RR:1 C2:0
+connect C2:1 PC3:0
+connect RR:2 E:0
+set-gateway PC1 192.168.1.254
+set-gateway PC3 192.168.3.254
+bgp-as C1 65000
+bgp-router-id C1 1.1.1.1
+bgp-neighbor C1 10.0.10.2 65000
+bgp-network C1 192.168.1.0/24
+bgp-as RR 65000
+bgp-router-id RR 2.2.2.2
+bgp-neighbor RR 10.0.10.1 65000
+bgp-neighbor RR 10.0.20.1 65000
+bgp-neighbor RR 10.0.30.1 65001
+bgp-as C2 65000
+bgp-router-id C2 3.3.3.3
+bgp-neighbor C2 10.0.20.2 65000
+bgp-network C2 192.168.3.0/24
+bgp-as E 65001
+bgp-router-id E 4.4.4.4
+bgp-neighbor E 10.0.30.2 65000
+bgp-network E 203.0.113.0/24
+bgp-reflector RR on
+bgp-rr-client RR 10.0.10.1 on
+bgp-rr-client RR 10.0.20.1 on
+bgp C1 on
+bgp RR on
+bgp C2 on
+bgp E on
+save tests/netsim_bgp_rr_saved.yn
+new
+load tests/netsim_bgp_rr_saved.yn
+run 600
+bgp-status C1
+bgp-status C2
+bgp-status E
+ping PC1 192.168.3.1
+run 200

@@ -23,6 +23,11 @@ const char *DropReasonName(DropReason reason)
         case DropReason::Vlan: return "vlan";
         case DropReason::Parse: return "parse";
         case DropReason::Resource: return "resource";
+        case DropReason::Security: return "security";
+        case DropReason::Storm: return "storm";
+        case DropReason::Lacp: return "lacp";
+        case DropReason::BpduGuard: return "bpdu-guard";
+        case DropReason::DhcpSnooping: return "dhcp-snooping";
         default: return "none";
     }
 }

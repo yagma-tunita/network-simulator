@@ -111,7 +111,23 @@ void Router::SetOspf(bool on)
         ospfIfaces.push_back(ifc);
     }
 
+    for(const auto &v : ospfVirtualLinks)
+    {
+        OspfInterface ifc;
+        ifc.virtualLink = true;
+        ifc.vlinkRouterId = v.first;
+        ifc.vlinkTransitArea = v.second;
+        ifc.area = Ipv4::Any();
+        ifc.state = OspfIfDrOther;
+        ifc.cost = 1;
+        ifc.waitUntil = now;
+        ospfIfaces.push_back(ifc);
+    }
+
     SendOspfHellos();
+    for(OspfInterface &ifc : ospfIfaces)
+        if(ifc.virtualLink)
+            SendOspfVirtualHello(ifc);
 
     ospfNextHello = now + kOspfHelloInterval;
     if(scheduler)
@@ -139,14 +155,17 @@ void Router::OspfTick(uint64_t gen)
                 ++it;
         }
 
-        if(ifc.state == OspfIfWaiting)
+        if(!ifc.virtualLink)
         {
-            if(now >= ifc.waitUntil)
+            if(ifc.state == OspfIfWaiting)
+            {
+                if(now >= ifc.waitUntil)
+                    OspfElect(ifc);
+            }
+            else
+            {
                 OspfElect(ifc);
-        }
-        else
-        {
-            OspfElect(ifc);
+            }
         }
 
         for(auto &kv : ifc.neighbors)
@@ -172,7 +191,10 @@ void Router::OspfTick(uint64_t gen)
             }
         }
 
-        SendOspfHello(ifc.port);
+        if(ifc.virtualLink)
+            SendOspfVirtualHello(ifc);
+        else
+            SendOspfHello(ifc.port);
     }
 
     bool aged = false;
@@ -296,6 +318,79 @@ void Router::SendOspfPacket(Port *egress, const OspfPacket &pkt,
         dstMac, egress->mac, EthernetFrame::kIPv4, ip.ToBytes()));
 }
 
+void Router::SendOspfVirtualHello(OspfInterface &ifc)
+{
+    OspfPacket pkt;
+    pkt.type = OspfPacket::Hello;
+    FillOspfHeader(pkt, *this);
+    pkt.areaId = ifc.area;
+    pkt.helloMask = Ipv4::Any();
+    pkt.helloInterval = uint16_t(kOspfHelloInterval);
+    pkt.helloOptions = 0x02;
+    pkt.helloPriority = 0;
+    pkt.deadInterval = uint32_t(kOspfDeadInterval);
+    pkt.dr = Ipv4::Any();
+    pkt.bdr = Ipv4::Any();
+    for(const auto &kv : ifc.neighbors)
+        if(kv.second.state >= OspfNbrInit)
+            pkt.neighbors.push_back(Ipv4(kv.first));
+    SendOspfVirtual(ifc, pkt);
+}
+
+void Router::SendOspfVirtual(OspfInterface &ifc, const OspfPacket &pkt)
+{
+    Ipv4 dst(ifc.vlinkRouterId);
+    const Route *r = FindRoute(dst);
+    if(!r)
+        return;
+    Ipv4 nextHop = r->direct ? dst : r->nextHop;
+    Port *egress = PortForNextHop(nextHop);
+    if(!egress || !egress->hasIp)
+        return;
+
+    Mac dstMac;
+    if(!arp.Lookup(nextHop, dstMac))
+    {
+        arp.SendArpRequest(nextHop, egress);
+        return;
+    }
+
+    ifc.vlinkLocalIp = egress->ip;
+    ifc.vlinkNextHop = nextHop;
+    ifc.vlinkEgress = egress;
+    IpPacket ip(egress->ip, dst, IpPacket::kOspf, pkt.ToBytes());
+    ip.ttl = 64;
+    egress->Send(std::make_shared<const EthernetFrame>(
+        dstMac, egress->mac, EthernetFrame::kIPv4, ip.ToBytes()));
+}
+
+void Router::SendOspfReply(OspfInterface &ifc, Port *ingress,
+                           const OspfPacket &pkt, const Ipv4 &dstIp,
+                           const Mac &dstMac)
+{
+    if(ifc.virtualLink)
+        SendOspfVirtual(ifc, pkt);
+    else
+        SendOspfPacket(ifc.port ? ifc.port : ingress, pkt, dstIp, dstMac);
+}
+
+Router::OspfInterface *Router::OspfFindVirtual(Port *ingress,
+                                               const OspfPacket &pkt)
+{
+    if(!ingress)
+        return nullptr;
+    OspfInterface *phys = OspfIfcForPort(ingress);
+    if(!phys)
+        return nullptr;
+    for(OspfInterface &ifc : ospfIfaces)
+        if(ifc.virtualLink &&
+           ifc.vlinkRouterId == pkt.routerId.value &&
+           ifc.vlinkTransitArea == phys->area.value &&
+           ifc.area.value == pkt.areaId.value)
+            return &ifc;
+    return nullptr;
+}
+
 Router::OspfInterface *Router::OspfIfcForPort(Port *p)
 {
     for(OspfInterface &ifc : ospfIfaces)
@@ -315,7 +410,11 @@ void Router::HandleOspf(Port *ingress, const IpPacket &pkt, const Mac &srcMac)
     if(!ifc || ifc->passive)
         return;
     if(!(op.areaId == ifc->area))
-        return;
+    {
+        ifc = OspfFindVirtual(ingress, op);
+        if(!ifc)
+            return;
+    }
     if(op.authType != ospfAuthType)
         return;
     if(op.authType == OspfPacket::AuthSimple)
@@ -339,40 +438,38 @@ void Router::HandleOspf(Port *ingress, const IpPacket &pkt, const Mac &srcMac)
     }
 
     if(op.type == OspfPacket::Hello)
-        HandleOspfHello(ingress, op, srcMac, pkt.srcIp);
+        HandleOspfHello(*ifc, ingress, op, srcMac, pkt.srcIp);
     else if(op.type == OspfPacket::DatabaseDescription)
-        OspfHandleDd(ingress, op, srcMac, pkt.srcIp);
+        OspfHandleDd(*ifc, ingress, op, srcMac, pkt.srcIp);
     else if(op.type == OspfPacket::LinkStateRequest)
-        OspfHandleLsr(ingress, op, srcMac, pkt.srcIp);
+        OspfHandleLsr(*ifc, ingress, op, srcMac, pkt.srcIp);
     else if(op.type == OspfPacket::LinkStateUpdate)
-        OspfHandleLsu(ingress, op, srcMac, pkt.srcIp);
+        OspfHandleLsu(*ifc, ingress, op, srcMac, pkt.srcIp);
     else if(op.type == OspfPacket::LinkStateAck)
-        OspfHandleLsaAck(ingress, op);
+        OspfHandleLsaAck(*ifc, ingress, op);
 }
 
-void Router::HandleOspfHello(Port *ingress, const OspfPacket &pkt,
+void Router::HandleOspfHello(OspfInterface &ifc, Port *ingress,
+                             const OspfPacket &pkt,
                              const Mac &srcMac, const Ipv4 &srcIp)
 {
-    OspfInterface *ifc = OspfIfcForPort(ingress);
-    if(!ifc)
-        return;
-
     if(pkt.helloInterval != uint16_t(kOspfHelloInterval) ||
        pkt.deadInterval != uint32_t(kOspfDeadInterval))
         return;
-    if(!(pkt.helloMask == ingress->subnet.Mask()))
+    if(!ifc.virtualLink && ingress &&
+       !(pkt.helloMask == ingress->subnet.Mask()))
         return;
 
     uint64_t now = clock ? clock->Now() : 0;
-    auto it = ifc->neighbors.find(pkt.routerId.value);
-    if(it == ifc->neighbors.end())
+    auto it = ifc.neighbors.find(pkt.routerId.value);
+    if(it == ifc.neighbors.end())
     {
         OspfNeighbor n;
         n.routerId = pkt.routerId.value;
         n.state = OspfNbrDown;
         n.priority = pkt.helloPriority;
-        ifc->neighbors[n.routerId] = n;
-        it = ifc->neighbors.find(n.routerId);
+        ifc.neighbors[n.routerId] = n;
+        it = ifc.neighbors.find(n.routerId);
     }
 
     OspfNeighbor &n = it->second;
@@ -400,16 +497,20 @@ void Router::HandleOspfHello(Port *ingress, const OspfPacket &pkt,
         n.state = OspfNbrInit;
     }
 
-    if(n.state >= OspfNbrTwoWay && ifc->state != OspfIfWaiting)
+    if(n.state >= OspfNbrTwoWay)
     {
-        OspfElect(*ifc);
+        if(!ifc.virtualLink)
+            OspfElect(ifc);
         if(n.state == OspfNbrTwoWay)
-            OspfMaybeAdjacency(*ifc, n);
+            OspfMaybeAdjacency(ifc, n);
     }
 }
 
 void Router::OspfElect(OspfInterface &ifc)
 {
+    if(ifc.virtualLink)
+        return;
+
     struct Cand
     {
         uint8_t pri;
@@ -487,7 +588,8 @@ void Router::OspfMaybeAdjacency(OspfInterface &ifc, OspfNeighbor &n)
     if(ifc.state == OspfIfWaiting || ifc.state == OspfIfDown)
         return;
 
-    bool eligible = ifc.state == OspfIfDr || ifc.state == OspfIfBdr ||
+    bool eligible = ifc.virtualLink ||
+                    ifc.state == OspfIfDr || ifc.state == OspfIfBdr ||
                     ifc.dr == Ipv4(n.routerId) || ifc.bdr == Ipv4(n.routerId);
     if(!eligible)
         return;
@@ -514,7 +616,7 @@ void Router::OspfSendDdInitial(OspfInterface &ifc, OspfNeighbor &n)
     p.ddSeq = n.ddSeq;
 
     n.nextResend = (clock ? clock->Now() : 0) + 5;
-    SendOspfPacket(ifc.port, p, n.ip, n.mac);
+    SendOspfReply(ifc, ifc.port, p, n.ip, n.mac);
 }
 
 void Router::OspfSendDdFull(OspfInterface &ifc, OspfNeighbor &n)
@@ -541,18 +643,15 @@ void Router::OspfSendDdFull(OspfInterface &ifc, OspfNeighbor &n)
             p.ddHeaders.push_back(kv.second.lsa.header);
 
     n.nextResend = (clock ? clock->Now() : 0) + 5;
-    SendOspfPacket(ifc.port, p, n.ip, n.mac);
+    SendOspfReply(ifc, ifc.port, p, n.ip, n.mac);
 }
 
-void Router::OspfHandleDd(Port *ingress, const OspfPacket &pkt,
+void Router::OspfHandleDd(OspfInterface &ifc, Port *ingress,
+                          const OspfPacket &pkt,
                           const Mac &srcMac, const Ipv4 &srcIp)
 {
-    OspfInterface *ifc = OspfIfcForPort(ingress);
-    if(!ifc)
-        return;
-
-    auto it = ifc->neighbors.find(pkt.routerId.value);
-    if(it == ifc->neighbors.end())
+    auto it = ifc.neighbors.find(pkt.routerId.value);
+    if(it == ifc.neighbors.end())
         return;
 
     OspfNeighbor &n = it->second;
@@ -563,15 +662,15 @@ void Router::OspfHandleDd(Port *ingress, const OspfPacket &pkt,
     {
         if(pkt.ddFlags & 0x04)
         {
-            OspfSendDdFull(*ifc, n);
+            OspfSendDdFull(ifc, n);
         }
         else
         {
             OspfPacket a;
             FillOspfHeader(a, *this);
-            a.areaId = ifc->area;
+            a.areaId = ifc.area;
             a.type = OspfPacket::LinkStateAck;
-            SendOspfPacket(ingress, a, n.ip, n.mac);
+            SendOspfReply(ifc, ingress, a, n.ip, n.mac);
         }
         return;
     }
@@ -581,7 +680,7 @@ void Router::OspfHandleDd(Port *ingress, const OspfPacket &pkt,
 
     if((pkt.ddFlags & 0x04) && n.state != OspfNbrExStart)
     {
-        OspfSendDdFull(*ifc, n);
+        OspfSendDdFull(ifc, n);
         return;
     }
 
@@ -592,8 +691,8 @@ void Router::OspfHandleDd(Port *ingress, const OspfPacket &pkt,
         n.state = OspfNbrExchange;
         n.sentFull = true;
         n.gotFull = false;
-        OspfProcessHeaders(*ifc, n, pkt.ddHeaders);
-        OspfSendDdFull(*ifc, n);
+        OspfProcessHeaders(ifc, n, pkt.ddHeaders);
+        OspfSendDdFull(ifc, n);
         return;
     }
 
@@ -607,7 +706,7 @@ void Router::OspfHandleDd(Port *ingress, const OspfPacket &pkt,
     if(pkt.ddSeq > n.ddSeq)
         n.ddSeq = pkt.ddSeq;
 
-    OspfProcessHeaders(*ifc, n, pkt.ddHeaders);
+    OspfProcessHeaders(ifc, n, pkt.ddHeaders);
 
     if(!(pkt.ddFlags & 0x02))
         n.gotFull = true;
@@ -615,7 +714,7 @@ void Router::OspfHandleDd(Port *ingress, const OspfPacket &pkt,
     if(!n.sentFull)
     {
         n.sentFull = true;
-        OspfSendDdFull(*ifc, n);
+        OspfSendDdFull(ifc, n);
     }
 
     if(n.gotFull && n.sentFull)
@@ -628,7 +727,7 @@ void Router::OspfHandleDd(Port *ingress, const OspfPacket &pkt,
         else
         {
             n.state = OspfNbrLoading;
-            OspfSendLsr(*ifc, n);
+            OspfSendLsr(ifc, n);
         }
     }
 }
@@ -687,17 +786,14 @@ void Router::OspfSendLsr(OspfInterface &ifc, OspfNeighbor &n)
     p.requests = n.requests;
 
     n.nextResend = (clock ? clock->Now() : 0) + 5;
-    SendOspfPacket(ifc.port, p, n.ip, n.mac);
+    SendOspfReply(ifc, ifc.port, p, n.ip, n.mac);
 }
 
-void Router::OspfHandleLsr(Port *ingress, const OspfPacket &pkt,
+void Router::OspfHandleLsr(OspfInterface &ifc, Port *ingress,
+                           const OspfPacket &pkt,
                            const Mac &srcMac, const Ipv4 &srcIp)
 {
-    OspfInterface *ifc = OspfIfcForPort(ingress);
-    if(!ifc)
-        return;
-
-    auto &lsasMap = ospfLsdb[ifc->area.value];
+    auto &lsasMap = ospfLsdb[ifc.area.value];
     std::vector<OspfLsa> lsas;
     for(const OspfLsrItem &r : pkt.requests)
     {
@@ -720,21 +816,18 @@ void Router::OspfHandleLsr(Port *ingress, const OspfPacket &pkt,
 
     OspfPacket p;
     FillOspfHeader(p, *this);
-    p.areaId = ifc->area;
+    p.areaId = ifc.area;
     p.type = OspfPacket::LinkStateUpdate;
     p.lsas = lsas;
 
-    SendOspfPacket(ingress, p, srcIp, srcMac);
+    SendOspfReply(ifc, ingress, p, srcIp, srcMac);
 }
 
-void Router::OspfHandleLsu(Port *ingress, const OspfPacket &pkt,
+void Router::OspfHandleLsu(OspfInterface &ifc, Port *ingress,
+                           const OspfPacket &pkt,
                            const Mac &srcMac, const Ipv4 &srcIp)
 {
-    OspfInterface *ifc = OspfIfcForPort(ingress);
-    if(!ifc)
-        return;
-
-    auto &lsasMap = ospfLsdb[ifc->area.value];
+    auto &lsasMap = ospfLsdb[ifc.area.value];
     std::vector<OspfLsa> installedArea;
     std::vector<OspfLsa> installedExt;
     std::vector<OspfLsaHeader> acks;
@@ -743,15 +836,15 @@ void Router::OspfHandleLsu(Port *ingress, const OspfPacket &pkt,
     {
         if(lsa.header.type == OspfPacket::ExternalLsa)
         {
-            auto sit = ospfStubAreas.find(ifc->area.value);
-            auto nit = ospfNssaAreas.find(ifc->area.value);
+            auto sit = ospfStubAreas.find(ifc.area.value);
+            auto nit = ospfNssaAreas.find(ifc.area.value);
             if((sit != ospfStubAreas.end() && sit->second) ||
                (nit != ospfNssaAreas.end() && nit->second))
                 continue;
         }
         else if(lsa.header.type == OspfPacket::NssaExternalLsa)
         {
-            auto nit = ospfNssaAreas.find(ifc->area.value);
+            auto nit = ospfNssaAreas.find(ifc.area.value);
             if(nit == ospfNssaAreas.end() || !nit->second)
                 continue;
         }
@@ -796,20 +889,20 @@ void Router::OspfHandleLsu(Port *ingress, const OspfPacket &pkt,
     {
         OspfPacket a;
         FillOspfHeader(a, *this);
-        a.areaId = ifc->area;
+        a.areaId = ifc.area;
         a.type = OspfPacket::LinkStateAck;
         a.acks = acks;
-        SendOspfPacket(ingress, a, srcIp, srcMac);
+        SendOspfReply(ifc, ingress, a, srcIp, srcMac);
     }
 
     for(const OspfLsa &lsa : installedArea)
-        OspfFlood(ifc->area.value, lsa, ingress);
+        OspfFlood(ifc.area.value, lsa, ingress);
     for(const OspfLsa &lsa : installedExt)
         OspfFloodExternal(lsa, ingress);
 
     {
-        auto it = ifc->neighbors.find(pkt.routerId.value);
-        if(it != ifc->neighbors.end())
+        auto it = ifc.neighbors.find(pkt.routerId.value);
+        if(it != ifc.neighbors.end())
         {
             for(const OspfLsa &lsa : installedArea)
             {
@@ -852,20 +945,12 @@ void Router::OspfHandleLsu(Port *ingress, const OspfPacket &pkt,
         OspfConverge();
 }
 
-void Router::OspfHandleLsaAck(Port *ingress, const OspfPacket &pkt)
+void Router::OspfHandleLsaAck(OspfInterface &ifc, Port *ingress,
+                              const OspfPacket &pkt)
 {
-    OspfInterface *ifc = nullptr;
-    for(OspfInterface &i : ospfIfaces)
-        if(i.port == ingress)
-        {
-            ifc = &i;
-            break;
-        }
-    if(!ifc)
-        return;
-
-    auto it = ifc->neighbors.find(pkt.routerId.value);
-    if(it == ifc->neighbors.end())
+    (void)ingress;
+    auto it = ifc.neighbors.find(pkt.routerId.value);
+    if(it == ifc.neighbors.end())
         return;
 
     OspfNeighbor &n = it->second;
@@ -916,7 +1001,7 @@ void Router::OspfSendLsu(OspfInterface &ifc, OspfNeighbor &n,
     p.type = OspfPacket::LinkStateUpdate;
     p.lsas = lsas;
 
-    SendOspfPacket(ifc.port, p, n.ip, n.mac);
+    SendOspfReply(ifc, ifc.port, p, n.ip, n.mac);
 }
 
 void Router::OspfFlood(uint32_t area, const OspfLsa &lsa, Port *except)
@@ -953,7 +1038,12 @@ OspfLsa Router::OspfBuildRouterLsa(uint32_t area)
             }
 
         if(!ifc.port)
+        {
+            if(ifc.virtualLink && full)
+                lsa.links.push_back(OspfRouterLink{
+                    Ipv4(ifc.vlinkRouterId), ifc.vlinkLocalIp, 4, ifc.cost });
             continue;
+        }
 
         if(full && ifc.drIp.value != 0)
             lsa.links.push_back(OspfRouterLink{
@@ -1435,7 +1525,7 @@ void Router::OspfSyncArea(uint32_t area)
             {
                 if(l.type == 2)
                     adj[v].push_back({ nkey(l.id.value), l.metric });
-                else if(l.type == 1)
+                else if(l.type == 1 || l.type == 4)
                     adj[v].push_back({ rkey(l.id.value), l.metric });
             }
         }
@@ -1516,6 +1606,14 @@ void Router::OspfSyncArea(uint32_t area)
             if(it == ifc.neighbors.end() ||
                it->second.state < OspfNbrFull)
                 continue;
+            if(ifc.virtualLink)
+            {
+                if(!ifc.vlinkNextHop.value)
+                    continue;
+                ip = ifc.vlinkNextHop;
+                port = ifc.vlinkEgress;
+                return true;
+            }
             ip = it->second.ip;
             port = ifc.port;
             return true;

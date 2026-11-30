@@ -10,6 +10,9 @@
 #include "../engine/Clock.hpp"
 #include "../core/Ipv4.hpp"
 #include "../core/Ipv4Subnet.hpp"
+#include "../core/Ipv6.hpp"
+#include "../core/Ipv6Subnet.hpp"
+#include "../core/SnmpMessage.hpp"
 #include "../core/IpPacket.hpp"
 #include "../core/Mac.hpp"
 #include <sstream>
@@ -53,15 +56,32 @@ namespace
 
     uint32_t ParseBgpCommunity(const std::string &s)
     {
+        if (s == "internet") return 0;
+        if (s == "no-export") return Router::kBgpNoExport;
+        if (s == "no-advertise") return Router::kBgpNoAdvertise;
+        if (s == "no-export-subconfed") return Router::kBgpNoExportSubconfed;
         std::size_t colon = s.find(':');
         if(colon == std::string::npos || colon == 0 ||
            colon + 1 >= s.size())
-            throw std::invalid_argument("BGP community must be ASN:VALUE");
+            throw std::invalid_argument("BGP community must be ASN:VALUE or a well-known name");
         unsigned long hi = std::stoul(s.substr(0, colon));
         unsigned long lo = std::stoul(s.substr(colon + 1));
         if(hi > 65535 || lo > 65535)
             throw std::invalid_argument("BGP community ASN/value out of range");
         return (uint32_t(hi) << 16) | uint32_t(lo);
+    }
+
+    uint64_t ParseBgpRouteTarget(const std::string &s)
+    {
+        std::size_t colon = s.find(':');
+        if(colon == std::string::npos || colon == 0 ||
+           colon + 1 >= s.size())
+            throw std::invalid_argument("route target must be ASN:VALUE");
+        unsigned long hi = std::stoul(s.substr(0, colon));
+        unsigned long long lo = std::stoull(s.substr(colon + 1));
+        if(hi > 65535 || lo > 0xFFFFFFFFull)
+            throw std::invalid_argument("route target ASN/value out of range");
+        return (uint64_t(0x0002) << 48) | (uint64_t(hi) << 32) | lo;
     }
 
     const char *OspfIfName(uint8_t s)
@@ -299,6 +319,55 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::invalid_argument("invalid IPv6 next hop");
         r->AddRoute6(dst, nextHop, false);
     }
+    else if (cmd == "pbr")
+    {
+        if (t.size() < 2)
+            throw std::invalid_argument("pbr <router> ...");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t.size() == 3 && t[2] == "clear")
+        {
+            r->pbrRules.clear();
+            return;
+        }
+        if (t.size() != 6)
+            throw std::invalid_argument("pbr <router> <src/p> <dst/p> <proto|any> <next-hop> | pbr <router> clear");
+        PbrRule rule;
+        rule.src = Ipv4Subnet(t[2]);
+        rule.dst = Ipv4Subnet(t[3]);
+        if (t[4] == "any") rule.proto = 0;
+        else if (t[4] == "tcp") rule.proto = IpPacket::kTcp;
+        else if (t[4] == "udp") rule.proto = IpPacket::kUdp;
+        else if (t[4] == "icmp") rule.proto = IpPacket::kIcmp;
+        else
+        {
+            unsigned proto = std::stoul(t[4]);
+            if (proto > 255)
+                throw std::invalid_argument("pbr protocol out of range");
+            rule.proto = uint8_t(proto);
+        }
+        rule.nextHop = Ipv4(t[5]);
+        r->pbrRules.push_back(rule);
+    }
+    else if (cmd == "pbr-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("pbr-status <router>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        std::cout << "pbr " << t[1] << ":\n";
+        for (std::size_t i = 0; i < r->pbrRules.size(); ++i)
+        {
+            const PbrRule &rule = r->pbrRules[i];
+            std::cout << "  " << i << " " << rule.src.ToString() << " "
+                      << rule.dst.ToString() << " proto="
+                      << (rule.proto == 0 ? std::string("any")
+                                          : ProtoName(rule.proto))
+                      << " next=" << rule.nextHop.ToString() << "\n";
+        }
+    }
     else if (cmd == "set-vlan")
     {
         if (t.size() != 3)
@@ -391,6 +460,65 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::invalid_argument("invalid IPv6 address");
         e->Ping6(target);
     }
+    else if (cmd == "ra")
+    {
+        if (t.size() != 4 || (t[3] != "on" && t[3] != "off"))
+            throw std::invalid_argument("ra <router> <dev:idx> on|off");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= r->portList.size())
+            throw std::invalid_argument("ra port must belong to the router");
+        Port *port = r->portList[ref.second];
+        if (t[3] == "on" && !port->hasIp6)
+            throw std::invalid_argument("ra port needs an IPv6 address");
+        r->raEnabled[port] = t[3] == "on";
+        if (t[3] == "on")
+        {
+            r->SendRa(port);
+            r->StartRa();
+        }
+        else
+            r->StartRa();
+    }
+    else if (cmd == "ra-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("ra-status <router>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        std::cout << "ra " << t[1] << ":\n";
+        for (const auto &kv : r->raEnabled)
+        {
+            std::size_t idx = 0;
+            for (std::size_t i = 0; i < r->portList.size(); ++i)
+                if (r->portList[i] == kv.first) { idx = i; break; }
+            std::cout << "  p" << idx << " enabled="
+                      << (kv.second ? "yes" : "no")
+                      << " prefix=" << (kv.first->hasIp6
+                            ? Ipv6Subnet(kv.first->ip6, kv.first->prefix6).ToString()
+                            : std::string("-"))
+                      << "\n";
+        }
+    }
+    else if (cmd == "slaac")
+    {
+        if (t.size() != 4 || (t[3] != "on" && t[3] != "off"))
+            throw std::invalid_argument("slaac <device> <dev:idx> on|off");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= e->portList.size())
+            throw std::invalid_argument("slaac port must belong to the device");
+        Port *port = e->portList[ref.second];
+        if (t[3] == "on")
+            e->StartSlaac(port);
+        else
+            port->slaac = false;
+    }
     else if (cmd == "set-stp")
     {
         if (t.size() != 3)
@@ -424,6 +552,42 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         if (t[2] != "stp" && t[2] != "rstp")
             throw std::invalid_argument("set-stp-mode <switch> stp|rstp");
         sw->SetStpRapid(t[2] == "rstp");
+    }
+    else if (cmd == "set-stp-portfast" || cmd == "set-stp-bpdu-guard")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument(cmd + " <switch> <dev:idx> on|off");
+        Switch *sw = dynamic_cast<Switch *>(topo.FindDevice(t[1]));
+        if (!sw)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= sw->portList.size())
+            throw std::invalid_argument("port must belong to the switch");
+        Port *port = sw->portList[ref.second];
+        if (cmd == "set-stp-portfast")
+        {
+            if (t[3] != "on" && t[3] != "off")
+                throw std::invalid_argument("set-stp-portfast <switch> <dev:idx> on|off");
+            port->stpPortFast = t[3] == "on";
+        }
+        else
+        {
+            if (t[3] == "recover")
+            {
+                port->stpErrDisabled = false;
+                port->stpState = StpPortState::Blocking;
+                port->stpHasBest = false;
+            }
+            else if (t[3] == "on" || t[3] == "off")
+                port->stpBpduGuard = t[3] == "on";
+            else
+                throw std::invalid_argument("set-stp-bpdu-guard <switch> <dev:idx> on|off|recover");
+        }
+        if (sw->stpEnabled)
+        {
+            sw->RecomputeStp();
+            sw->SendBpdus();
+        }
     }
     else if (cmd == "span")
     {
@@ -483,6 +647,389 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                 }
             std::cout << "  p" << idx << " chassis=" << n.chassis.ToString()
                       << " port=" << n.portId << "\n";
+        }
+    }
+    else if (cmd == "snmp")
+    {
+        if (t.size() < 2)
+            throw std::invalid_argument("snmp <device> on <community>|off");
+        Device *d = topo.FindDevice(t[1]);
+        if (!d)
+            throw std::invalid_argument("unknown device '" + t[1] + "'");
+        if (t.size() == 3 && t[2] == "off")
+        {
+            d->snmpEnabled = false;
+            return;
+        }
+        if (t.size() != 4 || t[2] != "on")
+            throw std::invalid_argument("snmp <device> on <community>|off");
+        d->snmpEnabled = true;
+        d->snmpCommunity = t[3];
+        d->snmpName = t[1];
+    }
+    else if (cmd == "snmp-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("snmp-status <device>");
+        Device *d = topo.FindDevice(t[1]);
+        if (!d)
+            throw std::invalid_argument("unknown device '" + t[1] + "'");
+        std::cout << "snmp " << t[1]
+                  << " enabled=" << (d->snmpEnabled ? "yes" : "no")
+                  << " name=" << d->snmpName
+                  << " community=" << d->snmpCommunity << "\n";
+    }
+    else if (cmd == "snmp-get")
+    {
+        if (t.size() != 5)
+            throw std::invalid_argument("snmp-get <host> <agent-ip> <community> <oid>");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        std::vector<uint32_t> oid;
+        if (!SnmpMessage::ParseOid(t[4], oid))
+            throw std::invalid_argument("invalid SNMP OID");
+        e->SnmpGet(Ipv4(t[2]), t[3], t[4]);
+    }
+    else if (cmd == "vrrp")
+    {
+        if (t.size() < 2)
+            throw std::invalid_argument("vrrp <router> ...");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t.size() == 3 && t[2] == "clear")
+        {
+            r->vrrpGroups.clear();
+            r->StartVrrp();
+            return;
+        }
+        if (t.size() == 4 && t[3] == "off")
+        {
+            auto ref = ParsePortRef(t[2]);
+            if (ref.first != t[1] || ref.second >= r->portList.size())
+                throw std::invalid_argument("vrrp port must belong to the router");
+            Port *port = r->portList[ref.second];
+            r->vrrpGroups.erase(std::remove_if(r->vrrpGroups.begin(),
+                r->vrrpGroups.end(),
+                [&](const VrrpGroup &g) { return g.port == port; }),
+                r->vrrpGroups.end());
+            r->StartVrrp();
+            return;
+        }
+        if (t.size() != 5 && t.size() != 6)
+            throw std::invalid_argument("vrrp <router> <dev:idx> <vrid> <virtual-ip> [priority]");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= r->portList.size())
+            throw std::invalid_argument("vrrp port must belong to the router");
+        Port *port = r->portList[ref.second];
+        if (!port->hasIp)
+            throw std::invalid_argument("vrrp port needs an IPv4 address");
+        unsigned vrid = std::stoul(t[3]);
+        if (vrid == 0 || vrid > 255)
+            throw std::invalid_argument("vrrp VRID must be 1-255");
+        Ipv4 vip(t[4]);
+        if (!port->subnet.Contains(vip))
+            throw std::invalid_argument("vrrp virtual IP must be in the interface subnet");
+        if (vip == port->ip)
+            throw std::invalid_argument("vrrp virtual IP must differ from the interface IP");
+        unsigned priority = t.size() == 6 ? std::stoul(t[5]) : 100;
+        if (priority == 0 || priority > 254)
+            throw std::invalid_argument("vrrp priority must be 1-254");
+        r->vrrpGroups.erase(std::remove_if(r->vrrpGroups.begin(),
+            r->vrrpGroups.end(),
+            [&](const VrrpGroup &g) {
+                return g.port == port && g.vrid == uint8_t(vrid);
+            }), r->vrrpGroups.end());
+        VrrpGroup g;
+        g.port = port;
+        g.vrid = uint8_t(vrid);
+        g.vip = vip;
+        g.priority = uint8_t(priority);
+        g.state = VrrpGroup::Init;
+        r->vrrpGroups.push_back(g);
+        r->StartVrrp();
+    }
+    else if (cmd == "vrrp-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("vrrp-status <router>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        std::cout << "vrrp " << t[1] << ":\n";
+        for (const VrrpGroup &g : r->vrrpGroups)
+        {
+            std::size_t idx = 0;
+            for (std::size_t i = 0; i < r->portList.size(); ++i)
+                if (r->portList[i] == g.port) { idx = i; break; }
+            const char *state = g.state == VrrpGroup::Master ? "Master"
+                              : g.state == VrrpGroup::Backup ? "Backup"
+                              : "Init";
+            std::cout << "  p" << idx << " vrid=" << int(g.vrid)
+                      << " vip=" << g.vip.ToString()
+                      << " pri=" << int(g.priority)
+                      << " state=" << state
+                      << " master=" << g.masterIp.ToString() << "\n";
+        }
+    }
+    else if (cmd == "lacp")
+    {
+        if (t.size() < 2)
+            throw std::invalid_argument("lacp <switch> ...");
+        Switch *sw = dynamic_cast<Switch *>(topo.FindDevice(t[1]));
+        if (!sw)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        if (t.size() == 3 && t[2] == "clear")
+        {
+            for (Port *p : sw->portList)
+            {
+                p->lacpMember = false;
+                p->lacpSynced = false;
+                p->lacpSeen = false;
+                p->lacpPartnerState = 0;
+            }
+            sw->macTable.clear();
+            sw->StartLacp();
+            return;
+        }
+        if (t.size() != 4 && t.size() != 5)
+            throw std::invalid_argument("lacp <switch> <dev:idx> <key> [active|passive] | <dev:idx> off | clear");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= sw->portList.size())
+            throw std::invalid_argument("lacp port must belong to the switch");
+        Port *port = sw->portList[ref.second];
+        if (t[3] == "off")
+        {
+            port->lacpMember = false;
+            port->lacpSynced = false;
+            port->lacpSeen = false;
+            port->lacpPartnerState = 0;
+            sw->macTable.clear();
+            sw->StartLacp();
+            return;
+        }
+        unsigned key = std::stoul(t[3]);
+        if (key == 0 || key > 65535)
+            throw std::invalid_argument("lacp key must be 1-65535");
+        bool active = true;
+        if (t.size() == 5)
+        {
+            if (t[4] == "passive") active = false;
+            else if (t[4] != "active")
+                throw std::invalid_argument("lacp mode must be active or passive");
+        }
+        port->lacpMember = true;
+        port->lacpKey = uint16_t(key);
+        port->lacpActive = active;
+        port->lacpSynced = false;
+        port->lacpSeen = false;
+        port->lacpPartnerKey = 0;
+        port->lacpPartnerPort = 0;
+        port->lacpPartnerState = 0;
+        sw->macTable.clear();
+        sw->StartLacp();
+    }
+    else if (cmd == "lacp-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("lacp-status <switch>");
+        Switch *sw = dynamic_cast<Switch *>(topo.FindDevice(t[1]));
+        if (!sw)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        std::cout << "lacp " << t[1] << ":\n";
+        for (std::size_t i = 0; i < sw->portList.size(); ++i)
+        {
+            Port *p = sw->portList[i];
+            if (!p->lacpMember)
+                continue;
+            std::cout << "  p" << i << " key=" << p->lacpKey
+                      << " mode=" << (p->lacpActive ? "active" : "passive")
+                      << " synced=" << (p->lacpSynced ? "yes" : "no")
+                      << " partner-key=" << p->lacpPartnerKey
+                      << " partner-port=" << p->lacpPartnerPort
+                      << " partner=" << p->lacpPartnerSystem.ToString()
+                      << "\n";
+        }
+    }
+    else if (cmd == "dhcp-snooping")
+    {
+        if (t.size() < 2)
+            throw std::invalid_argument("dhcp-snooping <switch> ...");
+        Switch *sw = dynamic_cast<Switch *>(topo.FindDevice(t[1]));
+        if (!sw)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        if (t.size() == 3 && (t[2] == "on" || t[2] == "off"))
+        {
+            sw->dhcpSnooping = t[2] == "on";
+            if (!sw->dhcpSnooping)
+            {
+                sw->dhcpBindings.clear();
+                sw->dhcpClientPorts.clear();
+            }
+            return;
+        }
+        if (t.size() == 5 && t[2] == "trust")
+        {
+            auto ref = ParsePortRef(t[3]);
+            if (ref.first != t[1] || ref.second >= sw->portList.size())
+                throw std::invalid_argument("trust port must belong to the switch");
+            if (t[4] != "on" && t[4] != "off")
+                throw std::invalid_argument("dhcp-snooping trust <switch> <dev:idx> on|off");
+            sw->dhcpTrusted[sw->portList[ref.second]] = t[4] == "on";
+            return;
+        }
+        throw std::invalid_argument("dhcp-snooping <switch> on|off | dhcp-snooping <switch> trust <dev:idx> on|off");
+    }
+    else if (cmd == "arp-inspection")
+    {
+        if (t.size() != 3 || (t[2] != "on" && t[2] != "off"))
+            throw std::invalid_argument("arp-inspection <switch> on|off");
+        Switch *sw = dynamic_cast<Switch *>(topo.FindDevice(t[1]));
+        if (!sw)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        sw->arpInspection = t[2] == "on";
+    }
+    else if (cmd == "dhcp-snooping-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("dhcp-snooping-status <switch>");
+        Switch *sw = dynamic_cast<Switch *>(topo.FindDevice(t[1]));
+        if (!sw)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        uint64_t now = sw->clock ? sw->clock->Now() : 0;
+        sw->AgeDhcpBindings(now);
+        std::cout << "dhcp-snooping " << t[1]
+                  << " snooping=" << (sw->dhcpSnooping ? "on" : "off")
+                  << " arp-inspection=" << (sw->arpInspection ? "on" : "off")
+                  << " bindings=" << sw->dhcpBindings.size() << "\n";
+        for (std::size_t i = 0; i < sw->portList.size(); ++i)
+        {
+            auto it = sw->dhcpTrusted.find(sw->portList[i]);
+            if (it != sw->dhcpTrusted.end() && it->second)
+                std::cout << "  trust p" << i << "\n";
+        }
+        for (const auto &kv : sw->dhcpBindings)
+        {
+            std::size_t idx = 0;
+            for (std::size_t i = 0; i < sw->portList.size(); ++i)
+                if (sw->portList[i] == kv.second.port) { idx = i; break; }
+            std::cout << "  binding " << kv.first.ToString()
+                      << " mac=" << kv.second.mac.ToString()
+                      << " p" << idx
+                      << " expires=" << kv.second.expires << "\n";
+        }
+    }
+    else if (cmd == "port-security")
+    {
+        if (t.size() < 2)
+            throw std::invalid_argument("port-security <switch> ...");
+        Switch *sw = dynamic_cast<Switch *>(topo.FindDevice(t[1]));
+        if (!sw)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        if (t.size() == 3 && t[2] == "clear")
+        {
+            for (Port *p : sw->portList)
+            {
+                p->securityEnabled = false;
+                p->securityShutdown = false;
+                p->secureMacs.clear();
+            }
+            return;
+        }
+        if (t.size() != 4 && t.size() != 6)
+            throw std::invalid_argument("port-security <switch> <dev:idx> max <count> [shutdown|drop] | <dev:idx> off | clear");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= sw->portList.size())
+            throw std::invalid_argument("port-security port must belong to the switch");
+        Port *port = sw->portList[ref.second];
+        if (t[3] == "off")
+        {
+            port->securityEnabled = false;
+            port->securityShutdown = false;
+            port->secureMacs.clear();
+            return;
+        }
+        if (t.size() != 6 || t[3] != "max")
+            throw std::invalid_argument("port-security <switch> <dev:idx> max <count> [shutdown|drop]");
+        unsigned long max = std::stoul(t[4]);
+        if (max > 1024)
+            throw std::invalid_argument("port-security max must be 0-1024");
+        bool shutdownAction = true;
+        if (t[5] == "drop") shutdownAction = false;
+        else if (t[5] != "shutdown")
+            throw std::invalid_argument("port-security action must be shutdown or drop");
+        port->securityEnabled = true;
+        port->securityMax = uint32_t(max);
+        port->securityShutdownAction = shutdownAction;
+        port->securityShutdown = false;
+        port->securityViolations = 0;
+        port->secureMacs.clear();
+    }
+    else if (cmd == "storm-control")
+    {
+        if (t.size() < 2)
+            throw std::invalid_argument("storm-control <switch> ...");
+        Switch *sw = dynamic_cast<Switch *>(topo.FindDevice(t[1]));
+        if (!sw)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        if (t.size() == 3 && t[2] == "clear")
+        {
+            for (Port *p : sw->portList)
+            {
+                p->stormBroadcast = Port::StormBucket{};
+                p->stormMulticast = Port::StormBucket{};
+            }
+            return;
+        }
+        if (t.size() != 4 && t.size() != 5)
+            throw std::invalid_argument("storm-control <switch> <dev:idx> broadcast|multicast <pps> | <dev:idx> off | clear");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= sw->portList.size())
+            throw std::invalid_argument("storm-control port must belong to the switch");
+        Port *port = sw->portList[ref.second];
+        if (t[3] == "off")
+        {
+            port->stormBroadcast = Port::StormBucket{};
+            port->stormMulticast = Port::StormBucket{};
+            return;
+        }
+        if (t.size() != 5 || (t[3] != "broadcast" && t[3] != "multicast"))
+            throw std::invalid_argument("storm-control <switch> <dev:idx> broadcast|multicast <pps>");
+        unsigned long pps = std::stoul(t[4]);
+        if (pps == 0 || pps > 1000000)
+            throw std::invalid_argument("storm-control pps must be 1-1000000");
+        Port::StormBucket &b = t[3] == "broadcast"
+            ? port->stormBroadcast : port->stormMulticast;
+        b.pps = uint32_t(pps);
+        b.tokens = double(pps);
+        b.last = sw->clock ? sw->clock->Now() : 0;
+        b.drops = 0;
+    }
+    else if (cmd == "port-security-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("port-security-status <switch>");
+        Switch *sw = dynamic_cast<Switch *>(topo.FindDevice(t[1]));        if (!sw)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        std::cout << "switching " << t[1] << ":\n";
+        for (std::size_t i = 0; i < sw->portList.size(); ++i)
+        {
+            Port *p = sw->portList[i];
+            if (!p->securityEnabled && p->stormBroadcast.pps == 0 &&
+                p->stormMulticast.pps == 0)
+                continue;
+            std::cout << "  p" << i
+                      << " security=" << (p->securityEnabled ? "on" : "off")
+                      << " max=" << p->securityMax
+                      << " violations=" << p->securityViolations
+                      << " secure=" << p->secureMacs.size()
+                      << " state=" << (p->securityShutdown ? "shutdown" : "up")
+                      << " storm-bcast=" << p->stormBroadcast.pps
+                      << " storm-mcast=" << p->stormMulticast.pps
+                      << " storm-drops=" << (p->stormBroadcast.drops +
+                                             p->stormMulticast.drops)
+                      << "\n";
         }
     }
     else if (cmd == "stp-status")
@@ -906,6 +1453,80 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             text += t[i];
         }
         e->SendUdp(Ipv4(t[2]), uint16_t(dport), text, 0, df);
+    }
+    else if (cmd == "multicast-send")
+    {
+        if (t.size() < 5)
+            throw std::invalid_argument("multicast-send <device> <group> <port> <text...>");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        Ipv4 group(t[2]);
+        if ((group.value & 0xF0000000u) != 0xE0000000u)
+            throw std::invalid_argument("multicast group must be 224.0.0.0/4");
+        unsigned dport = std::stoul(t[3]);
+        if (dport == 0 || dport > 65535)
+            throw std::invalid_argument("multicast port out of range");
+        std::string text;
+        for (std::size_t i = 4; i < t.size(); ++i)
+        {
+            if (i > 4) text += " ";
+            text += t[i];
+        }
+        e->SendMulticast(group, uint16_t(dport), text);
+    }
+    else if (cmd == "igmp-join" || cmd == "igmp-leave")
+    {
+        if (t.size() != 3)
+            throw std::invalid_argument(cmd + " <device> <group>");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        Ipv4 group(t[2]);
+        if ((group.value & 0xF0000000u) != 0xE0000000u)
+            throw std::invalid_argument("multicast group must be 224.0.0.0/4");
+        if (cmd == "igmp-join")
+            e->IgmpJoin(group);
+        else
+            e->IgmpLeave(group);
+    }
+    else if (cmd == "igmp-snooping")
+    {
+        if (t.size() != 3 || (t[2] != "on" && t[2] != "off"))
+            throw std::invalid_argument("igmp-snooping <switch> on|off");
+        Switch *sw = dynamic_cast<Switch *>(topo.FindDevice(t[1]));
+        if (!sw)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        sw->igmpSnooping = t[2] == "on";
+        if (!sw->igmpSnooping)
+            sw->igmpMembers.clear();
+    }
+    else if (cmd == "igmp-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("igmp-status <switch>");
+        Switch *sw = dynamic_cast<Switch *>(topo.FindDevice(t[1]));
+        if (!sw)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        std::cout << "igmp " << t[1]
+                  << " snooping=" << (sw->igmpSnooping ? "on" : "off")
+                  << " groups=" << sw->igmpMembers.size() << "\n";
+        for (const auto &kv : sw->igmpMembers)
+        {
+            std::cout << "  group " << kv.first.second.ToString() << " vlan="
+                      << kv.first.first << " ports=";
+            bool first = true;
+            for (Port *p : kv.second)
+            {
+                std::size_t idx = 0;
+                for (std::size_t i = 0; i < sw->portList.size(); ++i)
+                    if (sw->portList[i] == p) { idx = i; break; }
+                if (!first) std::cout << ",";
+                first = false;
+                std::cout << "p" << idx;
+            }
+            std::cout << "\n";
+        }
     }
     else if (cmd == "map")
     {
@@ -1907,7 +2528,9 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         for (const auto &ifc : r->ospfIfaces)
         {
             std::cout << "  iface ";
-            if (ifc.port)
+            if (ifc.virtualLink)
+                std::cout << "vlink:" << Ipv4(ifc.vlinkRouterId).ToString();
+            else if (ifc.port)
                 std::cout << ifc.port->ip.ToString();
             else
                 std::cout << "-";
@@ -2014,6 +2637,31 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::invalid_argument("ospf-area-type <router> <area-id> stub|nssa|normal");
         r->ospfStubAreas[area.value] = (t[3] == "stub");
         r->ospfNssaAreas[area.value] = (t[3] == "nssa");
+    }
+    else if (cmd == "ospf-virtual-link")
+    {
+        if (t.size() == 3 && t[2] == "clear")
+        {
+            Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+            if (!r)
+                throw std::invalid_argument("'" + t[1] + "' is not a router");
+            r->ospfVirtualLinks.clear();
+            if (r->ospfEnabled)
+                r->SetOspf(true);
+            return;
+        }
+        if (t.size() != 4)
+            throw std::invalid_argument("ospf-virtual-link <router> <transit-area> <remote-router-id> | clear");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        Ipv4 area(t[2]);
+        Ipv4 remote(t[3]);
+        if (remote.value == 0)
+            throw std::invalid_argument("virtual-link remote router ID must be non-zero");
+        r->ospfVirtualLinks[remote.value] = area.value;
+        if (r->ospfEnabled)
+            r->SetOspf(true);
     }
     else if (cmd == "ospf-summary")
     {
@@ -2399,10 +3047,12 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         if (t[3] == "clear")
         {
             r->bgpCommunitiesOut.erase(prefix);
+            r->BgpRefreshAdvertisements();
             return;
         }
         uint32_t community = ParseBgpCommunity(t[3]);
         r->bgpCommunitiesOut[prefix].push_back(community);
+        r->BgpRefreshAdvertisements();
     }
     else if (cmd == "bgp-community-filter")
     {
@@ -2425,6 +3075,46 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         f.community = ParseBgpCommunity(t[4]);
         f.permit = permit;
         r->bgpCommunityFilters[Ipv4(t[2])].push_back(f);
+        r->BgpReapplyPolicy();
+    }
+    else if (cmd == "bgp-route-target")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument("bgp-route-target <router> <prefix> <ASN:VALUE|clear>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        Ipv4Subnet prefix(t[2]);
+        if (t[3] == "clear")
+        {
+            r->bgpExtCommunitiesOut.erase(prefix);
+            r->BgpRefreshAdvertisements();
+            return;
+        }
+        r->bgpExtCommunitiesOut[prefix].push_back(ParseBgpRouteTarget(t[3]));
+        r->BgpRefreshAdvertisements();
+    }
+    else if (cmd == "bgp-route-target-filter")
+    {
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t.size() == 3 && t[2] == "clear")
+        {
+            r->bgpExtFilters.clear();
+            r->BgpReapplyPolicy();
+            return;
+        }
+        if (t.size() != 5)
+            throw std::invalid_argument("bgp-route-target-filter <router> <neighbor> allow|deny <ASN:VALUE>");
+        bool permit;
+        if (t[3] == "allow") permit = true;
+        else if (t[3] == "deny") permit = false;
+        else throw std::invalid_argument("bgp-route-target-filter action must be allow or deny");
+        BgpExtFilter f;
+        f.value = ParseBgpRouteTarget(t[4]);
+        f.permit = permit;
+        r->bgpExtFilters[Ipv4(t[2])].push_back(f);
         r->BgpReapplyPolicy();
     }
     else if (cmd == "bgp-max-prefix")
@@ -2462,6 +3152,32 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         }
         if (r->bgpEnabled)
             r->BgpStart();
+    }
+    else if (cmd == "bgp-reflector")
+    {
+        if (t.size() != 3 || (t[2] != "on" && t[2] != "off"))
+            throw std::invalid_argument("bgp-reflector <router> on|off");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        r->bgpReflector = t[2] == "on";
+        if (r->bgpEnabled)
+            r->BgpRefreshAdvertisements();
+    }
+    else if (cmd == "bgp-rr-client")
+    {
+        if (t.size() != 4 || (t[3] != "on" && t[3] != "off"))
+            throw std::invalid_argument("bgp-rr-client <router> <neighbor> on|off");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        Ipv4 peer(t[2]);
+        if (t[3] == "on")
+            r->bgpRrClients[peer] = true;
+        else
+            r->bgpRrClients.erase(peer);
+        if (r->bgpEnabled)
+            r->BgpRefreshAdvertisements();
     }
     else if (cmd == "bgp-path")
     {

@@ -167,21 +167,21 @@ static void RunInteractive(CommandContext &ctx)
     LineEditor::LoadHistory(hist);
     LineEditor::SetCompleter([&ctx](const std::string &buffer) {
         static const char *cmds[] = {
-            "add-device", "add-port", "connect", "add-route", "add-route6", "set-vlan", "set-trunk", "set-stp", "set-stp-mode", "set-bridge", "stp-status", "span", "lldp", "lldp-table",
+            "add-device", "add-port", "connect", "add-route", "add-route6", "pbr", "pbr-status", "set-vlan", "set-trunk", "set-stp", "set-stp-mode", "set-stp-portfast", "set-stp-bpdu-guard", "set-bridge", "stp-status", "span", "lldp", "lldp-table", "snmp", "snmp-status", "snmp-get", "ra", "ra-status", "slaac", "vrrp", "vrrp-status", "lacp", "lacp-status", "port-security", "storm-control", "port-security-status", "dhcp-snooping", "arp-inspection", "dhcp-snooping-status",
             "set-link", "stats", "remove-device", "remove-port", "disconnect",
             "rename-device", "set-ip", "state", "set-gateway", "set-gateway6", "arp", "ping",
             "run", "wait", "step", "trace", "lookup", "bench", "pcap", "save", "load",
             "new", "demo", "help", "quit", "exit", "acl6",
-            "bgp", "bgp-as", "bgp-router-id", "bgp-neighbor", "bgp-network", "bgp-local-pref", "bgp-med", "bgp-prepend", "bgp-filter", "bgp-as-filter", "bgp-community", "bgp-community-filter", "bgp-max-prefix", "bgp-shutdown", "bgp-path", "bgp-status",
+            "bgp", "bgp-as", "bgp-router-id", "bgp-neighbor", "bgp-network", "bgp-local-pref", "bgp-med", "bgp-prepend", "bgp-filter", "bgp-as-filter", "bgp-community", "bgp-community-filter", "bgp-route-target", "bgp-route-target-filter", "bgp-max-prefix", "bgp-shutdown", "bgp-reflector", "bgp-rr-client", "bgp-path", "bgp-status",
             "ping6", "set-ip6",
             "devices", "links", "ports", "routes", "routes6", "arp-table", "nd6-table", "mac-table",
-            "traceroute", "traceroute6", "export", "udp-echo", "udp-send", "map", "generate",
+            "traceroute", "traceroute6", "export", "udp-echo", "udp-send", "multicast-send", "igmp-join", "igmp-leave", "igmp-snooping", "igmp-status", "map", "generate",
             "drop-stats",
             "tcp-listen", "tcp-connect", "tcp-send", "tcp-keepalive", "tcp-status", "tcp-backlog", "tcp-congestion", "tcp-tlp", "tcp-prr", "tcp-rack", "tcp-pacing", "tcp-port-range",
             "dhcp-server", "dhcp-client", "dhcp-lease-time", "dhcp-release", "dhcp-relay", "ecn-mark", "dns-server", "dns-ttl", "dns-negative-ttl", "dns-cache-size", "dns-ttl-bounds", "dns-record", "dns-aaaa", "dns-cname", "dns-mx", "dns-zone", "dns-secondary", "dns-notify-target", "dns-notify", "dns-ns", "dns-soa", "dns-query", "dns-axfr", "dns-ixfr", "dns-axfr-allow", "dns-tsig", "dns-tsig-require", "dns-update-allow", "dns-update-add", "dns-update-del", "dns-update-check", "dns-resolver", "dns-retry",
             "nat", "nat-port", "nat-table",
             "rip", "rip-status",
-            "ospf", "ospf-status", "ospf-router-id", "ospf-auth", "ospf-cost", "ospf-passive", "ospf-area", "ospf-area-type", "ospf-summary", "ospf-external", "ospf-default-originate", "ospf-redistribute",
+            "ospf", "ospf-status", "ospf-router-id", "ospf-auth", "ospf-cost", "ospf-passive", "ospf-area", "ospf-area-type", "ospf-virtual-link", "ospf-summary", "ospf-external", "ospf-default-originate", "ospf-redistribute",
             "tcp-lite-echo", "tcp-lite-echo-client", "acl"
         };
         std::vector<std::string> out;
