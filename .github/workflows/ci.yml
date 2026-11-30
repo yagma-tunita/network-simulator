@@ -72,11 +72,15 @@ jobs:
           update: true
           install: mingw-w64-x86_64-gcc mingw-w64-x86_64-make
       - name: Build CLI (bundled Lua)
-        shell: msys2 {0}
-        run: mingw32-make -f Makefile.win
+        shell: powershell
+        run: |
+          $env:Path = "C:\msys64\mingw64\bin;$env:Path"
+          mingw32-make -f Makefile.win
       - name: Scenario tests (PowerShell)
         shell: powershell
-        run: powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1
+        run: |
+          $env:Path = "C:\msys64\mingw64\bin;$env:Path"
+          powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1
       - name: Go tool tests
         shell: powershell
         run: |

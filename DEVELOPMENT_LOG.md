@@ -2572,6 +2572,19 @@ Conventions:
 
 ---
 
+## CI portability fixes (2026-11-30)
+
+- Track `tools/ynpcap/go.mod` and `tools/ynstress/go.mod`; the Fortran `*.mod`
+  ignore rule was hiding them, so clean CI checkouts could not run Go tests.
+- Use `-iquote .` instead of `-I.` for project-internal includes so macOS
+  case-insensitive filesystems do not resolve libc++'s `<version>` to the
+  repository `VERSION` file.
+- Build Windows Lua objects under `win/` and remove shell-specific directory
+  creation from the normal build path; CI now drives MinGW from PowerShell with
+  the MinGW bin directory on PATH.
+
+---
+
 ## Validation approach (2026-11-20)
 
 Each increment was verified with small, focused tests compiled against the

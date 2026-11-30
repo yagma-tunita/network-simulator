@@ -28,7 +28,7 @@ bash tests/cli_test.sh >/dev/null 2>&1 || true
 "$EXE" --log /tmp/yn_cov_log.jsonl tests/auto_ping.txt >/dev/null 2>&1 || true
 
 mkdir -p "$COV"
-if g++ -std=c++17 -O0 -g --coverage -I. \
+if g++ -std=c++17 -O0 -g --coverage -iquote . \
         tests/unit/unit_tests.cpp \
         "$COV"/obj/core/*.o "$COV"/obj/device/*.o "$COV"/obj/device/end/*.o "$COV"/obj/device/router/*.o "$COV"/obj/link/*.o \
         "$COV"/obj/engine/*.o "$COV"/obj/topo/*.o "$COV"/obj/netstack/*.o \

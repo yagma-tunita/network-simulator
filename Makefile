@@ -36,7 +36,7 @@ DEPS := $(OBJS:.o=.d)
 TARGET := netsim
 
 SANFLAGS := -std=c++17 -Wall -Wextra -Werror -O1 -g \
-            -fsanitize=address,undefined -fno-omit-frame-pointer -I.
+            -fsanitize=address,undefined -fno-omit-frame-pointer -iquote .
 
 UNIT_SRC := tests/unit/unit_tests.cpp
 UNIT_BIN := $(BUILD)/unit_tests
@@ -84,7 +84,7 @@ san: $(UNIT_BIN) $(FUZZ_BIN)
 tidy:
 	@for f in $(LIB_SRCS) $(APP_SRCS); do \
 		echo "clang-tidy $$f"; \
-		$(TIDY) $$f -- -std=c++17 -I. $(LUA_CFLAGS) || exit 1; \
+		$(TIDY) $$f -- -std=c++17 -iquote . $(LUA_CFLAGS) || exit 1; \
 	done
 
 dist: $(TARGET)
