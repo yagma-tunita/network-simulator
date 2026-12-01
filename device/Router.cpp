@@ -1037,6 +1037,27 @@ void Router::OnFrame(Port *port, FramePtr frame)
     if(egress->qosMarkSet)
         pkt.dscp = egress->qosMark;
 
+    if(egress->qosPps > 0)
+    {
+        uint64_t now = clock ? clock->Now() : 0;
+        if(now > egress->qosLast)
+        {
+            egress->qosTokens += double(now - egress->qosLast) *
+                                 double(egress->qosPps);
+            egress->qosLast = now;
+            if(egress->qosTokens > double(egress->qosPps))
+                egress->qosTokens = double(egress->qosPps);
+        }
+        if(egress->qosTokens >= 1.0)
+            egress->qosTokens -= 1.0;
+        else
+        {
+            ++egress->qosDrops;
+            egress->CountDrop(DropReason::Qos);
+            return;
+        }
+    }
+
     auto eit = ecnMark.find(egress);
     if(eit != ecnMark.end() && eit->second && pkt.ecn == 2)
         pkt.ecn = 3;

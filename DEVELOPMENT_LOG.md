@@ -2574,6 +2574,22 @@ Conventions:
 
 ---
 
+## Phase 158 — QoS egress policing (2026-11-30)
+
+- Added `qos-police <router> <dev:idx> <pps|off>` and extended `qos-status` with
+  mark, police rate, and drop counters.
+- Egress routers enforce a token bucket only on policed ports; excess packets
+  are dropped with the `qos` drop reason. DSCP marking remains independent.
+- Police configuration persists as scene `qosPolice`; `state` exposes the rate
+  and drop counter.
+- Added the `qos_police` scenario (three same-time datagrams, one forwarded,
+  two dropped, save/load).
+- Tests: 578 unit checks, 155 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 57.8% project-only (floor 54%);
+  soak and perf green; build artifacts preserved.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

@@ -1923,6 +1923,32 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         port->qosMarkSet = true;
         port->qosMark = uint8_t(dscp);
     }
+    else if (cmd == "qos-police")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument("qos-police <router> <dev:idx> <pps|off>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= r->portList.size())
+            throw std::invalid_argument("qos-police port must belong to the router");
+        Port *port = r->portList[ref.second];
+        if (t[3] == "off")
+        {
+            port->qosPps = 0;
+            port->qosTokens = 0;
+            port->qosDrops = 0;
+            return;
+        }
+        unsigned long pps = std::stoul(t[3]);
+        if (pps == 0 || pps > 1000000)
+            throw std::invalid_argument("qos-police pps must be 1-1000000");
+        port->qosPps = uint32_t(pps);
+        port->qosTokens = double(pps);
+        port->qosLast = r->clock ? r->clock->Now() : 0;
+        port->qosDrops = 0;
+    }
     else if (cmd == "qos-status")
     {
         if (t.size() != 2)
@@ -1932,9 +1958,15 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::invalid_argument("'" + t[1] + "' is not a router");
         std::cout << "qos " << t[1] << ":\n";
         for (std::size_t i = 0; i < r->portList.size(); ++i)
-            if (r->portList[i]->qosMarkSet)
-                std::cout << "  p" << i << " dscp="
-                          << int(r->portList[i]->qosMark) << "\n";
+        {
+            Port *p = r->portList[i];
+            if (!p->qosMarkSet && p->qosPps == 0)
+                continue;
+            std::cout << "  p" << i
+                      << " dscp=" << (p->qosMarkSet ? int(p->qosMark) : -1)
+                      << " police=" << p->qosPps
+                      << " drops=" << p->qosDrops << "\n";
+        }
     }
     else if (cmd == "dns-server")
     {

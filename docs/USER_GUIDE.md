@@ -142,6 +142,7 @@ tcp-pacing <device> on|off
 tcp-port-range <device> <min> <max>
 ecn-mark <router> <dev:idx> on|off
 qos-mark <router> <dev:idx> <dscp|off>
+qos-police <router> <dev:idx> <pps|off>
 qos-status <router>
 dhcp-server <device> on <start> <end> <prefix> <gateway> [dns] | off
 dhcp-client <device> [port-index]
@@ -321,7 +322,8 @@ Don't Fragment bit; an oversized datagram on a router path reports
 239.1.1.1` joins a group, `multicast-send PC1 239.1.1.1 5000 hello` sends to it,
 and `igmp-snooping SW1 on` limits delivery to member ports; `igmp-status SW1`
 lists group memberships. QoS: `qos-mark R1 R1:1 46` remarks egress DSCP;
-`qos-status R1` shows configured marks, and receivers report `dscp=46`.
+`qos-police R1 R1:1 1000` limits egress packets per second; `qos-status R1`
+shows marks, police rate, and drops, and receivers report `dscp=46`.
 Real TCP: `tcp-listen PC2 on 80`
 then `tcp-connect PC1 10.0.0.2 80 hello` performs a three-way handshake, sends
 the text reliably (RTO retransmission, congestion control), and the service
@@ -416,7 +418,7 @@ for IPv6. `help <command>` prints one command's usage.
   IPv6 routes, NDP neighbor caches, LLDP neighbors, and VRRP groups.
 - `save`/`load` persists ports, IPv4/IPv6 addresses, links, routes, gateways,
   ACLs, NAT, SPAN, LLDP, SNMP, OSPF virtual links, VRRP, LACP, RA/SLAAC,
-  DHCP snooping, IGMP snooping/groups, PBR, QoS marks,
+  DHCP snooping, IGMP snooping/groups, PBR, QoS mark/police,
   port security/storm control, and BGP configuration.
 - `--json <file>` emits NDJSON (one record per command plus a final `summary`).
 - `--log <file>` also writes those JSON records to a file.

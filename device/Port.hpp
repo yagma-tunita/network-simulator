@@ -77,6 +77,7 @@ enum class DropReason : uint8_t
     Lacp,
     BpduGuard,
     DhcpSnooping,
+    Qos,
     Count
 };
 
@@ -106,6 +107,10 @@ struct Port
     bool slaac = false;
     bool qosMarkSet = false;
     uint8_t qosMark = 0;
+    uint32_t qosPps = 0;
+    double qosTokens = 0;
+    uint64_t qosLast = 0;
+    uint64_t qosDrops = 0;
 
     uint32_t stpCost = 19;
     StpPortState stpState = StpPortState::Forwarding;

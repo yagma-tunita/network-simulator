@@ -132,6 +132,8 @@ Initial product build.
   coverage (`snmp`).
 - QoS DSCP marking (`qos-mark`/`qos-status`): egress DSCP remarking carried in
   the IPv4 TOS byte, receiver diagnostics, and persistence (`qos_mark`).
+- QoS egress policing (`qos-police`): per-port token-bucket rate limiting with
+  drop counters, persistence, and a `qos` drop reason (`qos_police`).
 - BGP wire-codec groundwork: OPEN/UPDATE/KEEPALIVE/NOTIFICATION, IPv4
   NLRI/withdrawals, and AS_PATH/NEXT_HOP/LOCAL_PREF/MED path attributes.
 - BGP control-plane groundwork: local AS/router ID, neighbors, advertised

@@ -124,6 +124,8 @@ namespace
                   << ",\"stpErrDisabled\":" << (p->stpErrDisabled ? "true" : "false")
                   << ",\"slaac\":" << (p->slaac ? "true" : "false")
                   << ",\"qosMark\":" << (p->qosMarkSet ? int(p->qosMark) : -1)
+                  << ",\"qosPps\":" << p->qosPps
+                  << ",\"qosDrops\":" << p->qosDrops
                   << ",\"rx\":" << p->rx << ",\"tx\":" << p->tx
                   << ",\"drop\":" << p->drop << "}";
             }
@@ -324,6 +326,7 @@ namespace
             { "dhcp-relay", "dhcp-relay <router> <dev:idx> <server-ip>|off" },
             { "ecn-mark", "ecn-mark <router> <dev:idx> on|off" },
             { "qos-mark", "qos-mark <router> <dev:idx> <dscp|off>" },
+            { "qos-police", "qos-police <router> <dev:idx> <pps|off>" },
             { "qos-status", "qos-status <router>" },
             { "dns-server", "dns-server <device> on|off" },
             { "dns-ttl", "dns-ttl <device> <seconds>" },
@@ -716,6 +719,7 @@ void PrintHelp()
         "  dhcp-relay <router> <dev:idx> <server-ip>|off\n"
         "  ecn-mark <router> <dev:idx> on|off\n"
         "  qos-mark <router> <dev:idx> <dscp|off>\n"
+        "  qos-police <router> <dev:idx> <pps|off>\n"
         "  qos-status <router>\n"
         "  dns-server <device> on|off\n"
         "  dns-ttl    <device> <seconds>\n"

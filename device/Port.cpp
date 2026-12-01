@@ -28,6 +28,7 @@ const char *DropReasonName(DropReason reason)
         case DropReason::Lacp: return "lacp";
         case DropReason::BpduGuard: return "bpdu-guard";
         case DropReason::DhcpSnooping: return "dhcp-snooping";
+        case DropReason::Qos: return "qos";
         default: return "none";
     }
 }
