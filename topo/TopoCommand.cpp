@@ -1886,6 +1886,88 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         }
         r->SetDhcpRelay(p, true, Ipv4(t[3]));
     }
+    else if (cmd == "dhcp6-server")
+    {
+        if (t.size() != 3 && t.size() != 6 && t.size() != 7)
+            throw std::invalid_argument("dhcp6-server <device> on <start6> <end6> <prefix> [dns6] | off");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        if (t[2] == "off")
+        {
+            if (t.size() != 3)
+                throw std::invalid_argument("dhcp6-server <device> off");
+            e->dhcp6ServerEnabled = false;
+            return;
+        }
+        if (t[2] != "on" || t.size() < 6)
+            throw std::invalid_argument("dhcp6-server <device> on <start6> <end6> <prefix> [dns6]");
+        Ipv6 start, end;
+        if (!Ipv6::TryParse(t[3], start) || !Ipv6::TryParse(t[4], end))
+            throw std::invalid_argument("invalid DHCPv6 pool address");
+        unsigned prefix = std::stoul(t[5]);
+        if (prefix > 128)
+            throw std::invalid_argument("DHCPv6 prefix out of range");
+        if (end < start)
+            throw std::invalid_argument("DHCPv6 pool end is before start");
+        e->dhcp6ServerEnabled = true;
+        e->dhcp6PoolStart = start;
+        e->dhcp6PoolEnd = end;
+        e->dhcp6Prefix = uint8_t(prefix);
+        e->dhcp6HasDns = false;
+        if (t.size() == 7)
+        {
+            if (!Ipv6::TryParse(t[6], e->dhcp6Dns))
+                throw std::invalid_argument("invalid DHCPv6 DNS address");
+            e->dhcp6HasDns = true;
+        }
+    }
+    else if (cmd == "dhcp6-client")
+    {
+        if (t.size() != 2 && t.size() != 3)
+            throw std::invalid_argument("dhcp6-client <device> [port-index]");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        std::size_t idx = 0;
+        if (t.size() == 3)
+            idx = std::stoul(t[2]);
+        if (idx >= e->portList.size())
+            throw std::invalid_argument("dhcp6-client port index out of range");
+        if (!e->portList[idx]->hasIp6)
+            throw std::invalid_argument("dhcp6-client port needs an IPv6 source address");
+        e->Dhcp6Client(e->portList[idx]);
+    }
+    else if (cmd == "dhcp6-lease-time")
+    {
+        if (t.size() != 3)
+            throw std::invalid_argument("dhcp6-lease-time <device> <seconds>");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        unsigned long sec = std::stoul(t[2]);
+        if (sec == 0 || sec > 604800)
+            throw std::invalid_argument("DHCPv6 lease time must be 1..604800 seconds");
+        e->dhcp6LeaseTime = uint32_t(sec);
+    }
+    else if (cmd == "dhcp6-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("dhcp6-status <device>");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        std::cout << "dhcp6 " << t[1]
+                  << " server=" << (e->dhcp6ServerEnabled ? "on" : "off")
+                  << " client=" << (e->dhcp6ClientPending ? "pending" : "idle")
+                  << " bindings=" << e->dhcp6Bindings.size() << "\n";
+        if (e->dhcp6ServerEnabled)
+            std::cout << "  pool " << e->dhcp6PoolStart.ToString() << "-"
+                      << e->dhcp6PoolEnd.ToString() << "/"
+                      << int(e->dhcp6Prefix) << "\n";
+        for (const auto &b : e->dhcp6Bindings)
+            std::cout << "  lease " << b.second.ToString() << "\n";
+    }
     else if (cmd == "ecn-mark")
     {
         if (t.size() != 4)

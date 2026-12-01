@@ -2605,6 +2605,24 @@ Conventions:
 
 ---
 
+## Phase 160 — DHCPv6 IA_NA client/server (2026-11-30)
+
+- Added the DHCPv6 message codec (message type, 24-bit transaction ID, generic
+  option TLVs) with unit/fuzz coverage.
+- Added `dhcp6-server <device> on <start6> <end6> <prefix> [dns6] | off`,
+  `dhcp6-client <device> [port-index]`, `dhcp6-lease-time`, and
+  `dhcp6-status`.
+- Clients use DUID-LL/client-ID options over UDP 546/547; servers allocate and
+  retain IA_NA bindings, return IAADDR + DNS, and persist their pool config.
+- Added IPv6 UDP handling in hosts specifically for DHCPv6 ports; no per-packet
+  cost outside those ports.
+- Added the `dhcp6` scenario (server pool, client lease, ping6, save/load).
+- Tests: 584 unit checks, 157 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 57.6% project-only (floor 54%);
+  soak and perf green; build artifacts preserved.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

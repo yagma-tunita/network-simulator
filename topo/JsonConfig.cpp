@@ -1009,6 +1009,24 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     }
     out << "],\n";
 
+    out << "  \"dhcp6\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const EndDevice *e = dynamic_cast<const EndDevice *>(kv.second.get());
+        if(!e || !e->dhcp6ServerEnabled) continue;
+        if(!first) out << ",";
+        first = false;
+        out << "{\"device\":" << Quote(kv.first)
+            << ",\"start\":" << Quote(e->dhcp6PoolStart.ToString())
+            << ",\"end\":" << Quote(e->dhcp6PoolEnd.ToString())
+            << ",\"prefix\":" << int(e->dhcp6Prefix);
+        if(e->dhcp6HasDns)
+            out << ",\"dns\":" << Quote(e->dhcp6Dns.ToString());
+        out << "}";
+    }
+    out << "],\n";
+
     out << "  \"acl\": [";
     first = true;
     for(const auto &kv : topo.devices)
@@ -1200,6 +1218,19 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
     if(gws6 && gws6->type == JVal::Arr)
         for(const auto &g : gws6->arr)
             cmds.push_back("set-gateway6 " + g.S("device") + " " + g.S("ip"));
+
+    const JVal *dhcp6 = root.Get("dhcp6");
+    if(dhcp6 && dhcp6->type == JVal::Arr)
+        for(const auto &d : dhcp6->arr)
+        {
+            std::string cmd = "dhcp6-server " + d.S("device") + " on " +
+                              d.S("start") + " " + d.S("end") + " " +
+                              Int(d.N("prefix", 64));
+            std::string dns = d.S("dns");
+            if(!dns.empty())
+                cmd += " " + dns;
+            cmds.push_back(cmd);
+        }
 
     const JVal *acls = root.Get("acl");
     if(acls && acls->type == JVal::Arr)

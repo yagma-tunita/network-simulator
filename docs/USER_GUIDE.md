@@ -150,6 +150,10 @@ dhcp-client <device> [port-index]
 dhcp-lease-time <device> <seconds>
 dhcp-release <device>
 dhcp-relay  <router> <dev:idx> <server-ip>|off
+dhcp6-server <device> on <start6> <end6> <prefix> [dns6] | off
+dhcp6-client <device> [port-index]
+dhcp6-lease-time <device> <seconds>
+dhcp6-status <device>
 dns-server <device> on|off
 dns-ttl    <device> <seconds>
 dns-negative-ttl <device> <seconds>
@@ -339,7 +343,10 @@ transport and are **not** TCP. DHCP/DNS: on a server host use
 `dns-server SRV on`, and `dns-record SRV example.com 10.0.0.1`. A host with an
 unconfigured port runs `dhcp-client PC1 0`, then `dns-query PC1 example.com`
 uses the DNS server supplied by DHCP. For a server on another subnet, attach a
-relay to the client-facing router port: `dhcp-relay R1 R1:0 10.1.0.2`. DNS
+relay to the client-facing router port: `dhcp-relay R1 R1:0 10.1.0.2`.
+DHCPv6: `dhcp6-server SRV on 2001:db8::100 2001:db8::110 64 2001:db8::1`
+assigns IA_NA addresses to `dhcp6-client PC1 0`; `dhcp6-status SRV` lists
+bindings. DNS
 supports multiple A records and CNAMEs (`dns-cname SRV www.example.com example.com`);
 `dns-aaaa SRV host.example.com 2001:db8::5` publishes AAAA records (DNS data
 plane; IPv6 routing is a separate stack concern). `dns-ttl SRV 300` sets answer TTLs and clients cache until expiry. `wait 300`

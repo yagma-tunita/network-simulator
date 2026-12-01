@@ -324,6 +324,10 @@ namespace
             { "dhcp-lease-time", "dhcp-lease-time <device> <seconds>" },
             { "dhcp-release", "dhcp-release <device>" },
             { "dhcp-relay", "dhcp-relay <router> <dev:idx> <server-ip>|off" },
+            { "dhcp6-server", "dhcp6-server <device> on <start6> <end6> <prefix> [dns6] | off" },
+            { "dhcp6-client", "dhcp6-client <device> [port-index]" },
+            { "dhcp6-lease-time", "dhcp6-lease-time <device> <seconds>" },
+            { "dhcp6-status", "dhcp6-status <device>" },
             { "ecn-mark", "ecn-mark <router> <dev:idx> on|off" },
             { "qos-mark", "qos-mark <router> <dev:idx> <dscp|off>" },
             { "qos-remark", "qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear" },
@@ -718,6 +722,10 @@ void PrintHelp()
         "  dhcp-lease-time <device> <seconds>\n"
         "  dhcp-release <device>\n"
         "  dhcp-relay <router> <dev:idx> <server-ip>|off\n"
+        "  dhcp6-server <device> on <start6> <end6> <prefix> [dns6] | off\n"
+        "  dhcp6-client <device> [port-index]\n"
+        "  dhcp6-lease-time <device> <seconds>\n"
+        "  dhcp6-status <device>\n"
         "  ecn-mark <router> <dev:idx> on|off\n"
         "  qos-mark <router> <dev:idx> <dscp|off>\n"
         "  qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear\n"

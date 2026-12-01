@@ -29,7 +29,9 @@ path-MTU discovery with DF and ICMP Fragmentation Needed, data re-segmentation,
 basic upward PMTU re-probing, IPv4 fragmentation/reassembly, and \fBtcp-status\fR diagnostics; the deprecated
 \fBtcp-lite-*\fR legacy lightweight transport (not TCP); a DHCP server/client
 (\fBdhcp-server\fR/\fBdhcp-client\fR/\fBdhcp-relay\fR) with lease renewal,
-rebind, expiry/reclaim, \fBdhcp-lease-time\fR and \fBdhcp-release\fR; a DNS
+rebind, expiry/reclaim, \fBdhcp-lease-time\fR and \fBdhcp-release\fR; a DHCPv6
+IA_NA server/client (\fBdhcp6-server\fR/\fBdhcp6-client\fR/\fBdhcp6-status\fR);
+a DNS
 server and resolver
 (\fBdns-server\fR/\fBdns-record\fR/\fBdns-cname\fR/\fBdns-query\fR) with
 configurable TTL and client caching; PTR and MX records; negative caching with
@@ -104,7 +106,7 @@ Run a scene or script file.
 .SH FILES
 .TP
 .I *.yn
-Scene file (JSON) with devices, ports, IPv4/IPv6 addresses, links, STP/routing/gateway/ACL/NAT/SPAN/LLDP/SNMP/RA/SLAAC/VRRP/LACP/DHCP-snooping/IGMP/PBR/QoS/security/BGP settings, and an
+Scene file (JSON) with devices, ports, IPv4/IPv6 addresses, links, STP/routing/gateway/ACL/NAT/SPAN/LLDP/SNMP/RA/SLAAC/VRRP/LACP/DHCP/DHCPv6/snooping/IGMP/PBR/QoS/security/BGP settings, and an
 optional layout array (ignored by the CLI).
 .TP
 .I *.txt

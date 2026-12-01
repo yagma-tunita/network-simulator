@@ -83,4 +83,5 @@ Remove-Item (Join-Path $root 'tests\netsim_snmp_saved.yn') -Force -ErrorAction S
 Remove-Item (Join-Path $root 'tests\netsim_qos_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\netsim_qospol_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\netsim_qosrem_saved.yn') -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $root 'tests\netsim_dhcp6_saved.yn') -Force -ErrorAction SilentlyContinue
 exit $status

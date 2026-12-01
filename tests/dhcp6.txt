@@ -1,0 +1,16 @@
+add-device PC1 end
+add-device SRV end
+add-port PC1 aa:aa:aa:aa:aa:01
+add-port SRV aa:aa:aa:aa:aa:02
+set-ip6 PC1:0 2001:db8::50/64
+set-ip6 SRV:0 2001:db8::1/64
+connect PC1:0 SRV:0
+dhcp6-server SRV on 2001:db8::100 2001:db8::110 64 2001:db8::1
+save tests/netsim_dhcp6_saved.yn
+new
+load tests/netsim_dhcp6_saved.yn
+dhcp6-client PC1 0
+run 100
+dhcp6-status SRV
+ping6 PC1 2001:db8::1
+run 300

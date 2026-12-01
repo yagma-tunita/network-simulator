@@ -14,6 +14,7 @@
 #include "core/RouterAdvert.hpp"
 #include "core/IgmpMessage.hpp"
 #include "core/SnmpMessage.hpp"
+#include "core/Dhcp6Message.hpp"
 #include "core/DhcpMessage.hpp"
 #include "core/DnsMessage.hpp"
 #include "core/OspfPacket.hpp"
@@ -72,6 +73,8 @@ int main()
         (void)IgmpMessage::TryFromBytes(buf, igmp);
         SnmpMessage snmp;
         (void)SnmpMessage::TryFromBytes(buf, snmp);
+        Dhcp6Message dhcp6;
+        (void)Dhcp6Message::TryFromBytes(buf, dhcp6);
         UdpDatagram udp;
         (void)UdpDatagram::TryFromBytes(buf, udp);
         TcpSegment tcp;

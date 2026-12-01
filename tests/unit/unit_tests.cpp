@@ -11,6 +11,7 @@
 #include "core/RouterAdvert.hpp"
 #include "core/IgmpMessage.hpp"
 #include "core/SnmpMessage.hpp"
+#include "core/Dhcp6Message.hpp"
 #include "core/Mac.hpp"
 #include "core/ARP.hpp"
 #include "core/IpPacket.hpp"
@@ -1536,6 +1537,23 @@ static void TestSnmpMessage()
     CHECK(!SnmpMessage::ParseOid("1.3.x", req.oid));
 }
 
+static void TestDhcp6Message()
+{
+    Dhcp6Message m;
+    m.type = Dhcp6Message::Solicit;
+    m.transactionId = 0x123456;
+    m.options.push_back(Dhcp6Option{ 1, { 0, 3, 0, 1, 1, 2, 3, 4, 5, 6 } });
+    m.options.push_back(Dhcp6Option{ 3, { 0, 0, 0, 1, 0, 0, 0, 0 } });
+    std::vector<uint8_t> b = m.ToBytes();
+    Dhcp6Message out;
+    CHECK(Dhcp6Message::TryFromBytes(b, out));
+    CHECK(out == m);
+    CHECK(out.transactionId == 0x123456);
+    CHECK(out.Find(1) != nullptr);
+    CHECK(out.Find(2) == nullptr);
+    CHECK(!Dhcp6Message::TryFromBytes(std::vector<uint8_t>(3, 0), out));
+}
+
 static void TestHmacTsig()
 {
     auto hex = [](const std::vector<uint8_t> &v)
@@ -2575,6 +2593,7 @@ int main()
     TestDhcpSnooping();
     TestIgmpMessage();
     TestSnmpMessage();
+    TestDhcp6Message();
     TestHmacTsig();
     TestRipMessage();
     TestOspfPacket();

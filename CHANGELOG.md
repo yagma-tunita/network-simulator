@@ -136,6 +136,9 @@ Initial product build.
   drop counters, persistence, and a `qos` drop reason (`qos_police`).
 - QoS DSCP remark maps (`qos-remark`): per-port class-to-class rewriting,
   persistence, status output, and a `qos_remark` scenario.
+- DHCPv6 IA_NA server/client (`dhcp6-server`/`dhcp6-client`/`dhcp6-status`):
+  UDP 546/547, client/server DUIDs, address pools, lease bindings, DNS option,
+  persistence, and codec coverage (`dhcp6`).
 - BGP wire-codec groundwork: OPEN/UPDATE/KEEPALIVE/NOTIFICATION, IPv4
   NLRI/withdrawals, and AS_PATH/NEXT_HOP/LOCAL_PREF/MED path attributes.
 - BGP control-plane groundwork: local AS/router ID, neighbors, advertised

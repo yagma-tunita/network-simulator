@@ -149,7 +149,9 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
 - DHCP server/client with relay (`dhcp-server`/`dhcp-client`/`dhcp-relay`),
   configurable pool, gateway, DNS option and lease time; leases renew at 50%,
   rebind at 87.5%, expire/reclaim server-side, and can be released with
-  `dhcp-release`. DNS server/client
+  `dhcp-release`. IPv6 DHCP server/client (`dhcp6-server`/`dhcp6-client`) assigns
+  IA_NA addresses over UDP 546/547 with lease bindings and DNS option support.
+  DNS server/client
   (`dns-server`/`dns-record`/`dns-cname`/`dns-query`) with A, AAAA, multiple-A,
   CNAME, PTR (reverse index), MX, NXDOMAIN/NODATA, configurable TTL (`dns-ttl`)
   and a TTL-honoring client cache with positive and negative caching (SOA TTL,
@@ -864,6 +866,10 @@ dhcp-client <device> [port-index]              # acquire a lease
 dhcp-lease-time <device> <seconds>             # server lease duration
 dhcp-release <device>                          # release the current lease
 dhcp-relay  <router> <dev:idx> <server-ip>|off # relay DHCP across subnets
+dhcp6-server <device> on <start6> <end6> <prefix> [dns6] | off
+dhcp6-client <device> [port-index]
+dhcp6-lease-time <device> <seconds>
+dhcp6-status <device>
 dns-server  <device> on|off                    # DNS A/CNAME/PTR/MX server
 dns-ttl     <device> <seconds>                 # answer TTL (0 disables caching)
 dns-negative-ttl <device> <seconds>            # NXDOMAIN/SOA negative TTL
@@ -1028,7 +1034,7 @@ runaway scripts. `--no-lua` disables Lua entirely.
 - `pcap <file>` captures every frame transmitted on a link into a standard pcap
   file (Ethernet link type); `pcap off` stops and reports the frame count.
 - `save <file.yn>` exports the scene (devices, ports incl. IPv6 addresses, links,
-  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP snooping, IGMP snooping/groups, PBR, QoS mark/remark/police, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config) to a `.yn` file;
+  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP/DHCPv6, IGMP snooping/groups, PBR, QoS mark/remark/police, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config) to a `.yn` file;
   `load` replays it. Scenes may
   also carry an optional `layout` array (ignored by the CLI). See `tests/config.yn`.
 - `run [duration]` advances at most `duration` time units (default 1000) or until
@@ -1043,7 +1049,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (578 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (584 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -1301,6 +1307,7 @@ Implemented:
 - [x] Real TCP stack exposed: handshake, data, RTO retransmission, FIN/TIME_WAIT,
       congestion control; `tcp-listen`/`tcp-connect`; loss-driven retransmission tests
 - [x] DHCP client/server with relay and DNS A/CNAME server/resolver over UDP
+- [x] DHCPv6 IA_NA client/server with lease bindings over IPv6 UDP
 - [x] Source NAT/PAT and port forwarding (DNAT) on routers
 - [x] RIP v2-lite dynamic routing (broadcast updates, split horizon, timers)
 - [x] OSPFv2: RFC packets, DR/BDR, per-area LSDB, SPF, ABR Type 3/4 summaries,

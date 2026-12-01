@@ -10,6 +10,7 @@
 #include "../core/UdpDatagram.hpp"
 #include "../core/IgmpMessage.hpp"
 #include "../core/SnmpMessage.hpp"
+#include "../core/Dhcp6Message.hpp"
 #include "../core/TcpSegment.hpp"
 #include "../engine/Clock.hpp"
 #include "../engine/Scheduler.hpp"
@@ -30,6 +31,85 @@ namespace
                    uint8_t((group.value >> 16) & 0x7F),
                    uint8_t((group.value >> 8) & 0xFF),
                    uint8_t(group.value & 0xFF));
+    }
+
+    Ipv6 Ipv6Next(Ipv6 addr)
+    {
+        for(int i = 15; i >= 0; --i)
+        {
+            if(++addr.bytes[i] != 0)
+                break;
+        }
+        return addr;
+    }
+
+    std::vector<uint8_t> BuildDuid(const Mac &mac)
+    {
+        std::vector<uint8_t> out{ 0, 3, 0, 1 };
+        for(uint8_t b : mac.bytes)
+            out.push_back(b);
+        return out;
+    }
+
+    std::string BytesKey(const std::vector<uint8_t> &bytes)
+    {
+        return std::string(bytes.begin(), bytes.end());
+    }
+
+    void AppendU16Bytes(std::vector<uint8_t> &out, uint16_t v)
+    {
+        out.push_back(uint8_t(v >> 8));
+        out.push_back(uint8_t(v));
+    }
+
+    void AppendU32Bytes(std::vector<uint8_t> &out, uint32_t v)
+    {
+        out.push_back(uint8_t(v >> 24));
+        out.push_back(uint8_t(v >> 16));
+        out.push_back(uint8_t(v >> 8));
+        out.push_back(uint8_t(v));
+    }
+
+    std::vector<uint8_t> BuildIaNa(const Ipv6 *addr, uint32_t preferred,
+                                    uint32_t valid)
+    {
+        std::vector<uint8_t> out;
+        AppendU32Bytes(out, 1);
+        AppendU32Bytes(out, 0);
+        AppendU32Bytes(out, 0);
+        if(addr)
+        {
+            AppendU16Bytes(out, 5);
+            AppendU16Bytes(out, 24);
+            for(uint8_t b : addr->bytes)
+                out.push_back(b);
+            AppendU32Bytes(out, preferred);
+            AppendU32Bytes(out, valid);
+        }
+        return out;
+    }
+
+    bool ParseIaNa(const std::vector<uint8_t> &data, Ipv6 &addr)
+    {
+        if(data.size() < 12)
+            return false;
+        std::size_t off = 12;
+        while(off + 4 <= data.size())
+        {
+            uint16_t code = (uint16_t(data[off]) << 8) | data[off + 1];
+            uint16_t len = (uint16_t(data[off + 2]) << 8) | data[off + 3];
+            off += 4;
+            if(off + len > data.size())
+                return false;
+            if(code == 5 && len >= 24)
+            {
+                for(std::size_t i = 0; i < 16; ++i)
+                    addr.bytes[i] = data[off + i];
+                return true;
+            }
+            off += len;
+        }
+        return false;
     }
 
     struct PingTimeoutEvent : Event
@@ -343,6 +423,14 @@ void EndDevice::HandleIpv6(Port *port, FramePtr frame)
         return;
     if(!(pkt.dstIp == port->ip6) && pkt.dstIp.bytes[0] != 0xFF)
         return;
+    if(pkt.nextHeader == IpPacket::kUdp)
+    {
+        UdpDatagram udp;
+        if(UdpDatagram::TryFromBytes(pkt.payload, udp) &&
+           (udp.dstPort == 546 || udp.dstPort == 547))
+            HandleDhcp6(port, pkt, udp, frame->src);
+        return;
+    }
     if(pkt.nextHeader != Icmpv6Message::kNextHeader)
         return;
 
@@ -2022,6 +2110,153 @@ void EndDevice::SnmpGet(Ipv4 targetIp, const std::string &community,
     snmpPendingOid = oid;
     std::vector<uint8_t> bytes = req.ToBytes();
     SendUdp(targetIp, 161, std::string(bytes.begin(), bytes.end()), 40001);
+}
+
+void EndDevice::Dhcp6Client(Port *port)
+{
+    if(!port || !port->hasIp6)
+        return;
+
+    dhcp6ClientPending = true;
+    dhcp6ClientState = 1;
+    if(++dhcp6Xid == 0)
+        dhcp6Xid = 1;
+
+    Dhcp6Message msg;
+    msg.type = Dhcp6Message::Solicit;
+    msg.transactionId = dhcp6Xid & 0xFFFFFFu;
+    msg.options.push_back(Dhcp6Option{ 1, BuildDuid(port->mac) });
+    msg.options.push_back(Dhcp6Option{ 3, BuildIaNa(nullptr, 0, 0) });
+    msg.options.push_back(Dhcp6Option{ 6, { 0, 23 } });
+    SendDhcp6(port, Ipv6("ff02::1:2"),
+              Mac(0x33, 0x33, 0x00, 0x01, 0x00, 0x02),
+              msg, 546, 547);
+}
+
+std::string EndDevice::Dhcp6ClientId() const
+{
+    for(Port *p : portList)
+        return BytesKey(BuildDuid(p->mac));
+    return {};
+}
+
+void EndDevice::SendDhcp6(Port *port, const Ipv6 &dst, const Mac &dstMac,
+                          const Dhcp6Message &msg, uint16_t srcPort,
+                          uint16_t dstPort)
+{
+    if(!port || !port->hasIp6)
+        return;
+    UdpDatagram udp;
+    udp.srcPort = srcPort;
+    udp.dstPort = dstPort;
+    udp.payload = msg.ToBytes();
+    Ipv6Packet pkt(port->ip6, dst, IpPacket::kUdp, udp.ToBytes());
+    pkt.hopLimit = 64;
+    port->Send(std::make_shared<const EthernetFrame>(
+        dstMac, port->mac, EthernetFrame::kIPv6, pkt.ToBytes()));
+}
+
+void EndDevice::HandleDhcp6(Port *port, const Ipv6Packet &pkt,
+                            const UdpDatagram &udp, const Mac &srcMac)
+{
+    Dhcp6Message msg;
+    if(!Dhcp6Message::TryFromBytes(udp.payload, msg))
+        return;
+
+    if(dhcp6ServerEnabled &&
+       (msg.type == Dhcp6Message::Solicit ||
+        msg.type == Dhcp6Message::Request))
+    {
+        const Dhcp6Option *client = msg.Find(1);
+        if(!client)
+            return;
+        std::string key = BytesKey(client->data);
+        Ipv6 addr;
+        bool have = false;
+        auto bit = dhcp6Bindings.find(key);
+        if(bit != dhcp6Bindings.end())
+        {
+            addr = bit->second;
+            have = true;
+        }
+        else
+        {
+            for(Ipv6 a = dhcp6PoolStart; !(dhcp6PoolEnd < a);
+                a = Ipv6Next(a))
+            {
+                bool used = false;
+                for(const auto &b : dhcp6Bindings)
+                    if(b.second == a)
+                    {
+                        used = true;
+                        break;
+                    }
+                if(!used)
+                {
+                    addr = a;
+                    dhcp6Bindings[key] = a;
+                    have = true;
+                    break;
+                }
+            }
+        }
+        if(!have)
+            return;
+
+        Dhcp6Message reply;
+        reply.type = msg.type == Dhcp6Message::Solicit
+            ? Dhcp6Message::Advertise : Dhcp6Message::Reply;
+        reply.transactionId = msg.transactionId;
+        reply.options.push_back(Dhcp6Option{ 1, client->data });
+        reply.options.push_back(Dhcp6Option{ 2, BuildDuid(port->mac) });
+        reply.options.push_back(Dhcp6Option{
+            3, BuildIaNa(&addr, 1800, dhcp6LeaseTime) });
+        if(dhcp6HasDns)
+            reply.options.push_back(Dhcp6Option{
+                23, std::vector<uint8_t>(dhcp6Dns.bytes.begin(),
+                                         dhcp6Dns.bytes.end()) });
+        SendDhcp6(port, pkt.srcIp, srcMac, reply, 547, 546);
+        return;
+    }
+
+    if(!dhcp6ClientPending || msg.transactionId != (dhcp6Xid & 0xFFFFFFu))
+        return;
+
+    if(msg.type == Dhcp6Message::Advertise)
+    {
+        const Dhcp6Option *server = msg.Find(2);
+        const Dhcp6Option *ia = msg.Find(3);
+        if(!server || !ia || !ParseIaNa(ia->data, dhcp6Offered))
+            return;
+        dhcp6ServerAddr = pkt.srcIp;
+        dhcp6ServerMac = srcMac;
+        dhcp6ClientState = 2;
+
+        Dhcp6Message req;
+        req.type = Dhcp6Message::Request;
+        req.transactionId = dhcp6Xid & 0xFFFFFFu;
+        req.options.push_back(Dhcp6Option{ 1, BuildDuid(port->mac) });
+        req.options.push_back(Dhcp6Option{ 2, server->data });
+        req.options.push_back(Dhcp6Option{
+            3, BuildIaNa(&dhcp6Offered, 1800, dhcp6LeaseTime) });
+        req.options.push_back(Dhcp6Option{ 6, { 0, 23 } });
+        SendDhcp6(port, dhcp6ServerAddr, dhcp6ServerMac, req, 546, 547);
+        return;
+    }
+
+    if(msg.type == Dhcp6Message::Reply)
+    {
+        const Dhcp6Option *ia = msg.Find(3);
+        Ipv6 addr;
+        if(!ia || !ParseIaNa(ia->data, addr))
+            return;
+        port->ip6 = addr;
+        port->hasIp6 = true;
+        dhcp6ClientPending = false;
+        dhcp6ClientState = 3;
+        std::cout << "dhcp6: leased " << addr.ToString() << "/"
+                  << int(port->prefix6) << "\n";
+    }
 }
 
 void EndDevice::Traceroute(Ipv4 targetIp, uint8_t maxHops)

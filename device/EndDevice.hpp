@@ -26,6 +26,8 @@
 #include <string>
 
 struct Event;
+struct Dhcp6Message;
+struct Ipv6Packet;
 
 struct EndDevice : Device
 {
@@ -61,6 +63,21 @@ struct EndDevice : Device
     uint32_t snmpRequestId = 1;
     std::string snmpPendingOid;
     std::set<Ipv4> multicastGroups;
+
+    bool dhcp6ServerEnabled = false;
+    Ipv6 dhcp6PoolStart;
+    Ipv6 dhcp6PoolEnd;
+    Ipv6 dhcp6Dns;
+    bool dhcp6HasDns = false;
+    uint8_t dhcp6Prefix = 64;
+    uint32_t dhcp6LeaseTime = 3600;
+    std::map<std::string, Ipv6> dhcp6Bindings;
+    bool dhcp6ClientPending = false;
+    uint32_t dhcp6Xid = 1;
+    uint8_t dhcp6ClientState = 0;
+    Ipv6 dhcp6Offered;
+    Ipv6 dhcp6ServerAddr;
+    Mac dhcp6ServerMac;
 
     bool tcpEchoEnabled = false;
     uint16_t tcpEchoPort = 0;
@@ -546,6 +563,13 @@ struct EndDevice : Device
     void AdvanceTrace();
     void HandleIp(Port *port, FramePtr frame);
     void HandleIpv6(Port *port, FramePtr frame);
+    void Dhcp6Client(Port *port);
+    void HandleDhcp6(Port *port, const Ipv6Packet &pkt,
+                     const UdpDatagram &udp, const Mac &srcMac);
+    void SendDhcp6(Port *port, const Ipv6 &dst, const Mac &dstMac,
+                   const Dhcp6Message &msg, uint16_t srcPort,
+                   uint16_t dstPort);
+    std::string Dhcp6ClientId() const;
     void SendIpv6(Port *egress, const Ipv6 &dstIp, const Mac &dstMac,
                   const Icmpv6Message &msg, uint8_t hopLimit = 64);
     void SendEcho6(Port *egress, const Ipv6 &targetIp, const Ipv6 &nextHop,
