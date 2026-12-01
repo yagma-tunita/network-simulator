@@ -2055,6 +2055,30 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         port->qosLast = r->clock ? r->clock->Now() : 0;
         port->qosDrops = 0;
     }
+    else if (cmd == "qos-shape")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument("qos-shape <router> <dev:idx> <pps|off>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= r->portList.size())
+            throw std::invalid_argument("qos-shape port must belong to the router");
+        Port *port = r->portList[ref.second];
+        if (t[3] == "off")
+        {
+            port->qosShapePps = 0;
+            r->qosQueues.erase(port);
+            return;
+        }
+        unsigned long pps = std::stoul(t[3]);
+        if (pps == 0 || pps > 1000000)
+            throw std::invalid_argument("qos-shape pps must be 1-1000000");
+        port->qosShapePps = uint32_t(pps);
+        port->qosShapeDrops = 0;
+        r->StartQos();
+    }
     else if (cmd == "qos-status")
     {
         if (t.size() != 2)
@@ -2066,12 +2090,20 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         for (std::size_t i = 0; i < r->portList.size(); ++i)
         {
             Port *p = r->portList[i];
-            if (!p->qosMarkSet && p->qosPps == 0 && p->qosRemark.empty())
+            if (!p->qosMarkSet && p->qosPps == 0 && p->qosRemark.empty() &&
+                p->qosShapePps == 0)
                 continue;
+            std::size_t depth = 0;
+            auto qit = r->qosQueues.find(p);
+            if (qit != r->qosQueues.end())
+                depth = qit->second.size();
             std::cout << "  p" << i
                       << " dscp=" << (p->qosMarkSet ? int(p->qosMark) : -1)
                       << " police=" << p->qosPps
-                      << " drops=" << p->qosDrops;
+                      << " drops=" << p->qosDrops
+                      << " shape=" << p->qosShapePps
+                      << " queue=" << depth
+                      << " shape-drops=" << p->qosShapeDrops;
             if (!p->qosRemark.empty())
             {
                 std::cout << " remark=";

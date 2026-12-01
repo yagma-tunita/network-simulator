@@ -139,6 +139,9 @@ Initial product build.
 - DHCPv6 IA_NA server/client (`dhcp6-server`/`dhcp6-client`/`dhcp6-status`):
   UDP 546/547, client/server DUIDs, address pools, lease bindings, DNS option,
   persistence, and codec coverage (`dhcp6`).
+- QoS egress shaping (`qos-shape`): per-port queue drained at a configured
+  packet rate, queue-depth/drop counters, persistence, and a `qos_shape`
+  scenario.
 - BGP wire-codec groundwork: OPEN/UPDATE/KEEPALIVE/NOTIFICATION, IPv4
   NLRI/withdrawals, and AS_PATH/NEXT_HOP/LOCAL_PREF/MED path attributes.
 - BGP control-plane groundwork: local AS/router ID, neighbors, advertised

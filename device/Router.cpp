@@ -1094,7 +1094,7 @@ void Router::OnFrame(Port *port, FramePtr frame)
         return;
     }
 
-    egress->Send(std::make_shared<const EthernetFrame>(
+    SendEgress(egress, std::make_shared<const EthernetFrame>(
         nextMac, egress->mac, EthernetFrame::kIPv4, pkt.ToBytes()));
 }
 
@@ -1147,7 +1147,7 @@ void Router::FlushPending6(const Ipv6 &neighbor, const Mac &mac)
     if(it == pending6.end())
         return;
     for(const Pending6 &p : it->second)
-        p.egress->Send(std::make_shared<const EthernetFrame>(
+        SendEgress(p.egress, std::make_shared<const EthernetFrame>(
             mac, p.egress->mac, EthernetFrame::kIPv6, p.pkt.ToBytes()));
     pending6.erase(it);
 }
@@ -1341,7 +1341,7 @@ void Router::FlushPending()
         if(arp.Lookup(ip, mac))
         {
             for(const Pending& pd : list)
-                pd.egress->Send(std::make_shared<const EthernetFrame>(
+                SendEgress(pd.egress, std::make_shared<const EthernetFrame>(
                     mac, pd.egress->mac, EthernetFrame::kIPv4, pd.pkt.ToBytes()));
             it = pending.erase(it);
         }

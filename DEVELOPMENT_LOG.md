@@ -2623,6 +2623,23 @@ Conventions:
 
 ---
 
+## Phase 161 — QoS egress shaping (2026-11-30)
+
+- Added `qos-shape <router> <dev:idx> <pps|off>` and queue depth/drop counters
+  in `qos-status`.
+- Shaped egress queues hold immutable frames and drain through a periodic event
+  at the configured packet rate; unshaped ports keep the direct send path.
+- ARP/NDP pending flushes now use the same egress path, so shaping also applies
+  to packets resolved after the first send attempt.
+- Shaping configuration persists as scene `qosShape`.
+- Added the `qos_shape` scenario (three datagrams, queue depth 2 at the first
+  drain, eventual delivery in order).
+- Tests: 584 unit checks, 158 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 57.4% project-only (floor 54%);
+  soak and perf green; build artifacts preserved.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

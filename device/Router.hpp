@@ -17,6 +17,7 @@
 #include <vector>
 #include <string>
 #include <list>
+#include <deque>
 #include <set>
 #include <cstddef>
 
@@ -366,6 +367,9 @@ struct Router : Device
     std::map<Ipv4, bool> bgpShutdown;
     std::map<Ipv4, bool> bgpRrClients;
     std::vector<PbrRule> pbrRules;
+    std::map<Port *, std::deque<FramePtr>> qosQueues;
+    bool qosEventPending = false;
+    uint64_t qosGen = 0;
     bool bgpReflector = false;
     std::vector<Ipv4Subnet> bgpNetworks;
     std::vector<BgpPath> bgpPaths;
@@ -546,6 +550,8 @@ struct Router : Device
                        const IpPacket &pkt, uint8_t type,
                        uint8_t code = 0, uint16_t mtu = 0,
                        Ipv4 source = Ipv4::Any());
-
+    void SendEgress(Port *egress, FramePtr frame);
+    void StartQos();
+    void QosTick(uint64_t gen);
     Router() = default;
 };
