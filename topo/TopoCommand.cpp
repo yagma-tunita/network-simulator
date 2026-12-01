@@ -3208,6 +3208,33 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::invalid_argument("'" + t[1] + "' is not a router");
         r->bgpNetworks.push_back(Ipv4Subnet(t[2]));
     }
+    else if (cmd == "bgp-aggregate")
+    {
+        if (t.size() == 3 && t[2] == "clear")
+        {
+            Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+            if (!r)
+                throw std::invalid_argument("'" + t[1] + "' is not a router");
+            r->bgpAggregates.clear();
+            r->BgpRefreshAdvertisements();
+            return;
+        }
+        if (t.size() != 3 && t.size() != 4)
+            throw std::invalid_argument("bgp-aggregate <router> <prefix> [summary-only] | clear");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        BgpAggregate agg;
+        agg.prefix = Ipv4Subnet(t[2]);
+        if (t.size() == 4)
+        {
+            if (t[3] != "summary-only")
+                throw std::invalid_argument("bgp-aggregate option must be summary-only");
+            agg.summaryOnly = true;
+        }
+        r->bgpAggregates.push_back(agg);
+        r->BgpRefreshAdvertisements();
+    }
     else if (cmd == "bgp-local-pref")
     {
         if (t.size() != 4)

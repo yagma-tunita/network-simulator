@@ -329,6 +329,49 @@ void Router::BgpRefreshSession(BgpSession &s)
         desired[prefix] = a;
     }
 
+    for(const BgpAggregate &agg : bgpAggregates)
+    {
+        if(!outAllows(agg.prefix))
+            continue;
+        bool contributes = false;
+        for(auto it = desired.begin(); it != desired.end();)
+        {
+            if(it->first == agg.prefix)
+            {
+                contributes = true;
+                ++it;
+            }
+            else if(it->first.prefix > agg.prefix.prefix &&
+                    agg.prefix.Contains(it->first.network))
+            {
+                contributes = true;
+                if(agg.summaryOnly)
+                    it = desired.erase(it);
+                else
+                    ++it;
+            }
+            else
+                ++it;
+        }
+        if(!contributes)
+            continue;
+
+        Adv a;
+        a.local = true;
+        a.path.prefix = agg.prefix;
+        a.path.nextHop = s.conn.localIp;
+        a.path.asPath = { bgpLocalAs };
+        auto cfit = bgpCommunitiesOut.find(agg.prefix);
+        if(cfit != bgpCommunitiesOut.end())
+            a.path.communities = cfit->second;
+        auto xfit = bgpExtCommunitiesOut.find(agg.prefix);
+        if(xfit != bgpExtCommunitiesOut.end())
+            a.path.extCommunities = xfit->second;
+        if(blocked(a.path.communities))
+            continue;
+        desired[agg.prefix] = a;
+    }
+
     std::set<Ipv4Subnet> now;
     for(const auto &kv : desired)
     {

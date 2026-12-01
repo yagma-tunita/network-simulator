@@ -2656,6 +2656,22 @@ Conventions:
 
 ---
 
+## Phase 163 — BGP aggregate-address (2026-11-30)
+
+- Added `bgp-aggregate <router> <prefix> [summary-only] | clear`.
+- Aggregates are generated only when a contributing local network or selected
+  path exists for that peer; `summary-only` removes contributing specifics from
+  the advertisement.
+- Aggregate next-hop is self and AS-path policy uses the existing local-AS
+  prepend; outbound filters/communities can target the aggregate prefix.
+- Aggregates persist inside the BGP scene object.
+- Added the `bgp_aggregate` scenario (two /24s summarized to one /23, save/load).
+- Tests: 584 unit checks, 160 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 57.5% project-only (floor 54%);
+  soak and perf green; build artifacts preserved.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

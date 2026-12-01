@@ -144,6 +144,9 @@ Initial product build.
   scenario.
 - QoS strict-priority shaping queues (`qos-priority`) and `udp-send ... dscp <n>`;
   high-priority classes drain first (`qos_priority`).
+- BGP aggregate-address (`bgp-aggregate`): advertises a covering prefix when a
+  contributing local/learned path exists and optional `summary-only`
+  suppression, persisted in scenes (`bgp_aggregate`).
 - BGP wire-codec groundwork: OPEN/UPDATE/KEEPALIVE/NOTIFICATION, IPv4
   NLRI/withdrawals, and AS_PATH/NEXT_HOP/LOCAL_PREF/MED path attributes.
 - BGP control-plane groundwork: local AS/router ID, neighbors, advertised

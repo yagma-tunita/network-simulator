@@ -672,6 +672,16 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             nwf = false;
             out << Quote(net.ToString());
         }
+        out << "],\"aggregates\":[";
+        bool agf = true;
+        for(const BgpAggregate &agg : r->bgpAggregates)
+        {
+            if(!agf) out << ",";
+            agf = false;
+            out << "{\"prefix\":" << Quote(agg.prefix.ToString())
+                << ",\"summaryOnly\":" << (agg.summaryOnly ? "true" : "false")
+                << "}";
+        }
         out << "],\"localPref\":[";
         bool lf = true;
         for(const auto &p : r->bgpLocalPrefIn)
@@ -1452,6 +1462,14 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
                 for(const auto &n : networks->arr)
                     if(n.type == JVal::Str)
                         cmds.push_back("bgp-network " + router + " " + n.str);
+
+            const JVal *aggregates = b.Get("aggregates");
+            if(aggregates && aggregates->type == JVal::Arr)
+                for(const auto &a : aggregates->arr)
+                    cmds.push_back("bgp-aggregate " + router + " " +
+                                   a.S("prefix") +
+                                   (a.B("summaryOnly", false)
+                                        ? " summary-only" : ""));
 
             if(b.B("reflector", false))
                 cmds.push_back("bgp-reflector " + router + " on");

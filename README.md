@@ -196,8 +196,8 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   inbound AS-path filters, outbound AS-path prepend, outbound community
   attachment (ASN:VALUE plus `internet`/`no-export`/`no-advertise`/
   `no-export-subconfed` semantics), route targets, inbound community/extended
-  filters, per-neighbor prefix limits, and administrative neighbor shutdown are
-  supported.
+  filters, per-neighbor prefix limits, administrative neighbor shutdown, and
+  aggregate-address advertisement with summary-only suppression are supported.
 - VRRP first-hop redundancy (`vrrp`, `vrrp-status`): priority election,
   1-second advertisements, master-down takeover, virtual MAC/ARP ownership,
   gratuitous ARP, per-interface groups, and `save`/`load` persistence.
@@ -922,6 +922,7 @@ bgp-as     <router> <asn>                      # local AS
 bgp-router-id <router> <ip>                    # BGP router ID
 bgp-neighbor <router> <ip> <remote-as>         # configured BGP neighbor
 bgp-network <router> <prefix>                  # local advertised network
+bgp-aggregate <router> <prefix> [summary-only] | clear  # aggregate advertisement
 bgp-local-pref <router> <neighbor> <value>     # inbound local preference
 bgp-med    <router> <prefix> <value>           # outbound MED
 bgp-prepend <router> <prefix> <count>          # outbound AS-path prepend
@@ -1036,7 +1037,7 @@ runaway scripts. `--no-lua` disables Lua entirely.
 - `pcap <file>` captures every frame transmitted on a link into a standard pcap
   file (Ethernet link type); `pcap off` stops and reports the frame count.
 - `save <file.yn>` exports the scene (devices, ports incl. IPv6 addresses, links,
-  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP/DHCPv6, IGMP snooping/groups, PBR, QoS mark/remark/police/shape/priority, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config) to a `.yn` file;
+  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP/DHCPv6, IGMP snooping/groups, PBR, QoS mark/remark/police/shape/priority, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config incl. aggregates) to a `.yn` file;
   `load` replays it. Scenes may
   also carry an optional `layout` array (ignored by the CLI). See `tests/config.yn`.
 - `run [duration]` advances at most `duration` time units (default 1000) or until
@@ -1323,7 +1324,7 @@ Implemented:
       best-path selection, eBGP transit propagation, iBGP route reflection, and
       route installation/withdrawal
 - [x] BGP well-known communities, no-export/no-advertise propagation rules,
-      route targets, and extended-community filters
+      route targets, extended-community filters, and aggregate-address
 - [x] TCP PMTU decrease with re-segmentation and basic upward re-probing
 - [x] Hard resource caps (topology, event queue, pcap, scripts, scenes)
 - [x] Interactive line editing, history, and Tab completion

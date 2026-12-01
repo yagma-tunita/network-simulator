@@ -1,0 +1,21 @@
+add-device R1 router
+add-device R2 router
+add-port R1 aa:00:00:00:00:01 10.0.0.1/24
+add-port R2 aa:00:00:00:00:02 10.0.0.2/24
+connect R1:0 R2:0
+bgp-as R1 65001
+bgp-router-id R1 1.1.1.1
+bgp-neighbor R1 10.0.0.2 65002
+bgp-network R1 10.10.0.0/24
+bgp-network R1 10.10.1.0/24
+bgp-aggregate R1 10.10.0.0/23 summary-only
+bgp-as R2 65002
+bgp-router-id R2 2.2.2.2
+bgp-neighbor R2 10.0.0.1 65001
+bgp R1 on
+bgp R2 on
+save tests/netsim_bgp_agg_saved.yn
+new
+load tests/netsim_bgp_agg_saved.yn
+run 500
+bgp-status R2

@@ -206,6 +206,7 @@ bgp-as     <router> <asn>
 bgp-router-id <router> <ip>
 bgp-neighbor <router> <ip> <remote-as>
 bgp-network <router> <prefix>
+bgp-aggregate <router> <prefix> [summary-only] | clear
 bgp-reflector <router> on|off
 bgp-rr-client <router> <neighbor> on|off
 bgp-community <router> <prefix> <ASN:VALUE|well-known|clear>
@@ -232,6 +233,8 @@ three-router chain propagates a network end to end, and session loss withdraws
 it from downstream peers. iBGP scaling uses `bgp-reflector <router> on` plus
 `bgp-rr-client` to designate clients; reflected routes carry ORIGINATOR_ID and
 CLUSTER_LIST and are not reflected back to the source or between non-clients.
+`bgp-aggregate R1 10.10.0.0/23 summary-only` advertises one aggregate and
+suppresses the contributing specifics.
 Well-known communities (`internet`, `no-export`, `no-advertise`,
 `no-export-subconfed`) control propagation; `bgp-route-target` attaches an
 extended route target and `bgp-route-target-filter` matches it inbound.
@@ -432,7 +435,7 @@ for IPv6. `help <command>` prints one command's usage.
 - `save`/`load` persists ports, IPv4/IPv6 addresses, links, routes, gateways,
   ACLs, NAT, SPAN, LLDP, SNMP, OSPF virtual links, VRRP, LACP, RA/SLAAC,
   DHCP snooping, IGMP snooping/groups, PBR, QoS mark/remark/police/shape/priority,
-  port security/storm control, and BGP configuration.
+  port security/storm control, and BGP configuration (including aggregates).
 - `--json <file>` emits NDJSON (one record per command plus a final `summary`).
 - `--log <file>` also writes those JSON records to a file.
 - Exit codes: `0` success, `1` runtime/script error, `2` usage error.

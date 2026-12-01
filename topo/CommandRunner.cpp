@@ -389,6 +389,7 @@ namespace
             { "bgp-router-id", "bgp-router-id <router> <ip>" },
             { "bgp-neighbor", "bgp-neighbor <router> <ip> <remote-as>" },
             { "bgp-network", "bgp-network <router> <prefix>" },
+            { "bgp-aggregate", "bgp-aggregate <router> <prefix> [summary-only] | clear" },
             { "bgp-local-pref", "bgp-local-pref <router> <neighbor> <value>" },
             { "bgp-med", "bgp-med <router> <prefix> <value>" },
             { "bgp-prepend", "bgp-prepend <router> <prefix> <count>" },
@@ -789,6 +790,7 @@ void PrintHelp()
         "  bgp-router-id <router> <ip>\n"
         "  bgp-neighbor <router> <ip> <remote-as>\n"
         "  bgp-network <router> <prefix>\n"
+        "  bgp-aggregate <router> <prefix> [summary-only] | clear\n"
         "  bgp-local-pref <router> <neighbor> <value>\n"
         "  bgp-med    <router> <prefix> <value>\n"
         "  bgp-prepend <router> <prefix> <count>\n"

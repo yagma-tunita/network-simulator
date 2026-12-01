@@ -111,6 +111,12 @@ struct BgpExtFilter
     bool permit = true;
 };
 
+struct BgpAggregate
+{
+    Ipv4Subnet prefix;
+    bool summaryOnly = false;
+};
+
 struct PbrRule
 {
     Ipv4Subnet src;
@@ -378,6 +384,7 @@ struct Router : Device
     uint64_t qosGen = 0;
     bool bgpReflector = false;
     std::vector<Ipv4Subnet> bgpNetworks;
+    std::vector<BgpAggregate> bgpAggregates;
     std::vector<BgpPath> bgpPaths;
     std::vector<BgpSelected> bgpRib;
     struct BgpSession
