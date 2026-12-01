@@ -958,6 +958,31 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     }
     out << "],\n";
 
+    out << "  \"qosRemarks\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r) continue;
+        for(Port *p : r->portList)
+        {
+            auto pit = pmap.find(p);
+            if(pit == pmap.end())
+                continue;
+            for(const auto &rv : p->qosRemark)
+            {
+                if(!first) out << ",";
+                first = false;
+                out << "{\"router\":" << Quote(kv.first)
+                    << ",\"port\":" << Quote(pit->second.first + ":" +
+                                             std::to_string(pit->second.second))
+                    << ",\"from\":" << int(rv.first)
+                    << ",\"to\":" << int(rv.second) << "}";
+            }
+        }
+    }
+    out << "],\n";
+
     out << "  \"gateways\": [";
     first = true;
     for(const auto &kv : topo.devices)
@@ -1159,6 +1184,12 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
         for(const auto &q : qosPolice->arr)
             cmds.push_back("qos-police " + q.S("router") + " " + q.S("port") +
                            " " + Int(q.N("pps")));
+
+    const JVal *qosRemarks = root.Get("qosRemarks");
+    if(qosRemarks && qosRemarks->type == JVal::Arr)
+        for(const auto &q : qosRemarks->arr)
+            cmds.push_back("qos-remark " + q.S("router") + " " + q.S("port") +
+                           " " + Int(q.N("from")) + " " + Int(q.N("to")));
 
     const JVal *gws = root.Get("gateways");
     if(gws && gws->type == JVal::Arr)

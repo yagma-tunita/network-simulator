@@ -2590,6 +2590,21 @@ Conventions:
 
 ---
 
+## Phase 159 — QoS DSCP remark maps (2026-11-30)
+
+- Added `qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear` and
+  extended `qos-status` with remark maps.
+- Egress mark is applied first, then an optional per-port DSCP map rewrites the
+  class; policing follows. Empty maps add only one map-empty check.
+- Remark maps persist as scene `qosRemarks`.
+- Added the `qos_remark` scenario (mark 46 → remark 34, receiver diagnostics,
+  save/load).
+- Tests: 578 unit checks, 156 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 57.8% project-only (floor 54%);
+  soak and perf green; build artifacts preserved.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

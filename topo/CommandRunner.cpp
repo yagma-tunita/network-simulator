@@ -326,6 +326,7 @@ namespace
             { "dhcp-relay", "dhcp-relay <router> <dev:idx> <server-ip>|off" },
             { "ecn-mark", "ecn-mark <router> <dev:idx> on|off" },
             { "qos-mark", "qos-mark <router> <dev:idx> <dscp|off>" },
+            { "qos-remark", "qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear" },
             { "qos-police", "qos-police <router> <dev:idx> <pps|off>" },
             { "qos-status", "qos-status <router>" },
             { "dns-server", "dns-server <device> on|off" },
@@ -719,6 +720,7 @@ void PrintHelp()
         "  dhcp-relay <router> <dev:idx> <server-ip>|off\n"
         "  ecn-mark <router> <dev:idx> on|off\n"
         "  qos-mark <router> <dev:idx> <dscp|off>\n"
+        "  qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear\n"
         "  qos-police <router> <dev:idx> <pps|off>\n"
         "  qos-status <router>\n"
         "  dns-server <device> on|off\n"

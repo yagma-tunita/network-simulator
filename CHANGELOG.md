@@ -134,6 +134,8 @@ Initial product build.
   the IPv4 TOS byte, receiver diagnostics, and persistence (`qos_mark`).
 - QoS egress policing (`qos-police`): per-port token-bucket rate limiting with
   drop counters, persistence, and a `qos` drop reason (`qos_police`).
+- QoS DSCP remark maps (`qos-remark`): per-port class-to-class rewriting,
+  persistence, status output, and a `qos_remark` scenario.
 - BGP wire-codec groundwork: OPEN/UPDATE/KEEPALIVE/NOTIFICATION, IPv4
   NLRI/withdrawals, and AS_PATH/NEXT_HOP/LOCAL_PREF/MED path attributes.
 - BGP control-plane groundwork: local AS/router ID, neighbors, advertised

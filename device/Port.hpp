@@ -111,6 +111,7 @@ struct Port
     double qosTokens = 0;
     uint64_t qosLast = 0;
     uint64_t qosDrops = 0;
+    std::map<uint8_t, uint8_t> qosRemark;
 
     uint32_t stpCost = 19;
     StpPortState stpState = StpPortState::Forwarding;

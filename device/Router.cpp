@@ -1036,6 +1036,12 @@ void Router::OnFrame(Port *port, FramePtr frame)
 
     if(egress->qosMarkSet)
         pkt.dscp = egress->qosMark;
+    if(!egress->qosRemark.empty())
+    {
+        auto rit = egress->qosRemark.find(pkt.dscp);
+        if(rit != egress->qosRemark.end())
+            pkt.dscp = rit->second;
+    }
 
     if(egress->qosPps > 0)
     {

@@ -1923,6 +1923,30 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         port->qosMarkSet = true;
         port->qosMark = uint8_t(dscp);
     }
+    else if (cmd == "qos-remark")
+    {
+        if (t.size() != 3 && t.size() != 5)
+            throw std::invalid_argument("qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= r->portList.size())
+            throw std::invalid_argument("qos-remark port must belong to the router");
+        Port *port = r->portList[ref.second];
+        if (t.size() == 3 && t[2] == "clear")
+        {
+            port->qosRemark.clear();
+            return;
+        }
+        if (t.size() != 5)
+            throw std::invalid_argument("qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear");
+        unsigned from = std::stoul(t[3]);
+        unsigned to = std::stoul(t[4]);
+        if (from > 63 || to > 63)
+            throw std::invalid_argument("qos-remark DSCP must be 0-63");
+        port->qosRemark[uint8_t(from)] = uint8_t(to);
+    }
     else if (cmd == "qos-police")
     {
         if (t.size() != 4)
@@ -1960,12 +1984,24 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         for (std::size_t i = 0; i < r->portList.size(); ++i)
         {
             Port *p = r->portList[i];
-            if (!p->qosMarkSet && p->qosPps == 0)
+            if (!p->qosMarkSet && p->qosPps == 0 && p->qosRemark.empty())
                 continue;
             std::cout << "  p" << i
                       << " dscp=" << (p->qosMarkSet ? int(p->qosMark) : -1)
                       << " police=" << p->qosPps
-                      << " drops=" << p->qosDrops << "\n";
+                      << " drops=" << p->qosDrops;
+            if (!p->qosRemark.empty())
+            {
+                std::cout << " remark=";
+                bool rf = true;
+                for (const auto &rv : p->qosRemark)
+                {
+                    if (!rf) std::cout << ",";
+                    rf = false;
+                    std::cout << int(rv.first) << ":" << int(rv.second);
+                }
+            }
+            std::cout << "\n";
         }
     }
     else if (cmd == "dns-server")
