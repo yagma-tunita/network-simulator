@@ -1976,7 +1976,7 @@ void EndDevice::HandleTcp(Port *, const IpPacket &pkt, uint64_t)
 }
 
 void EndDevice::SendUdp(Ipv4 targetIp, uint16_t dstPort, const std::string &payload,
-                        uint16_t srcPort, bool dontFragment)
+                        uint16_t srcPort, bool dontFragment, uint8_t dscp)
 {
     Port *egress = nullptr;
     Ipv4 nextHop;
@@ -2016,6 +2016,7 @@ void EndDevice::SendUdp(Ipv4 targetIp, uint16_t dstPort, const std::string &payl
 
     IpPacket pkt(egress->ip, targetIp, IpPacket::kUdp, d.ToBytes());
     pkt.dontFragment = dontFragment;
+    pkt.dscp = dscp;
 
     Mac dstMac;
     if (arp.Lookup(nextHop, dstMac))

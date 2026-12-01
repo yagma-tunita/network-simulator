@@ -119,6 +119,12 @@ struct PbrRule
     Ipv4 nextHop;
 };
 
+struct QosQueue
+{
+    std::deque<FramePtr> high;
+    std::deque<FramePtr> low;
+};
+
 struct VrrpGroup
 {
     enum State : uint8_t { Init = 0, Backup = 1, Master = 2 };
@@ -367,7 +373,7 @@ struct Router : Device
     std::map<Ipv4, bool> bgpShutdown;
     std::map<Ipv4, bool> bgpRrClients;
     std::vector<PbrRule> pbrRules;
-    std::map<Port *, std::deque<FramePtr>> qosQueues;
+    std::map<Port *, QosQueue> qosQueues;
     bool qosEventPending = false;
     uint64_t qosGen = 0;
     bool bgpReflector = false;
@@ -550,7 +556,7 @@ struct Router : Device
                        const IpPacket &pkt, uint8_t type,
                        uint8_t code = 0, uint16_t mtu = 0,
                        Ipv4 source = Ipv4::Any());
-    void SendEgress(Port *egress, FramePtr frame);
+    void SendEgress(Port *egress, FramePtr frame, uint8_t dscp = 0);
     void StartQos();
     void QosTick(uint64_t gen);
     Router() = default;

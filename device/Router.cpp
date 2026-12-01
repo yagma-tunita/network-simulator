@@ -1095,7 +1095,7 @@ void Router::OnFrame(Port *port, FramePtr frame)
     }
 
     SendEgress(egress, std::make_shared<const EthernetFrame>(
-        nextMac, egress->mac, EthernetFrame::kIPv4, pkt.ToBytes()));
+        nextMac, egress->mac, EthernetFrame::kIPv4, pkt.ToBytes()), pkt.dscp);
 }
 
 void Router::SendIcmp6(Port *egress, const Ipv6 &src, const Ipv6 &dst,
@@ -1342,7 +1342,8 @@ void Router::FlushPending()
         {
             for(const Pending& pd : list)
                 SendEgress(pd.egress, std::make_shared<const EthernetFrame>(
-                    mac, pd.egress->mac, EthernetFrame::kIPv4, pd.pkt.ToBytes()));
+                    mac, pd.egress->mac, EthernetFrame::kIPv4, pd.pkt.ToBytes()),
+                    pd.pkt.dscp);
             it = pending.erase(it);
         }
         else

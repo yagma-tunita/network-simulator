@@ -145,6 +145,7 @@ qos-mark <router> <dev:idx> <dscp|off>
 qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear
 qos-police <router> <dev:idx> <pps|off>
 qos-shape <router> <dev:idx> <pps|off>
+qos-priority <router> <dev:idx> <dscp|clear>
 qos-status <router>
 dhcp-server <device> on <start> <end> <prefix> <gateway> [dns] | off
 dhcp-client <device> [port-index]
@@ -330,8 +331,9 @@ and `igmp-snooping SW1 on` limits delivery to member ports; `igmp-status SW1`
 lists group memberships. QoS: `qos-mark R1 R1:1 46` remarks egress DSCP;
 `qos-remark R1 R1:1 46 34` maps a DSCP class; `qos-police R1 R1:1 1000`
 limits egress packets per second; `qos-shape R1 R1:1 1000` queues excess and
-drains at that rate; `qos-status R1` shows marks, remark maps, police rate,
-queue depth, and drops, and receivers report the resulting `dscp=`.
+drains at that rate; `qos-priority R1 R1:1 46` selects the high-priority
+queue; `qos-status R1` shows marks, remark maps, police rate, queue depth,
+priority classes, and drops, and receivers report the resulting `dscp=`.
 Real TCP: `tcp-listen PC2 on 80`
 then `tcp-connect PC1 10.0.0.2 80 hello` performs a three-way handshake, sends
 the text reliably (RTO retransmission, congestion control), and the service
@@ -429,7 +431,7 @@ for IPv6. `help <command>` prints one command's usage.
   IPv6 routes, NDP neighbor caches, LLDP neighbors, and VRRP groups.
 - `save`/`load` persists ports, IPv4/IPv6 addresses, links, routes, gateways,
   ACLs, NAT, SPAN, LLDP, SNMP, OSPF virtual links, VRRP, LACP, RA/SLAAC,
-  DHCP snooping, IGMP snooping/groups, PBR, QoS mark/remark/police/shape,
+  DHCP snooping, IGMP snooping/groups, PBR, QoS mark/remark/police/shape/priority,
   port security/storm control, and BGP configuration.
 - `--json <file>` emits NDJSON (one record per command plus a final `summary`).
 - `--log <file>` also writes those JSON records to a file.

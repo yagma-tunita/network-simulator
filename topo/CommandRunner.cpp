@@ -301,7 +301,7 @@ namespace
             { "traceroute6", "traceroute6 <device> <ipv6> [max-hops]" },
             { "export", "export dot|svg <file>" },
             { "udp-echo", "udp-echo <device> on|off [port]" },
-            { "udp-send", "udp-send <device> <ip> <dport> [df] <text...>" },
+            { "udp-send", "udp-send <device> <ip> <dport> [df] [dscp <n>] <text...>" },
             { "multicast-send", "multicast-send <device> <group> <dport> <text...>" },
             { "igmp-join", "igmp-join <device> <group>" },
             { "igmp-leave", "igmp-leave <device> <group>" },
@@ -333,6 +333,7 @@ namespace
             { "qos-remark", "qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear" },
             { "qos-police", "qos-police <router> <dev:idx> <pps|off>" },
             { "qos-shape", "qos-shape <router> <dev:idx> <pps|off>" },
+            { "qos-priority", "qos-priority <router> <dev:idx> <dscp|clear>" },
             { "qos-status", "qos-status <router>" },
             { "dns-server", "dns-server <device> on|off" },
             { "dns-ttl", "dns-ttl <device> <seconds>" },
@@ -700,7 +701,7 @@ void PrintHelp()
         "  traceroute6 <device> <ipv6> [max-hops]\n"
         "  export     dot|svg <file>\n"
         "  udp-echo   <device> on|off [port]\n"
-        "  udp-send   <device> <ip> <dport> [df] <text...>\n"
+        "  udp-send   <device> <ip> <dport> [df] [dscp <n>] <text...>\n"
         "  multicast-send <device> <group> <dport> <text...>\n"
         "  igmp-join  <device> <group>\n"
         "  igmp-leave <device> <group>\n"
@@ -732,6 +733,7 @@ void PrintHelp()
         "  qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear\n"
         "  qos-police <router> <dev:idx> <pps|off>\n"
         "  qos-shape <router> <dev:idx> <pps|off>\n"
+        "  qos-priority <router> <dev:idx> <dscp|clear>\n"
         "  qos-status <router>\n"
         "  dns-server <device> on|off\n"
         "  dns-ttl    <device> <seconds>\n"

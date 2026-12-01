@@ -119,9 +119,9 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
 - Diagnostics and visualization: `devices`/`links`/`ports`/`routes`/`arp-table`/
   `mac-table`/`drop-stats`, `traceroute`, and `export dot|svg` (diagram without a GUI).
 - UDP datagrams with a configurable per-host echo service (`udp-echo`/`udp-send`).
-- QoS DSCP marking, remark maps, policing, and egress shaping
-  (`qos-mark`, `qos-remark`, `qos-police`, `qos-shape`, `qos-status`), carried
-  in the IPv4 TOS byte and visible to receivers.
+- QoS DSCP marking, remark maps, policing, shaping, and strict-priority queues
+  (`qos-mark`, `qos-remark`, `qos-police`, `qos-shape`, `qos-priority`,
+  `qos-status`), carried in the IPv4 TOS byte and visible to receivers.
 - IPv4 multicast host groups (`igmp-join`/`igmp-leave`, `multicast-send`) with
   IGMPv2 snooping switches that prune multicast flooding to member ports.
 - Real TCP service and client (`tcp-listen`/`tcp-connect`): three-way handshake,
@@ -838,7 +838,7 @@ traceroute <device> <target-ip> [max-hops]     # ICMP traceroute
 traceroute6 <device> <ipv6> [max-hops]         # ICMPv6 traceroute
 export     dot|svg <file>                      # export topology diagram
 udp-echo   <device> on|off [port]              # UDP echo service
-udp-send   <device> <ip> <dport> [df] <text...>  # send a UDP datagram
+udp-send   <device> <ip> <dport> [df] [dscp <n>] <text...>  # send a UDP datagram
 multicast-send <device> <group> <dport> <text...> # send IPv4 multicast
 igmp-join  <device> <group>                    # join a multicast group
 igmp-leave <device> <group>                    # leave a multicast group
@@ -861,7 +861,8 @@ qos-mark <router> <dev:idx> <dscp|off>         # egress DSCP mark
 qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear
 qos-police <router> <dev:idx> <pps|off>        # egress rate limit
 qos-shape <router> <dev:idx> <pps|off>         # egress shaping queue
-qos-status <router>                            # marks, maps, policy, queue depth
+qos-priority <router> <dev:idx> <dscp|clear>   # high-priority DSCP classes
+qos-status <router>                            # marks, maps, policy, queues
 dhcp-server <device> on <start> <end> <prefix> <gateway> [dns] | off
 dhcp-client <device> [port-index]              # acquire a lease
 dhcp-lease-time <device> <seconds>             # server lease duration
@@ -1035,7 +1036,7 @@ runaway scripts. `--no-lua` disables Lua entirely.
 - `pcap <file>` captures every frame transmitted on a link into a standard pcap
   file (Ethernet link type); `pcap off` stops and reports the frame count.
 - `save <file.yn>` exports the scene (devices, ports incl. IPv6 addresses, links,
-  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP/DHCPv6, IGMP snooping/groups, PBR, QoS mark/remark/police/shape, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config) to a `.yn` file;
+  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP/DHCPv6, IGMP snooping/groups, PBR, QoS mark/remark/police/shape/priority, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config) to a `.yn` file;
   `load` replays it. Scenes may
   also carry an optional `layout` array (ignored by the CLI). See `tests/config.yn`.
 - `run [duration]` advances at most `duration` time units (default 1000) or until
@@ -1288,7 +1289,7 @@ Implemented:
 - [x] LLDP neighbor discovery (chassis/port/TTL TLVs, per-device 30 s interval)
 - [x] VRRP first-hop redundancy with failover, virtual MAC/ARP, and persistence
 - [x] SNMPv2c GET agent with system/interface OIDs
-- [x] QoS DSCP marking, remark maps, policing, shaping, and per-port status
+- [x] QoS DSCP marking, remark maps, policing, shaping, priority queues, and status
 - [x] Switch port security and broadcast/multicast storm control
 - [x] LACP link aggregation with member negotiation and failover
 - [x] DHCP snooping and dynamic ARP inspection

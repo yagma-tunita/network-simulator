@@ -2640,6 +2640,22 @@ Conventions:
 
 ---
 
+## Phase 162 — QoS strict-priority shaping (2026-11-30)
+
+- Added `qos-priority <router> <dev:idx> <dscp|clear>`; shaping ports now keep
+  high/low queues and drain high-priority DSCP classes first.
+- Added `udp-send ... [df] [dscp <n>] <text...>` so tests and scripts can
+  generate classified traffic.
+- `qos-status` reports priority classes plus combined queue depth; `qosPriority`
+  persists in scenes.
+- Added the `qos_priority` scenario (low sent first, high DSCP drains first,
+  receiver reports `dscp=46`).
+- Tests: 584 unit checks, 159 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 57.4% project-only (floor 54%);
+  soak and perf green; build artifacts preserved.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

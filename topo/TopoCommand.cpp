@@ -1437,22 +1437,40 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
     else if (cmd == "udp-send")
     {
         if (t.size() < 4)
-            throw std::invalid_argument("udp-send <device> <ip> <dport> [df] <text...>");
+            throw std::invalid_argument("udp-send <device> <ip> <dport> [df] [dscp <n>] <text...>");
         EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
         if (!e)
             throw std::invalid_argument("'" + t[1] + "' is not an end device");
         unsigned dport = std::stoul(t[3]);
         if (dport == 0 || dport > 65535)
             throw std::invalid_argument("udp port out of range");
-        bool df = t.size() > 4 && t[4] == "df";
-        std::size_t first = df ? 5 : 4;
+        bool df = false;
+        unsigned dscp = 0;
+        std::size_t first = 4;
+        while (first < t.size())
+        {
+            if (t[first] == "df")
+            {
+                df = true;
+                ++first;
+            }
+            else if (t[first] == "dscp" && first + 1 < t.size())
+            {
+                dscp = std::stoul(t[first + 1]);
+                if (dscp > 63)
+                    throw std::invalid_argument("udp dscp out of range");
+                first += 2;
+            }
+            else
+                break;
+        }
         std::string text;
         for (std::size_t i = first; i < t.size(); ++i)
         {
             if (i > first) text += " ";
             text += t[i];
         }
-        e->SendUdp(Ipv4(t[2]), uint16_t(dport), text, 0, df);
+        e->SendUdp(Ipv4(t[2]), uint16_t(dport), text, 0, df, uint8_t(dscp));
     }
     else if (cmd == "multicast-send")
     {
@@ -2079,6 +2097,27 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         port->qosShapeDrops = 0;
         r->StartQos();
     }
+    else if (cmd == "qos-priority")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument("qos-priority <router> <dev:idx> <dscp|clear>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= r->portList.size())
+            throw std::invalid_argument("qos-priority port must belong to the router");
+        Port *port = r->portList[ref.second];
+        if (t[3] == "clear")
+        {
+            port->qosHigh.clear();
+            return;
+        }
+        unsigned dscp = std::stoul(t[3]);
+        if (dscp > 63)
+            throw std::invalid_argument("qos-priority DSCP must be 0-63");
+        port->qosHigh.insert(uint8_t(dscp));
+    }
     else if (cmd == "qos-status")
     {
         if (t.size() != 2)
@@ -2091,12 +2130,12 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         {
             Port *p = r->portList[i];
             if (!p->qosMarkSet && p->qosPps == 0 && p->qosRemark.empty() &&
-                p->qosShapePps == 0)
+                p->qosShapePps == 0 && p->qosHigh.empty())
                 continue;
             std::size_t depth = 0;
             auto qit = r->qosQueues.find(p);
             if (qit != r->qosQueues.end())
-                depth = qit->second.size();
+                depth = qit->second.high.size() + qit->second.low.size();
             std::cout << "  p" << i
                       << " dscp=" << (p->qosMarkSet ? int(p->qosMark) : -1)
                       << " police=" << p->qosPps
@@ -2104,6 +2143,17 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                       << " shape=" << p->qosShapePps
                       << " queue=" << depth
                       << " shape-drops=" << p->qosShapeDrops;
+            if (!p->qosHigh.empty())
+            {
+                std::cout << " priority=";
+                bool hf = true;
+                for (uint8_t d : p->qosHigh)
+                {
+                    if (!hf) std::cout << ",";
+                    hf = false;
+                    std::cout << int(d);
+                }
+            }
             if (!p->qosRemark.empty())
             {
                 std::cout << " remark=";

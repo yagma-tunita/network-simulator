@@ -142,6 +142,8 @@ Initial product build.
 - QoS egress shaping (`qos-shape`): per-port queue drained at a configured
   packet rate, queue-depth/drop counters, persistence, and a `qos_shape`
   scenario.
+- QoS strict-priority shaping queues (`qos-priority`) and `udp-send ... dscp <n>`;
+  high-priority classes drain first (`qos_priority`).
 - BGP wire-codec groundwork: OPEN/UPDATE/KEEPALIVE/NOTIFICATION, IPv4
   NLRI/withdrawals, and AS_PATH/NEXT_HOP/LOCAL_PREF/MED path attributes.
 - BGP control-plane groundwork: local AS/router ID, neighbors, advertised

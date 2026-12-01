@@ -114,6 +114,7 @@ struct Port
     std::map<uint8_t, uint8_t> qosRemark;
     uint32_t qosShapePps = 0;
     uint64_t qosShapeDrops = 0;
+    std::set<uint8_t> qosHigh;
 
     uint32_t stpCost = 19;
     StpPortState stpState = StpPortState::Forwarding;

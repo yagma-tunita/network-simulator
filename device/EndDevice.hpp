@@ -384,7 +384,8 @@ struct EndDevice : Device
     void Ping6(const Ipv6 &targetIp);
     void Traceroute6(const Ipv6 &targetIp, uint8_t maxHops = 30);
     void SendUdp(Ipv4 targetIp, uint16_t dstPort, const std::string &payload,
-                 uint16_t srcPort = 0, bool dontFragment = false);
+                 uint16_t srcPort = 0, bool dontFragment = false,
+                 uint8_t dscp = 0);
     void SnmpGet(Ipv4 targetIp, const std::string &community,
                  const std::string &oid);
     void IgmpJoin(Ipv4 group);
