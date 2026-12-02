@@ -14,7 +14,9 @@ It is free software under the GNU GPL v3.0 or later.
 > **0.1.0 beta — test release.** This is a public test build, not a production
 > or safety-critical tool. Command syntax, scene format, and protocol coverage
 > may still change before 1.0. Validate results against your own references
-> before relying on them.
+> before relying on them. OSPFv3 broadcast segments currently use a
+> full-adjacency model (no DR/BDR/Network-LSA), and OSPFv3 stub/NSSA areas and
+> virtual links are not yet available.
 
 `yanas net` is an **offline local tool**: it requires no internet access and
 contacts no external services. Install it, run it, and keep all scenes, captures,

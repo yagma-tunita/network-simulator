@@ -14,7 +14,9 @@ is a logical clock.
 
 > **0.1.0 beta — test release.** Command syntax, scene format, and protocol
 > coverage may change before 1.0. Do not use this build for production or
-> safety-critical decisions without independent validation.
+> safety-critical decisions without independent validation. OSPFv3 currently
+> treats broadcast segments as full adjacencies (no DR/BDR/Network-LSA) and does
+> not yet support stub/NSSA areas or virtual links.
 
 TCP, DHCP, DNS, and routing behavior are simulator implementations evaluated
 offline. They are not live-wire stacks, production replacements, or bridges to a
