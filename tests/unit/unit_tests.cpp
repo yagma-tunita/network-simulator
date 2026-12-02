@@ -335,7 +335,9 @@ static void TestEthernet()
 static void TestStpBpdu()
 {
     StpBpdu b;
-    b.flags = 0;
+    b.version = StpBpdu::kRstpVersion;
+    b.flags = StpBpdu::kFlagProposal | StpBpdu::kFlagAgreement |
+              (StpBpdu::kRoleDesignated << 2);
     b.rootPriority = 4096;
     b.rootMac = Mac("11:11:11:11:11:01");
     b.rootPathCost = 19;
@@ -350,6 +352,11 @@ static void TestStpBpdu()
     StpBpdu out;
     CHECK(StpBpdu::TryFromBytes(raw, out));
     CHECK(out == b);
+    CHECK(out.version == StpBpdu::kRstpVersion);
+    CHECK((out.flags & StpBpdu::kFlagProposal) != 0);
+    CHECK((out.flags & StpBpdu::kFlagAgreement) != 0);
+    CHECK(((out.flags & StpBpdu::kFlagRoleMask) >> 2) ==
+          StpBpdu::kRoleDesignated);
     CHECK(!StpBpdu::TryFromBytes(std::vector<uint8_t>(34, 0), out));
 
     std::vector<uint8_t> bad = raw;
@@ -1118,7 +1125,8 @@ static void TestRipMessage()
     m.command = RipMessage::kResponse;
     m.entries.push_back(RipEntry{ Ipv4("10.0.0.0"), Ipv4("255.255.255.0"), 1, 42,
                                   Ipv4("10.0.0.1") });
-    m.entries.push_back(RipEntry{ Ipv4("192.168.2.0"), Ipv4("255.255.255.0"), 2 });
+    m.entries.push_back(RipEntry{ Ipv4("192.168.2.0"), Ipv4("255.255.255.0"), 2,
+                                  0, Ipv4::Any() });
 
     std::vector<uint8_t> b = m.ToBytes();
     CHECK(b.size() == 4 + 40);
@@ -1141,7 +1149,8 @@ static void TestRipMessage()
     CHECK(!RipMessage::TryFromBytes(bad, out));
 
     RipMessage inf;
-    inf.entries.push_back(RipEntry{ Ipv4("10.0.0.0"), Ipv4("255.0.0.0"), 20 });
+    inf.entries.push_back(RipEntry{ Ipv4("10.0.0.0"), Ipv4("255.0.0.0"), 20,
+                                    0, Ipv4::Any() });
     std::vector<uint8_t> ib = inf.ToBytes();
     CHECK(RipMessage::TryFromBytes(ib, out));
     CHECK(out.entries[0].metric == 16);

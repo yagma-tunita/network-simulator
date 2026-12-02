@@ -15,7 +15,7 @@ Initial product build.
   `Scheduler`), header-dependency-tracked Makefile build.
 - Layer-2: Ethernet frames, ARP, MAC-learning switches, VLAN access ports and
   802.1Q trunks with real TPID/TCI encoding, STP (Hello/Max-Age, forward-delay
-  states, link-flap reconvergence) and an RSTP-style rapid mode.
+  states, link-flap reconvergence) and IEEE 802.1w RSTP.
 - Layer-3: IPv4 packets, longest-prefix routing, TTL, next-hop ARP, host
   gateways, and ICMP echo / Time Exceeded / Destination Unreachable with RTT and
   ping timeout.
@@ -387,3 +387,7 @@ Initial product build.
   floor; CI adds a `check` job and macOS.
 - Quality: `-Werror` (toggle with `WERROR=0`), ASan/UBSan unit tests, deterministic
   parser fuzzing, scenario + CLI tests, gcc/clang CI, `.clang-tidy`.
+- IEEE 802.1w RSTP: version-2 BPDUs with port-role/proposal/agreement and
+  topology-change flags, superior-proposal synchronization, rapid
+  designated/root transitions, MAC flushing, and a short fallback for non-RSTP
+  peers; scenario coverage for initial convergence and link failover.

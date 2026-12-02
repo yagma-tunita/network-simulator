@@ -13,6 +13,19 @@ struct StpBpdu
     static constexpr uint8_t  kConfig = 0x00;
     static constexpr std::size_t kSize = 35;
 
+    static constexpr uint8_t kFlagTc = 0x01;
+    static constexpr uint8_t kFlagProposal = 0x02;
+    static constexpr uint8_t kFlagRoleMask = 0x0C;
+    static constexpr uint8_t kFlagLearning = 0x10;
+    static constexpr uint8_t kFlagForwarding = 0x20;
+    static constexpr uint8_t kFlagAgreement = 0x40;
+    static constexpr uint8_t kFlagTca = 0x80;
+
+    static constexpr uint8_t kRoleUnknown = 0;
+    static constexpr uint8_t kRoleAlternate = 1;
+    static constexpr uint8_t kRoleRoot = 2;
+    static constexpr uint8_t kRoleDesignated = 3;
+
     uint8_t version = kVersion;
     uint8_t flags = 0;
     uint16_t rootPriority = 0;

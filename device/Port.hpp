@@ -126,6 +126,9 @@ struct Port
     bool stpHasBest = false;
     StpBpdu stpBest;
     uint64_t stpBestAt = 0;
+    bool stpProposal = false;
+    bool stpAgreement = false;
+    bool stpFallbackPending = false;
 
     static constexpr std::size_t kMaxFragBuffers = 64;
 

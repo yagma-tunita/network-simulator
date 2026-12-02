@@ -60,7 +60,8 @@ Type `demo` for an instant working example, or `help` for commands.
 - **Link**: connects exactly two ports.
 - **VLAN**: access ports belong to one VLAN (`set-vlan`); trunks carry tags
   (`set-trunk`).
-- **STP**: spanning tree blocks redundant links (`set-stp on`, `stp-status`).
+- **STP/RSTP**: spanning tree blocks redundant links (`set-stp on`, `stp-status`);
+  `set-stp-mode rstp` enables 802.1w proposal/agreement.
 - **Routing**: routers use longest-prefix static routes; connected subnets are
   automatic. Hosts use a default gateway (`set-gateway`).
 
@@ -288,7 +289,9 @@ from the default table; `vrf-status R1` lists assignments and routes.
 
 **STP.** Connect three switches in a triangle, `set-stp` on, `run`, then ping: one
 link is blocked and traffic still flows. `set-link SW3:1 down` and `run` to watch
-reconvergence. `set-stp-portfast SW1 SW1:0 on` makes an edge port forward
+reconvergence. `set-stp-mode SW1 rstp` (and the other switches) uses IEEE 802.1w
+proposal/agreement for fast convergence; `set-link ... down|up` exercises failover.
+`set-stp-portfast SW1 SW1:0 on` makes an edge port forward
 immediately; `set-stp-bpdu-guard SW1 SW1:0 on` err-disables that port if it
 receives a BPDU (`recover` clears the error). **SPAN.** `span SW1 SW1:0 SW1:2` mirrors frames received on port 0
 to port 2; `span SW1 off` clears it. **LLDP.** `lldp PC1 on` makes a host,

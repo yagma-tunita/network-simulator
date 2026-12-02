@@ -2725,6 +2725,28 @@ Conventions:
 
 ---
 
+## Phase 167 — IEEE 802.1w RSTP (2026-12-02)
+
+- Added RSTP BPDU flags: topology change, proposal, agreement, learning,
+  forwarding, and port-role bits (root/designated/alternate).
+- Topology-change BPDUs flush the MAC table and propagate while the 2 × Hello
+  timer runs, so reconvergence does not leave stale forwarding entries.
+- Superior proposals trigger synchronization of the other non-edge ports
+  (discarding) and an agreement reply; designated ports move to forwarding on
+  agreement, while root ports transition immediately.
+- Added a bounded fallback (2 × Hello) for designated ports whose peer does not
+  run RSTP, preserving convergence with legacy/edge links.
+- Steady-state forwarding ports are not reset by later BPDUs, preventing control
+  churn; all RSTP work happens only on topology changes/BPDU receipt, so the
+  frame forwarding path is unchanged.
+- `stp-status` continues to show state; new `rstp_failover` scenario exercises
+  initial convergence, link-down failover, and link-up restoration.
+- Tests: 590 unit checks, 163 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 57.4% project-only (floor 54%);
+  fuzz 200k iterations clean; soak green; perf 10.3M events/s.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

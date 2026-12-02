@@ -46,6 +46,8 @@ struct Switch : Device
 
     bool stpEnabled = false;
     bool rstp = false;
+    bool stpTopologyChange = false;
+    uint64_t stpTcUntil = 0;
     bool stpBridgeMacSet = false;
     Mac stpBridgeMac;
     uint16_t stpBridgePriority = 32768;
@@ -98,6 +100,9 @@ struct Switch : Device
     Mac ComputeBridgeMac() const;
     void ScheduleStp(std::size_t idx, int phase);
     void OnStpTimer(std::size_t idx, int phase);
+    void ScheduleRstpFallback(std::size_t idx);
+    void OnRstpFallback(std::size_t idx);
+    void MarkTopologyChange();
     void PrintStp() const;
 
     void StartLacp();

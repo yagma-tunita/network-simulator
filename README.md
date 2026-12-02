@@ -5,7 +5,7 @@
 **yanas net** is an engineering-grade deterministic C++17 network simulator for
 Layer-2/Layer-3 analysis, validation and engineering scenarios: IPv4 subnets,
 Ethernet frames, ARP, VLAN/802.1Q, MAC-learning switches, spanning tree (STP and
-an RSTP-style rapid mode), static routing, and ICMP. It is a **terminal-first,
+RSTP with 802.1w proposal/agreement), static routing, and ICMP. It is a **terminal-first,
 scriptable engineering tool**: an interactive CLI plus `.txt`/`.lua`/`.yn` inputs
 and bundled Lua, all on a deterministic engine. (Former GUI/web front ends and the live bridge experiment
 are archived under `legacy/`.)
@@ -90,7 +90,8 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
 - Spanning Tree (STP): 802.1D-style root election and Blocking/Learning/Forwarding
   port states with forward delay, enabled per switch.
 - STP reconvergence on link up/down (with MAC flush) and per-port rx/tx/drop counters.
-- STP Hello/Max-Age keepalives and an RSTP-style rapid mode (`set-stp-mode`).
+- STP Hello/Max-Age keepalives and 802.1w RSTP (`set-stp-mode`) with
+  proposal/agreement handshakes, synchronization, and rapid re-convergence.
 - STP edge hardening: per-port `set-stp-portfast` immediate forwarding and
   `set-stp-bpdu-guard` err-disable on received BPDUs, with `recover`.
 - LLDP neighbor discovery (`lldp on|off`, `lldp-table`): hosts, switches, and
@@ -452,9 +453,12 @@ A tagged frame serializes as `[dst][src][0x8100][TCI][inner EtherType][payload]`
   affected BPDU state, flushes the MAC table, and re-runs the election, so the tree
   re-converges over the alternate path.
 - Periodic Hello BPDUs refresh the topology; Max-Age expires stale neighbor info.
-- `set-stp-mode <switch> rstp` selects a rapid (immediate-forwarding) mode. This is
-  an RSTP-style subset (rapid transition + version-2 BPDUs), not full 802.1w
-  proposal/agreement.
+- `set-stp-mode <switch> rstp` enables IEEE 802.1w RSTP: version-2 BPDUs carry
+  port-role/proposal/agreement/topology-change flags, superior proposals
+  synchronize other ports, designated ports move to forwarding on agreement,
+  and topology changes flush the MAC table (with a short fallback when no RSTP
+  peer answers). Existing forwarding ports are left alone so steady-state
+  topologies do not churn.
 - BPDUs ride a private EtherType (`0x8E01`) instead of the real LLC/SNAP
   encapsulation.
 
@@ -813,7 +817,7 @@ vrf-status <router>
 set-vlan   <dev:idx> <vid>                     # access port in VLAN <vid>
 set-trunk  <dev:idx> [native-vid]              # 802.1Q trunk (tagged); native default 1
 set-stp    <switch> on|off                     # enable/disable spanning tree
-set-stp-mode <switch> stp|rstp                 # RSTP-style rapid mode
+set-stp-mode <switch> stp|rstp                 # 802.1D STP or 802.1w RSTP
 set-stp-portfast <switch> <dev:idx> on|off     # edge port immediate forwarding
 set-stp-bpdu-guard <switch> <dev:idx> on|off|recover  # err-disable on BPDU
 set-bridge <switch> <priority>                 # bridge priority (default 32768)
@@ -1062,7 +1066,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (584 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (590 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -1286,7 +1290,7 @@ Implemented:
 - [x] Makefile build (`make` → `./netsim`)
 - [x] CMake build (`CMakeLists.txt`)
 - [x] Host default gateway — cross-subnet ping through a router
-- [x] Event-throughput benchmark (`bench [n]`; ~5.9M events/s → no pool needed)
+- [x] Event-throughput benchmark (`bench [n]`; ~10M events/s → no pool needed)
 - [x] Regression test suite (`tests/run_tests.sh`)
 - [x] Quality gate: `-Werror`, ASan/UBSan unit tests, deterministic parser fuzzing
 - [x] Bounded resources: router ARP pending cap/timeout, `bench` input clamp
@@ -1296,7 +1300,8 @@ Implemented:
 - [x] CI (gcc/clang matrix) + `.clang-tidy` config
 - [x] STP link-failure reconvergence (`set-link down|up`) with MAC flush
 - [x] Per-port rx/tx/drop counters (`stats <device>`) and drop reasons (`drop-stats`)
-- [x] STP Hello/Max-Age keepalives + RSTP-style rapid mode + ingress SPAN mirroring
+- [x] STP Hello/Max-Age keepalives + 802.1w RSTP (proposal/agreement) + ingress
+      SPAN mirroring
 - [x] STP portfast and BPDU guard (err-disable/recover)
 - [x] LLDP neighbor discovery (chassis/port/TTL TLVs, per-device 30 s interval)
 - [x] VRRP first-hop redundancy with failover, virtual MAC/ARP, and persistence
@@ -1379,10 +1384,9 @@ Planned:
 
 - [ ] TCP: reference-stack capture corpus for offline PCAP conformance (no live
       networking or TAP bridge).
-- [ ] IPv6 OSPFv3, full RSTP.
+- [ ] IPv6 OSPFv3.
 - [ ] Scale/engineering: `--jobs` parallel scenarios, `src/` restructure, CMake
       presets, three-platform CI.
-- [ ] Full IEEE 802.1w proposal/agreement (current RSTP mode is a rapid subset)
 - [ ] clang-tidy enforcement (advisory CI job present; needs tuning / compile DB)
 - [x] Observability: per-port drop-reason breakdown (`drop-stats`)
 - [ ] Event allocator/pool — only if a real workload justifies it (single-thread
