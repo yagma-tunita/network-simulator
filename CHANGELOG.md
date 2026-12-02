@@ -394,4 +394,5 @@ Initial product build.
 - OSPFv3 for IPv6: Hello/adjacency, Database Description, LSR/LSU/LSAck,
   Router/Intra-Area-Prefix LSAs, SPF route installation, per-interface
   area/cost/passive settings, ABR Type 3 summaries, AS-External routes,
-  default-originate, and static/connected redistribution; scene persistence.
+  default-originate, static/connected redistribution, and MaxAge withdrawal;
+  scene persistence.

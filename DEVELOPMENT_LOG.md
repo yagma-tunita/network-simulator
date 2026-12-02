@@ -2757,7 +2757,9 @@ Conventions:
 - SPF computes IPv6 shortest paths and installs OSPFv3 routes with next-hop and
   egress information; connected/static routes keep priority and OSPFv3 routes
   are withdrawn/replaced on convergence. AS-External type 1/2 metrics,
-  default-originate, and connected/static redistribution are supported.
+  default-originate, and connected/static redistribution are supported. Local
+  LSAs that are no longer originated are withdrawn with MaxAge, and received
+  MaxAge LSAs are removed and re-flooded so stale routes disappear.
 - Added `ospf6`, `ospf6-status`, `ospf6-router-id`, `ospf6-area`, `ospf6-cost`,
   `ospf6-passive`, `ospf6-external`, `ospf6-default-originate`, and
   `ospf6-redistribute`; ABRs with multiple areas originate Type 3 summaries.
@@ -2767,8 +2769,8 @@ Conventions:
   scenarios covering routing, link failover, multi-area summaries, save/load,
   AS-External routes, and static redistribution.
 - Tests: 628 unit checks, 167 scenarios plus the Lua suite; Linux/Windows
-  scenario suites and Go tests pass; coverage 57.4% project-only (floor 54%);
-  fuzz 200k iterations clean; soak green; perf 10.4M events/s.
+  scenario suites and Go tests pass; coverage 57.6% project-only (floor 54%);
+  fuzz 200k iterations clean; soak green; perf 11.0M events/s.
 
 ---
 

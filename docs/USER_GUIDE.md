@@ -208,7 +208,7 @@ ospf6-router-id <router> <id>
 ospf6-cost  <router> <dev:idx> <1-65535>
 ospf6-passive <router> <dev:idx> on|off
 ospf6-area  <router> <dev:idx> <area-id>
-ospf6-external <router> <ipv6/prefix> [metric] | clear
+ospf6-external <router> <ipv6/prefix> [metric] [type1|type2] | clear
 ospf6-default-originate <router> on|off [metric] [type1|type2]
 ospf6-redistribute <router> connected|static|off [metric] [type1|type2]
 ospf-router-id <router> <id>

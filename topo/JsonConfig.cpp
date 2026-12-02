@@ -1607,7 +1607,8 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
     if(ospf6Externals && ospf6Externals->type == JVal::Arr)
         for(const auto &v : ospf6Externals->arr)
             cmds.push_back("ospf6-external " + v.S("router") + " " +
-                           v.S("prefix") + " " + Int(v.N("metric", 20)));
+                           v.S("prefix") + " " + Int(v.N("metric", 20)) + " " +
+                           (v.B("type2", true) ? "type2" : "type1"));
 
     if(ospf6 && ospf6->type == JVal::Arr)
         for(const auto &v : ospf6->arr)

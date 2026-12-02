@@ -30,10 +30,15 @@ add-route6 R3 2001:db8:1::/64 2001:db8:23::2
 ospf6-router-id R1 1.1.1.1
 ospf6-router-id R2 2.2.2.2
 ospf6-redistribute R2 static 20 type2
-ospf6-external R2 2001:db8:3::/64 20
+ospf6-external R2 2001:db8:3::/64 20 type1
 ospf6 R1 on
 ospf6 R2 on
 run 200
 ospf6-status R1
+ping6 PC1 2001:db8:3::2
+run 500
+ospf6-redistribute R2 off
+ospf6-external R2 clear
+run 100
 ping6 PC1 2001:db8:3::2
 run 500

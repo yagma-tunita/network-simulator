@@ -203,7 +203,7 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   passive policy, ABR Inter-Area-Prefix summaries, and AS-External routes with
   default-originate and connected/static redistribution (`ospf6-area`,
   `ospf6-cost`, `ospf6-passive`, `ospf6-router-id`, `ospf6-external`,
-  `ospf6-default-originate`, `ospf6-redistribute`).
+  `ospf6-default-originate`, `ospf6-redistribute`) with MaxAge withdrawal.
 - BGP over TCP: configured eBGP neighbors establish active/passive sessions on
   TCP 179, exchange OPEN/KEEPALIVE and UPDATE messages, install selected
   prefixes into the forwarding table, run 30-second keepalive / 90-second hold
@@ -952,7 +952,7 @@ ospf6-status <router>                          # interfaces, neighbors, LSDB, ro
 ospf6-cost <router> <dev:idx> <1-65535>        # interface cost
 ospf6-passive <router> <dev:idx> on|off        # suppress Hellos
 ospf6-area <router> <dev:idx> <area-id>        # per-interface OSPFv3 area
-ospf6-external <router> <ipv6/prefix> [metric] | clear  # AS-External route
+ospf6-external <router> <ipv6/prefix> [metric] [type1|type2] | clear  # AS-External route
 ospf6-default-originate <router> on|off [metric] [type1|type2]
 ospf6-redistribute <router> connected|static|off [metric] [type1|type2]
 bgp        <router> on|off                     # BGP control-plane config

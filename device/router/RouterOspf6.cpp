@@ -432,6 +432,35 @@ void Router::Ospf6HandleLsu(Ospf6Interface &ifc, Port *ingress,
         Ospf6Key key(lsa.header.type, KeyId(lsa.header.linkStateId),
                      KeyId(lsa.header.advRouter));
         auto eit = lsdb.find(key);
+        if(eit != lsdb.end() && eit->second.header.seq > lsa.header.seq)
+            continue;
+
+        if(lsa.header.age >= 3600)
+        {
+            bool had = (eit != lsdb.end());
+            if(had)
+                lsdb.erase(eit);
+            if(lsa.header.type == Ospf6Packet::AsExternalLsa)
+            {
+                for(auto &ar : ospf6Lsdb)
+                {
+                    if(ar.first == ifc.area)
+                        continue;
+                    if(ar.second.erase(key) != 0)
+                        had = true;
+                    Ospf6Flood(ar.first, lsa, nullptr);
+                }
+                Ospf6Flood(ifc.area, lsa, ingress);
+            }
+            else
+            {
+                Ospf6Flood(ifc.area, lsa, ingress);
+            }
+            if(had)
+                changed = true;
+            continue;
+        }
+
         if(eit != lsdb.end() && eit->second.header.seq >= lsa.header.seq)
             continue;
         if(eit == lsdb.end() && lsdb.size() >= kMaxOspf6Lsas)
@@ -591,6 +620,13 @@ void Router::Ospf6Originate()
     for(const Ospf6Interface &ifc : ospf6Ifaces)
         areas.insert(ifc.area);
 
+    std::map<uint32_t, std::vector<Ospf6Lsa>> oldOwn;
+    for(const auto &area : ospf6Lsdb)
+        for(const auto &kv : area.second)
+            if(kv.second.header.advRouter.value == ospf6RouterId)
+                oldOwn[area.first].push_back(kv.second);
+    std::map<uint32_t, std::set<Ospf6Key>> newKeys;
+
     for(uint32_t area : areas)
     {
         Ospf6Lsa r = Ospf6BuildRouterLsa(area);
@@ -601,6 +637,8 @@ void Router::Ospf6Originate()
                     KeyId(p.header.advRouter));
         ospf6Lsdb[area][rk] = r;
         ospf6Lsdb[area][pk] = p;
+        newKeys[area].insert(rk);
+        newKeys[area].insert(pk);
         Ospf6Flood(area, r, nullptr);
         Ospf6Flood(area, p, nullptr);
     }
@@ -663,6 +701,7 @@ void Router::Ospf6Originate()
             Ospf6Key sk(s.header.type, KeyId(s.header.linkStateId),
                         KeyId(s.header.advRouter));
             ospf6Lsdb[area][sk] = s;
+            newKeys[area].insert(sk);
             Ospf6Flood(area, s, nullptr);
         }
     }
@@ -716,7 +755,25 @@ void Router::Ospf6Originate()
             Ospf6Key sk(s.header.type, KeyId(s.header.linkStateId),
                         KeyId(s.header.advRouter));
             ospf6Lsdb[area][sk] = s;
+            newKeys[area].insert(sk);
             Ospf6Flood(area, s, nullptr);
+        }
+    }
+
+    for(const auto &area : oldOwn)
+    {
+        for(const Ospf6Lsa &lsa : area.second)
+        {
+            Ospf6Key key(lsa.header.type, KeyId(lsa.header.linkStateId),
+                         KeyId(lsa.header.advRouter));
+            auto nit = newKeys.find(area.first);
+            if(nit != newKeys.end() && nit->second.count(key))
+                continue;
+            Ospf6Lsa w = lsa;
+            w.header.seq = ++ospf6Seq;
+            w.header.age = 3600;
+            Ospf6Flood(area.first, w, nullptr);
+            ospf6Lsdb[area.first].erase(key);
         }
     }
 }

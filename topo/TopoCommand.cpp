@@ -3057,8 +3057,8 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
     }
     else if (cmd == "ospf6-external")
     {
-        if (t.size() < 3 || t.size() > 4)
-            throw std::invalid_argument("ospf6-external <router> <ipv6/prefix> [metric] | clear");
+        if (t.size() < 3 || t.size() > 5)
+            throw std::invalid_argument("ospf6-external <router> <ipv6/prefix> [metric] [type1|type2] | clear");
         Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
         if (!r)
             throw std::invalid_argument("'" + t[1] + "' is not a router");
@@ -3073,12 +3073,18 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                 throw std::invalid_argument("invalid IPv6 external prefix");
             Router::Ospf6External e;
             e.dst = dst;
-            if (t.size() == 4)
+            if (t.size() >= 4)
             {
                 int metric = std::stoi(t[3]);
                 if (metric < 0 || metric > 0xFFFFFF)
                     throw std::invalid_argument("ospf6 metric out of range");
                 e.metric = uint32_t(metric);
+            }
+            if (t.size() >= 5)
+            {
+                if (t[4] != "type1" && t[4] != "type2")
+                    throw std::invalid_argument("ospf6 external type must be type1 or type2");
+                e.type2 = (t[4] == "type2");
             }
             r->ospf6Externals.push_back(e);
         }
