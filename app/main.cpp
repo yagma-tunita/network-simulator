@@ -167,7 +167,7 @@ static void RunInteractive(CommandContext &ctx)
     LineEditor::LoadHistory(hist);
     LineEditor::SetCompleter([&ctx](const std::string &buffer) {
         static const char *cmds[] = {
-            "add-device", "add-port", "connect", "add-route", "add-route6", "pbr", "pbr-status", "set-vlan", "set-trunk", "set-stp", "set-stp-mode", "set-stp-portfast", "set-stp-bpdu-guard", "set-bridge", "stp-status", "span", "lldp", "lldp-table", "snmp", "snmp-status", "snmp-get", "ra", "ra-status", "slaac", "vrrp", "vrrp-status", "lacp", "lacp-status", "port-security", "storm-control", "port-security-status", "dhcp-snooping", "arp-inspection", "dhcp-snooping-status",
+            "add-device", "add-port", "connect", "add-route", "add-route6", "pbr", "pbr-status", "mroute", "mroute-status", "set-vlan", "set-trunk", "set-stp", "set-stp-mode", "set-stp-portfast", "set-stp-bpdu-guard", "set-bridge", "stp-status", "span", "lldp", "lldp-table", "snmp", "snmp-status", "snmp-get", "ra", "ra-status", "slaac", "vrrp", "vrrp-status", "lacp", "lacp-status", "port-security", "storm-control", "port-security-status", "dhcp-snooping", "arp-inspection", "dhcp-snooping-status",
             "set-link", "stats", "remove-device", "remove-port", "disconnect",
             "rename-device", "set-ip", "state", "set-gateway", "set-gateway6", "arp", "ping",
             "run", "wait", "step", "trace", "lookup", "bench", "pcap", "save", "load",

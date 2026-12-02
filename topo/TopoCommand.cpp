@@ -368,6 +368,65 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                       << " next=" << rule.nextHop.ToString() << "\n";
         }
     }
+    else if (cmd == "mroute")
+    {
+        if (t.size() < 2)
+            throw std::invalid_argument("mroute <router> ...");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t.size() == 3 && t[2] == "clear")
+        {
+            r->mroutes.clear();
+            return;
+        }
+        if (t.size() < 5)
+            throw std::invalid_argument("mroute <router> <group> <in-dev:idx> <out-dev:idx...> | clear");
+        Ipv4 group(t[2]);
+        if ((group.value & 0xF0000000u) != 0xE0000000u)
+            throw std::invalid_argument("mroute group must be 224.0.0.0/4");
+        auto inRef = ParsePortRef(t[3]);
+        if (inRef.first != t[1] || inRef.second >= r->portList.size())
+            throw std::invalid_argument("mroute input port must belong to the router");
+        Mroute mr;
+        mr.in = r->portList[inRef.second];
+        for (std::size_t i = 4; i < t.size(); ++i)
+        {
+            auto ref = ParsePortRef(t[i]);
+            if (ref.first != t[1] || ref.second >= r->portList.size())
+                throw std::invalid_argument("mroute output port must belong to the router");
+            Port *p = r->portList[ref.second];
+            if (p != mr.in)
+                mr.out.push_back(p);
+        }
+        r->mroutes[group] = mr;
+    }
+    else if (cmd == "mroute-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("mroute-status <router>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        std::cout << "mroute " << t[1] << ":\n";
+        for (const auto &kv : r->mroutes)
+        {
+            std::size_t inIdx = 0;
+            for (std::size_t i = 0; i < r->portList.size(); ++i)
+                if (r->portList[i] == kv.second.in) { inIdx = i; break; }
+            std::cout << "  " << kv.first.ToString() << " in=p" << inIdx
+                      << " out=";
+            for (std::size_t i = 0; i < kv.second.out.size(); ++i)
+            {
+                std::size_t outIdx = 0;
+                for (std::size_t j = 0; j < r->portList.size(); ++j)
+                    if (r->portList[j] == kv.second.out[i]) { outIdx = j; break; }
+                if (i) std::cout << ",";
+                std::cout << "p" << outIdx;
+            }
+            std::cout << "\n";
+        }
+    }
     else if (cmd == "set-vlan")
     {
         if (t.size() != 3)

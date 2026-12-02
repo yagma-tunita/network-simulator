@@ -922,6 +922,40 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     }
     out << "],\n";
 
+    out << "  \"mroute\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r) continue;
+        for(const auto &mv : r->mroutes)
+        {
+            auto inIt = pmap.find(mv.second.in);
+            if(inIt == pmap.end())
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"group\":" << Quote(mv.first.ToString())
+                << ",\"in\":" << Quote(inIt->second.first + ":" +
+                                       std::to_string(inIt->second.second))
+                << ",\"out\":[";
+            bool of = true;
+            for(Port *p : mv.second.out)
+            {
+                auto pit = pmap.find(p);
+                if(pit == pmap.end())
+                    continue;
+                if(!of) out << ",";
+                of = false;
+                out << Quote(pit->second.first + ":" +
+                             std::to_string(pit->second.second));
+            }
+            out << "]}";
+        }
+    }
+    out << "],\n";
+
     out << "  \"qosMarks\": [";
     first = true;
     for(const auto &kv : topo.devices)
@@ -1247,6 +1281,20 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
             cmds.push_back("pbr " + p.S("router") + " " + p.S("src") + " " +
                            p.S("dst") + " " + Int(p.N("proto")) + " " +
                            p.S("next"));
+
+    const JVal *mroute = root.Get("mroute");
+    if(mroute && mroute->type == JVal::Arr)
+        for(const auto &m : mroute->arr)
+        {
+            std::string cmd = "mroute " + m.S("router") + " " +
+                              m.S("group") + " " + m.S("in");
+            const JVal *outs = m.Get("out");
+            if(outs && outs->type == JVal::Arr)
+                for(const auto &o : outs->arr)
+                    if(o.type == JVal::Str)
+                        cmd += " " + o.str;
+            cmds.push_back(cmd);
+        }
 
     const JVal *qosMarks = root.Get("qosMarks");
     if(qosMarks && qosMarks->type == JVal::Arr)

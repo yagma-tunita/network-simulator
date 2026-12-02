@@ -124,6 +124,8 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   `qos-status`), carried in the IPv4 TOS byte and visible to receivers.
 - IPv4 multicast host groups (`igmp-join`/`igmp-leave`, `multicast-send`) with
   IGMPv2 snooping switches that prune multicast flooding to member ports.
+- Static multicast routing (`mroute`): routers forward joined multicast groups
+  from an input interface to explicit output interfaces.
 - Real TCP service and client (`tcp-listen`/`tcp-connect`): three-way handshake,
   sequence/ACK, out-of-order reassembly, RTT-based RTO with oldest-unacked
   retransmission, RST (including resets for unmatched segments), basic
@@ -844,6 +846,8 @@ igmp-join  <device> <group>                    # join a multicast group
 igmp-leave <device> <group>                    # leave a multicast group
 igmp-snooping <switch> on|off                  # prune multicast flooding
 igmp-status <switch>                           # group-to-port memberships
+mroute     <router> <group> <in-dev:idx> <out-dev:idx...> | clear
+mroute-status <router>
 tcp-listen <device> on|off [port]              # real TCP echo service
 tcp-connect <device> <ip> <port> [text...]     # real TCP client
 tcp-send   <device> <text...>                  # send on an established connection
@@ -1037,7 +1041,7 @@ runaway scripts. `--no-lua` disables Lua entirely.
 - `pcap <file>` captures every frame transmitted on a link into a standard pcap
   file (Ethernet link type); `pcap off` stops and reports the frame count.
 - `save <file.yn>` exports the scene (devices, ports incl. IPv6 addresses, links,
-  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP/DHCPv6, IGMP snooping/groups, PBR, QoS mark/remark/police/shape/priority, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config incl. aggregates) to a `.yn` file;
+  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP/DHCPv6, IGMP snooping/groups, mroute, PBR, QoS mark/remark/police/shape/priority, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config incl. aggregates) to a `.yn` file;
   `load` replays it. Scenes may
   also carry an optional `layout` array (ignored by the CLI). See `tests/config.yn`.
 - `run [duration]` advances at most `duration` time units (default 1000) or until
@@ -1305,6 +1309,7 @@ Implemented:
       `traceroute`, and topology `export dot|svg`
 - [x] UDP datagrams + host echo service; `map` and `generate tree` for scale
 - [x] IGMPv2 host groups and IGMP snooping multicast pruning
+- [x] Static multicast routing (`mroute`) with input/output interface lists
 - [x] Experimental `tcp-lite` (NOT TCP); ACLs; `help <command>`; link impairment;
       TCP checksum/options groundwork
 - [x] Real TCP stack exposed: handshake, data, RTO retransmission, FIN/TIME_WAIT,

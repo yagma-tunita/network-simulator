@@ -2672,6 +2672,24 @@ Conventions:
 
 ---
 
+## Phase 164 — Static multicast routing (2026-11-30)
+
+- Added `mroute <router> <group> <in-dev:idx> <out-dev:idx...> | clear` and
+  `mroute-status`.
+- Routers forward IPv4 multicast only when the ingress port matches the static
+  input interface, decrement TTL, and emit the frame to the listed output
+  interfaces with the derived multicast MAC.
+- `multicast-send` now uses a routable TTL (64); IGMP reports remain TTL 1.
+- Mroute entries persist in the scene and are keyed by group for constant-time
+  lookup; non-multicast traffic is unaffected.
+- Added the `mroute` scenario (host join, routed multicast, save/load,
+  `mroute-status`).
+- Tests: 584 unit checks, 161 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 57.4% project-only (floor 54%);
+  soak and perf green; build artifacts preserved.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

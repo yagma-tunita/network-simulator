@@ -131,6 +131,12 @@ struct QosQueue
     std::deque<FramePtr> low;
 };
 
+struct Mroute
+{
+    Port *in = nullptr;
+    std::vector<Port *> out;
+};
+
 struct VrrpGroup
 {
     enum State : uint8_t { Init = 0, Backup = 1, Master = 2 };
@@ -379,6 +385,7 @@ struct Router : Device
     std::map<Ipv4, bool> bgpShutdown;
     std::map<Ipv4, bool> bgpRrClients;
     std::vector<PbrRule> pbrRules;
+    std::map<Ipv4, Mroute> mroutes;
     std::map<Port *, QosQueue> qosQueues;
     bool qosEventPending = false;
     uint64_t qosGen = 0;

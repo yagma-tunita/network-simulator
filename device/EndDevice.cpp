@@ -2093,7 +2093,7 @@ void EndDevice::SendMulticast(Ipv4 group, uint16_t dstPort,
     d.dstPort = dstPort;
     d.payload.assign(payload.begin(), payload.end());
     IpPacket pkt(egress->ip, group, IpPacket::kUdp, d.ToBytes());
-    pkt.ttl = 1;
+    pkt.ttl = 64;
     egress->Send(std::make_shared<const EthernetFrame>(
         MulticastMac(group), egress->mac, EthernetFrame::kIPv4, pkt.ToBytes()));
 }

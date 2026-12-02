@@ -259,6 +259,8 @@ namespace
             { "add-route6", "add-route6 <router> <dst6/prefix> <next-hop-ip6>" },
             { "pbr", "pbr <router> <src/p> <dst/p> <proto|any> <next-hop> | pbr <router> clear" },
             { "pbr-status", "pbr-status <router>" },
+            { "mroute", "mroute <router> <group> <in-dev:idx> <out-dev:idx...> | clear" },
+            { "mroute-status", "mroute-status <router>" },
             { "set-vlan", "set-vlan <dev:idx> <vid>" },
             { "set-trunk", "set-trunk <dev:idx> [native-vid]" },
             { "set-stp", "set-stp <switch> on|off" },
@@ -657,6 +659,8 @@ void PrintHelp()
         "  add-route6 <router> <dst6/prefix> <next-hop-ip6>\n"
         "  pbr        <router> <src/p> <dst/p> <proto|any> <next-hop> | clear\n"
         "  pbr-status <router>\n"
+        "  mroute     <router> <group> <in-dev:idx> <out-dev:idx...> | clear\n"
+        "  mroute-status <router>\n"
         "  arp        <device> <target-ip>\n"
         "  ping       <device> <target-ip> [ttl]\n"
         "  ping6      <device> <ipv6>\n"

@@ -147,6 +147,9 @@ Initial product build.
 - BGP aggregate-address (`bgp-aggregate`): advertises a covering prefix when a
   contributing local/learned path exists and optional `summary-only`
   suppression, persisted in scenes (`bgp_aggregate`).
+- Static multicast routing (`mroute`): group-based input/output interface
+  forwarding with TTL handling, status, persistence, and routed multicast
+  delivery (`mroute`).
 - BGP wire-codec groundwork: OPEN/UPDATE/KEEPALIVE/NOTIFICATION, IPv4
   NLRI/withdrawals, and AS_PATH/NEXT_HOP/LOCAL_PREF/MED path attributes.
 - BGP control-plane groundwork: local AS/router ID, neighbors, advertised

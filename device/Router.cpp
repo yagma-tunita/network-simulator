@@ -29,6 +29,14 @@ namespace
         const char *Name() const override { return "rip-tick"; }
     };
 
+    Mac Ipv4MulticastMac(const Ipv4 &ip)
+    {
+        return Mac(0x01, 0x00, 0x5e,
+                   uint8_t((ip.value >> 16) & 0x7F),
+                   uint8_t((ip.value >> 8) & 0xFF),
+                   uint8_t(ip.value & 0xFF));
+    }
+
 
 
     uint8_t PrefixFromMask(const Ipv4 &mask)
@@ -947,6 +955,28 @@ void Router::OnFrame(Port *port, FramePtr frame)
     }
 
     ApplyNatIngress(port, pkt);
+
+    if((pkt.dstIp.value & 0xF0000000u) == 0xE0000000u)
+    {
+        auto mit = mroutes.find(pkt.dstIp);
+        if(mit == mroutes.end() || mit->second.in != port)
+        {
+            port->CountDrop(DropReason::NoRoute);
+            return;
+        }
+        if(pkt.ttl <= 1)
+        {
+            port->CountDrop(DropReason::Ttl);
+            return;
+        }
+        pkt.DecTtl();
+        Mac mac = Ipv4MulticastMac(pkt.dstIp);
+        for(Port *out : mit->second.out)
+            if(out && out != port)
+                out->Send(std::make_shared<const EthernetFrame>(
+                    mac, out->mac, EthernetFrame::kIPv4, pkt.ToBytes()));
+        return;
+    }
 
     VrrpGroup *vipGroup = nullptr;
     if(!IsMyIp(pkt.dstIp) && pkt.protocol == IpPacket::kIcmp)
