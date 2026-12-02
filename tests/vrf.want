@@ -1,0 +1,2 @@
+ping reply from 10.0.1.1 seq=1 time=8
+icmp unreachable from 10.0.2.254

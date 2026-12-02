@@ -150,6 +150,9 @@ Initial product build.
 - Static multicast routing (`mroute`): group-based input/output interface
   forwarding with TTL handling, status, persistence, and routed multicast
   delivery (`mroute`).
+- VRF-lite (`vrf`/`vrf-route`/`vrf-status`): per-interface VRF assignment with
+  separate connected/static route tables and VRF-scoped egress lookup
+  (`vrf`).
 - BGP wire-codec groundwork: OPEN/UPDATE/KEEPALIVE/NOTIFICATION, IPv4
   NLRI/withdrawals, and AS_PATH/NEXT_HOP/LOCAL_PREF/MED path attributes.
 - BGP control-plane groundwork: local AS/router ID, neighbors, advertised

@@ -956,6 +956,62 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     }
     out << "],\n";
 
+    out << "  \"vrfs\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r) continue;
+        for(const auto &v : r->vrfStatic)
+        {
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"name\":" << Quote(v.first) << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"vrfPorts\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r) continue;
+        for(const auto &v : r->portVrf)
+        {
+            auto pit = pmap.find(v.first);
+            if(pit == pmap.end())
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"port\":" << Quote(pit->second.first + ":" +
+                                         std::to_string(pit->second.second))
+                << ",\"name\":" << Quote(v.second) << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"vrfRoutes\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r) continue;
+        for(const auto &v : r->vrfStatic)
+            for(const Route &rt : v.second)
+            {
+                if(!first) out << ",";
+                first = false;
+                out << "{\"router\":" << Quote(kv.first)
+                    << ",\"vrf\":" << Quote(v.first)
+                    << ",\"dst\":" << Quote(rt.dst.ToString())
+                    << ",\"next\":" << Quote(rt.nextHop.ToString()) << "}";
+            }
+    }
+    out << "],\n";
+
     out << "  \"qosMarks\": [";
     first = true;
     for(const auto &kv : topo.devices)
@@ -1295,6 +1351,23 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
                         cmd += " " + o.str;
             cmds.push_back(cmd);
         }
+
+    const JVal *vrfs = root.Get("vrfs");
+    if(vrfs && vrfs->type == JVal::Arr)
+        for(const auto &v : vrfs->arr)
+            cmds.push_back("vrf " + v.S("router") + " create " + v.S("name"));
+
+    const JVal *vrfPorts = root.Get("vrfPorts");
+    if(vrfPorts && vrfPorts->type == JVal::Arr)
+        for(const auto &v : vrfPorts->arr)
+            cmds.push_back("vrf " + v.S("router") + " " + v.S("port") + " " +
+                           v.S("name"));
+
+    const JVal *vrfRoutes = root.Get("vrfRoutes");
+    if(vrfRoutes && vrfRoutes->type == JVal::Arr)
+        for(const auto &v : vrfRoutes->arr)
+            cmds.push_back("vrf-route " + v.S("router") + " " + v.S("vrf") +
+                           " " + v.S("dst") + " " + v.S("next"));
 
     const JVal *qosMarks = root.Get("qosMarks");
     if(qosMarks && qosMarks->type == JVal::Arr)

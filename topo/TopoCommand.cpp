@@ -427,6 +427,63 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             std::cout << "\n";
         }
     }
+    else if (cmd == "vrf")
+    {
+        if (t.size() < 2)
+            throw std::invalid_argument("vrf <router> ...");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t.size() == 4 && t[2] == "create")
+        {
+            r->vrfStatic[t[3]];
+            r->RebuildVrfTables();
+            return;
+        }
+        if (t.size() != 4)
+            throw std::invalid_argument("vrf <router> create <name> | vrf <router> <dev:idx> <name|default>");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= r->portList.size())
+            throw std::invalid_argument("vrf port must belong to the router");
+        Port *port = r->portList[ref.second];
+        if (t[3] == "default")
+            r->portVrf.erase(port);
+        else
+            r->portVrf[port] = t[3];
+        r->RebuildVrfTables();
+    }
+    else if (cmd == "vrf-route")
+    {
+        if (t.size() != 5)
+            throw std::invalid_argument("vrf-route <router> <vrf> <dst/p> <next-hop>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        r->vrfStatic[t[2]].push_back(Route(Ipv4Subnet(t[3]), Ipv4(t[4]), false));
+        r->RebuildVrfTables();
+    }
+    else if (cmd == "vrf-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("vrf-status <router>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        std::cout << "vrf " << t[1] << ":\n";
+        for (const auto &kv : r->portVrf)
+        {
+            std::size_t idx = 0;
+            for (std::size_t i = 0; i < r->portList.size(); ++i)
+                if (r->portList[i] == kv.first) { idx = i; break; }
+            std::cout << "  p" << idx << " vrf=" << kv.second << "\n";
+        }
+        for (const auto &kv : r->vrfStatic)
+        {
+            for (const Route &rt : kv.second)
+                std::cout << "  route " << kv.first << " " << rt.dst.ToString()
+                          << " -> " << rt.nextHop.ToString() << "\n";
+        }
+    }
     else if (cmd == "set-vlan")
     {
         if (t.size() != 3)

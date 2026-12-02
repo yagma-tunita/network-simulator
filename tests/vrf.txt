@@ -1,0 +1,29 @@
+add-device PC1 end
+add-device PC2 end
+add-device PC3 end
+add-device R1 router
+add-port PC1 aa:aa:aa:aa:aa:01 10.0.0.1/24
+add-port PC2 aa:aa:aa:aa:aa:02 10.0.1.1/24
+add-port PC3 aa:aa:aa:aa:aa:03 10.0.2.1/24
+add-port R1 aa:00:00:00:00:01 10.0.0.254/24
+add-port R1 aa:00:00:00:00:02 10.0.1.254/24
+add-port R1 aa:00:00:00:00:03 10.0.2.254/24
+connect PC1:0 R1:0
+connect PC2:0 R1:1
+connect PC3:0 R1:2
+set-gateway PC1 10.0.0.254
+set-gateway PC2 10.0.1.254
+set-gateway PC3 10.0.2.254
+vrf R1 create A
+vrf R1 create B
+vrf R1 R1:0 A
+vrf R1 R1:1 A
+vrf R1 R1:2 B
+save tests/netsim_vrf_saved.yn
+new
+load tests/netsim_vrf_saved.yn
+ping PC1 10.0.1.1
+run 200
+ping PC3 10.0.0.1
+run 200
+vrf-status R1

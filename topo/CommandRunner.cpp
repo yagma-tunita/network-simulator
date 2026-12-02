@@ -261,6 +261,9 @@ namespace
             { "pbr-status", "pbr-status <router>" },
             { "mroute", "mroute <router> <group> <in-dev:idx> <out-dev:idx...> | clear" },
             { "mroute-status", "mroute-status <router>" },
+            { "vrf", "vrf <router> create <name> | vrf <router> <dev:idx> <name|default>" },
+            { "vrf-route", "vrf-route <router> <vrf> <dst/p> <next-hop>" },
+            { "vrf-status", "vrf-status <router>" },
             { "set-vlan", "set-vlan <dev:idx> <vid>" },
             { "set-trunk", "set-trunk <dev:idx> [native-vid]" },
             { "set-stp", "set-stp <switch> on|off" },
@@ -661,6 +664,9 @@ void PrintHelp()
         "  pbr-status <router>\n"
         "  mroute     <router> <group> <in-dev:idx> <out-dev:idx...> | clear\n"
         "  mroute-status <router>\n"
+        "  vrf        <router> create <name> | <dev:idx> <name|default>\n"
+        "  vrf-route  <router> <vrf> <dst/p> <next-hop>\n"
+        "  vrf-status <router>\n"
         "  arp        <device> <target-ip>\n"
         "  ping       <device> <target-ip> [ttl]\n"
         "  ping6      <device> <ipv6>\n"

@@ -56,7 +56,8 @@ are propagated to other eBGP peers, and iBGP route reflection uses
 targets use \fBbgp-community\fR/\fBbgp-route-target\fR; aggregates use
 \fBbgp-aggregate\fR. Router
 \fBacl\fR/\fBacl6\fR rules, \fBset-link ... loss|dup|jitter|mtu|clear\fR impairment,
-policy-based routing (\fBpbr\fR/\fBpbr-status\fR),
+policy-based routing (\fBpbr\fR/\fBpbr-status\fR), VRF-lite
+(\fBvrf\fR/\fBvrf-route\fR/\fBvrf-status\fR),
 \fBspan\fR ingress port mirroring, LLDP discovery (\fBlldp\fR/\fBlldp-table\fR),
 VRRP first-hop redundancy (\fBvrrp\fR/\fBvrrp-status\fR),
 switch port security and storm control
@@ -107,7 +108,7 @@ Run a scene or script file.
 .SH FILES
 .TP
 .I *.yn
-Scene file (JSON) with devices, ports, IPv4/IPv6 addresses, links, STP/routing/gateway/ACL/NAT/SPAN/LLDP/SNMP/RA/SLAAC/VRRP/LACP/DHCP/DHCPv6/snooping/IGMP/PBR/QoS/security/BGP settings, and an
+Scene file (JSON) with devices, ports, IPv4/IPv6 addresses, links, STP/routing/gateway/ACL/NAT/SPAN/LLDP/SNMP/RA/SLAAC/VRRP/LACP/DHCP/DHCPv6/IGMP/PBR/VRF/QoS/security/BGP settings, and an
 optional layout array (ignored by the CLI).
 .TP
 .I *.txt

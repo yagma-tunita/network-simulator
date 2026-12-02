@@ -285,6 +285,9 @@ struct Router : Device
 
     ArpAgent arp;
     std::vector<Route> routeTable;
+    std::map<Port *, std::string> portVrf;
+    std::map<std::string, std::vector<Route>> vrfStatic;
+    std::map<std::string, std::vector<Route>> vrfTables;
     std::vector<Ipv6Route> route6;
     std::map<Ipv6, Mac> nd6Cache;
     std::map<Ipv6, std::vector<Pending6>> pending6;
@@ -549,10 +552,14 @@ struct Router : Device
     void AddRoute6(const Ipv6Subnet &dst, const Ipv6 &nextHop, bool direct,
                    Port *p = nullptr);
     const Route* FindRoute(const Ipv4 &dstip) const;
+    const Route* FindRouteIn(const std::string &vrf,
+                             const Ipv4 &dstip) const;
     const Ipv6Route* FindRoute6(const Ipv6 &dstip) const;
     Port* PortForIpv6NextHop(const Ipv6 &ip) const;
     void RebuildConnected6();
     Port* PortForNextHop(const Ipv4 &ip);
+    Port* PortForNextHopIn(const std::string &vrf, const Ipv4 &ip);
+    void RebuildVrfTables();
     void RebuildConnected();
 
     void AddPort(Port* p) override;

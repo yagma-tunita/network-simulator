@@ -82,6 +82,8 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   MAC-header rewrite, and automatic connected routes per configured port.
 - Policy-based routing (`pbr`): ordered source/destination/protocol match rules
   override the destination route table with an explicit next hop.
+- VRF-lite (`vrf`, `vrf-route`): interface-to-VRF assignment with separate
+  connected/static route tables and VRF-scoped egress lookup.
 - Shared ARP agent for hosts and routers (time-based cache aging + request/reply).
 - VLAN: port-based isolation on access ports plus 802.1Q trunk tagging across
   switches, carried in a real TPID/TCI header on the frame.
@@ -804,6 +806,9 @@ connect    <dev:idx> <dev:idx> [delay]         # e.g. connect PC1:0 SW1:0
 add-route  <router> <dst/p> <next-hop-ip>      # static routes (connected auto)
 pbr        <router> <src/p> <dst/p> <proto|any> <next-hop> | clear
 pbr-status <router>                            # ordered policy rules
+vrf        <router> create <name> | <dev:idx> <name|default>
+vrf-route  <router> <vrf> <dst/p> <next-hop>
+vrf-status <router>
 set-vlan   <dev:idx> <vid>                     # access port in VLAN <vid>
 set-trunk  <dev:idx> [native-vid]              # 802.1Q trunk (tagged); native default 1
 set-stp    <switch> on|off                     # enable/disable spanning tree
@@ -1041,7 +1046,7 @@ runaway scripts. `--no-lua` disables Lua entirely.
 - `pcap <file>` captures every frame transmitted on a link into a standard pcap
   file (Ethernet link type); `pcap off` stops and reports the frame count.
 - `save <file.yn>` exports the scene (devices, ports incl. IPv6 addresses, links,
-  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP/DHCPv6, IGMP snooping/groups, mroute, PBR, QoS mark/remark/police/shape/priority, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config incl. aggregates) to a `.yn` file;
+  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP/DHCPv6, IGMP snooping/groups, mroute, PBR, VRF, QoS mark/remark/police/shape/priority, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config incl. aggregates) to a `.yn` file;
   `load` replays it. Scenes may
   also carry an optional `layout` array (ignored by the CLI). See `tests/config.yn`.
 - `run [duration]` advances at most `duration` time units (default 1000) or until
@@ -1262,6 +1267,7 @@ Implemented:
 - [x] Router (longest-prefix routing, TTL, next-hop ARP, MAC rewrite,
       automatic connected routes)
 - [x] Policy-based routing (`pbr`) with ordered match rules
+- [x] VRF-lite with per-interface VRFs and separate static route tables
 - [x] Shared `ArpAgent` (time-aged ARP cache)
 - [x] Shared `Aging` helper (`core/Aging.hpp`)
 - [x] Router: ARP pending-packet queue (hold until the next hop resolves)

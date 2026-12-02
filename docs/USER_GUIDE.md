@@ -73,6 +73,9 @@ connect    <dev:idx> <dev:idx> [delay]
 add-route  <router> <dst/p> <next-hop-ip>
 pbr        <router> <src/p> <dst/p> <proto|any> <next-hop> | clear
 pbr-status <router>
+vrf        <router> create <name> | <dev:idx> <name|default>
+vrf-route  <router> <vrf> <dst/p> <next-hop>
+vrf-status <router>
 add-route6 <router> <dst6/prefix> <next-hop-ip6>
 set-gateway <device> <gw-ip>
 set-gateway6 <device> <gw-ipv6>
@@ -279,6 +282,9 @@ host's gateway to the router interface, then `ping PC1 192.168.2.1`.
 `pbr R1 192.168.1.0/24 192.168.2.0/24 any 10.0.13.3` sends matching traffic to
 an explicit next hop before the destination route table; `pbr-status R1` lists
 ordered rules and `pbr R1 clear` removes them.
+VRF-lite: `vrf R1 create A`, `vrf R1 R1:0 A`, and
+`vrf-route R1 A 10.0.1.0/24 10.0.0.2` keep connected/static lookup separate
+from the default table; `vrf-status R1` lists assignments and routes.
 
 **STP.** Connect three switches in a triangle, `set-stp` on, `run`, then ping: one
 link is blocked and traffic still flows. `set-link SW3:1 down` and `run` to watch
@@ -438,8 +444,9 @@ for IPv6. `help <command>` prints one command's usage.
   IPv6 routes, NDP neighbor caches, LLDP neighbors, and VRRP groups.
 - `save`/`load` persists ports, IPv4/IPv6 addresses, links, routes, gateways,
   ACLs, NAT, SPAN, LLDP, SNMP, OSPF virtual links, VRRP, LACP, RA/SLAAC,
-  DHCP snooping, IGMP snooping/groups, mroute, PBR, QoS mark/remark/police/shape/priority,
-  port security/storm control, and BGP configuration (including aggregates).
+  DHCP snooping, IGMP snooping/groups, mroute, PBR, VRF,
+  QoS mark/remark/police/shape/priority, port security/storm control, and BGP
+  configuration (including aggregates).
 - `--json <file>` emits NDJSON (one record per command plus a final `summary`).
 - `--log <file>` also writes those JSON records to a file.
 - Exit codes: `0` success, `1` runtime/script error, `2` usage error.

@@ -2690,6 +2690,23 @@ Conventions:
 
 ---
 
+## Phase 165 — VRF-lite static routing (2026-12-02)
+
+- Added `vrf <router> create <name>`, `vrf <router> <dev:idx> <name|default>`,
+  `vrf-route <router> <vrf> <dst/p> <next-hop>`, and `vrf-status`.
+- Each VRF has a separate connected + static route table; ingress traffic uses
+  the ingress port's VRF for route lookup and VRF-scoped egress selection.
+- The default VRF keeps the existing route table/trie path; configured VRFs use
+  small per-VRF tables, so non-VRF forwarding adds no overhead.
+- VRF names, assignments, and static routes persist in scenes.
+- Added the `vrf` scenario (VRF isolation, save/load, in-VRF ping succeeds,
+  cross-VRF ping is unreachable).
+- Tests: 584 unit checks, 162 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 57.3% project-only (floor 54%);
+  soak and perf green; build artifacts preserved.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

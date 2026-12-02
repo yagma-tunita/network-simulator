@@ -65,6 +65,33 @@ void Router::AddPort(Port *p)
         AddRoute(p->subnet, Ipv4::Any(), true);
     if(p->hasIp6)
         AddRoute6(Ipv6Subnet(p->ip6, p->prefix6), Ipv6(), true, p);
+    RebuildVrfTables();
+}
+
+void Router::RebuildVrfTables()
+{
+    vrfTables.clear();
+    std::set<std::string> names;
+    for(const auto &kv : vrfStatic)
+        names.insert(kv.first);
+    for(const auto &kv : portVrf)
+        if(!kv.second.empty())
+            names.insert(kv.second);
+
+    for(const std::string &name : names)
+    {
+        std::vector<Route> &table = vrfTables[name];
+        auto sit = vrfStatic.find(name);
+        if(sit != vrfStatic.end())
+            table.insert(table.end(), sit->second.begin(), sit->second.end());
+        for(Port *p : portList)
+        {
+            auto vit = portVrf.find(p);
+            if(vit == portVrf.end() || vit->second != name || !p->hasIp)
+                continue;
+            table.push_back(Route(p->subnet, Ipv4::Any(), true));
+        }
+    }
 }
 
 void Router::RebuildConnected()
@@ -79,6 +106,7 @@ void Router::RebuildConnected()
         if(p->hasIp) AddRoute(p->subnet, Ipv4::Any(), true);
     RebuildConnected6();
     BgpSelect();
+    RebuildVrfTables();
 }
 
 void Router::RebuildConnected6()
@@ -371,11 +399,43 @@ const Route *Router::FindRoute(const Ipv4 &dstip) const
     return &routeTable[std::size_t(best)];
 }
 
+const Route *Router::FindRouteIn(const std::string &vrf,
+                                 const Ipv4 &dstip) const
+{
+    if(vrf.empty())
+        return FindRoute(dstip);
+    auto it = vrfTables.find(vrf);
+    if(it == vrfTables.end())
+        return nullptr;
+    const Route *best = nullptr;
+    for(const Route &r : it->second)
+        if(r.dst.Contains(dstip))
+            if(!best || r.dst.prefix > best->dst.prefix ||
+               (r.dst.prefix == best->dst.prefix && r.metric < best->metric))
+                best = &r;
+    return best;
+}
+
 Port *Router::PortForNextHop(const Ipv4 &ip)
 {
     for (Port *p : portList)
     {
         if (p->hasIp && p->subnet.Contains(ip))
+            return p;
+    }
+    return nullptr;
+}
+
+Port *Router::PortForNextHopIn(const std::string &vrf, const Ipv4 &ip)
+{
+    if(vrf.empty())
+        return PortForNextHop(ip);
+    for(Port *p : portList)
+    {
+        auto it = portVrf.find(p);
+        if(it == portVrf.end() || it->second != vrf || !p->hasIp)
+            continue;
+        if(p->subnet.Contains(ip))
             return p;
     }
     return nullptr;
@@ -1015,6 +1075,11 @@ void Router::OnFrame(Port *port, FramePtr frame)
     }
     pkt.DecTtl();
 
+    std::string vrf;
+    auto vit = portVrf.find(port);
+    if(vit != portVrf.end())
+        vrf = vit->second;
+
     const PbrRule *pbr = nullptr;
     for(const PbrRule &rule : pbrRules)
         if(rule.src.Contains(pkt.srcIp) && rule.dst.Contains(pkt.dstIp) &&
@@ -1027,7 +1092,7 @@ void Router::OnFrame(Port *port, FramePtr frame)
     Ipv4 nextIp;
     if(pbr)
     {
-        const Route *nr = FindRoute(pbr->nextHop);
+        const Route *nr = FindRouteIn(vrf, pbr->nextHop);
         if(!nr)
         {
             port->CountDrop(DropReason::NoRoute);
@@ -1038,7 +1103,7 @@ void Router::OnFrame(Port *port, FramePtr frame)
     }
     else
     {
-        const Route* r = FindRoute(pkt.dstIp);
+        const Route* r = FindRouteIn(vrf, pkt.dstIp);
         if(!r)
         {
             port->CountDrop(DropReason::NoRoute);
@@ -1048,7 +1113,7 @@ void Router::OnFrame(Port *port, FramePtr frame)
         nextIp = r->direct ? pkt.dstIp : r->nextHop;
     }
 
-    Port* egress = PortForNextHop(nextIp);
+    Port* egress = PortForNextHopIn(vrf, nextIp);
     if(!egress)
     {
         port->CountDrop(DropReason::NoEgress);
