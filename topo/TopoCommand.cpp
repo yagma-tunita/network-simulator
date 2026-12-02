@@ -3055,6 +3055,113 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                 std::cout << "  route " << rt.dst.ToString() << " via "
                           << rt.nextHop.ToString() << "\n";
     }
+    else if (cmd == "ospf6-external")
+    {
+        if (t.size() < 3 || t.size() > 4)
+            throw std::invalid_argument("ospf6-external <router> <ipv6/prefix> [metric] | clear");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t[2] == "clear")
+        {
+            r->ospf6Externals.clear();
+        }
+        else
+        {
+            Ipv6Subnet dst;
+            if (!Ipv6Subnet::TryParse(t[2], dst))
+                throw std::invalid_argument("invalid IPv6 external prefix");
+            Router::Ospf6External e;
+            e.dst = dst;
+            if (t.size() == 4)
+            {
+                int metric = std::stoi(t[3]);
+                if (metric < 0 || metric > 0xFFFFFF)
+                    throw std::invalid_argument("ospf6 metric out of range");
+                e.metric = uint32_t(metric);
+            }
+            r->ospf6Externals.push_back(e);
+        }
+        if (r->ospf6Enabled)
+        {
+            r->Ospf6Originate();
+            r->Ospf6Converge();
+        }
+    }
+    else if (cmd == "ospf6-default-originate")
+    {
+        if (t.size() < 3 || t.size() > 5)
+            throw std::invalid_argument("ospf6-default-originate <router> on|off [metric] [type1|type2]");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t[2] != "on" && t[2] != "off")
+            throw std::invalid_argument("ospf6-default-originate <router> on|off [metric] [type1|type2]");
+        r->ospf6DefaultOriginate = (t[2] == "on");
+        if (t.size() >= 4)
+        {
+            int metric = std::stoi(t[3]);
+            if (metric < 0 || metric > 0xFFFFFF)
+                throw std::invalid_argument("ospf6 metric out of range");
+            r->ospf6DefaultMetric = uint32_t(metric);
+        }
+        if (t.size() >= 5)
+        {
+            if (t[4] != "type1" && t[4] != "type2")
+                throw std::invalid_argument("ospf6 default type must be type1 or type2");
+            r->ospf6DefaultType2 = (t[4] == "type2");
+        }
+        if (r->ospf6Enabled)
+        {
+            r->Ospf6Originate();
+            r->Ospf6Converge();
+        }
+    }
+    else if (cmd == "ospf6-redistribute")
+    {
+        if (t.size() < 3 || t.size() > 5)
+            throw std::invalid_argument("ospf6-redistribute <router> connected|static|off [metric] [type1|type2]");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t[2] == "connected")
+        {
+            r->ospf6RedistConnected = true;
+            r->ospf6RedistStatic = false;
+        }
+        else if (t[2] == "static")
+        {
+            r->ospf6RedistConnected = false;
+            r->ospf6RedistStatic = true;
+        }
+        else if (t[2] == "off")
+        {
+            r->ospf6RedistConnected = false;
+            r->ospf6RedistStatic = false;
+        }
+        else
+        {
+            throw std::invalid_argument("ospf6-redistribute <router> connected|static|off [metric] [type1|type2]");
+        }
+        if (t.size() >= 4)
+        {
+            int metric = std::stoi(t[3]);
+            if (metric < 0 || metric > 0xFFFFFF)
+                throw std::invalid_argument("ospf6 metric out of range");
+            r->ospf6RedistMetric = uint32_t(metric);
+        }
+        if (t.size() >= 5)
+        {
+            if (t[4] != "type1" && t[4] != "type2")
+                throw std::invalid_argument("ospf6 redistribute type must be type1 or type2");
+            r->ospf6RedistType2 = (t[4] == "type2");
+        }
+        if (r->ospf6Enabled)
+        {
+            r->Ospf6Originate();
+            r->Ospf6Converge();
+        }
+    }
     else if (cmd == "ospf-auth")
     {
         if (t.size() < 3 || t.size() > 5)

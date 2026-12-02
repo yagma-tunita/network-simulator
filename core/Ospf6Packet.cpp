@@ -6,6 +6,20 @@ using namespace ByteIO;
 
 namespace
 {
+    void AppendIpv6(std::vector<uint8_t> &buf, const Ipv6 &ip)
+    {
+        for(uint8_t b : ip.bytes)
+            AppendU8(buf, b);
+    }
+
+    Ipv6 ReadIpv6(const std::vector<uint8_t> &buf, std::size_t off)
+    {
+        Ipv6 ip;
+        for(std::size_t i = 0; i < 16; ++i)
+            ip.bytes[i] = buf[off + i];
+        return ip;
+    }
+
     std::size_t PrefixBytes(uint8_t len)
     {
         if(len == 0) return 0;
@@ -148,6 +162,23 @@ std::vector<uint8_t> Ospf6Packet::EncodeLsa(const Ospf6Lsa &lsa)
         if(!lsa.prefixes.empty())
             AppendPrefix(buf, lsa.prefixes[0]);
     }
+    else if(lsa.header.type == AsExternalLsa ||
+            lsa.header.type == NssaExternalLsa)
+    {
+        AppendU32(buf, lsa.metric);
+        Ospf6Prefix p;
+        if(!lsa.prefixes.empty())
+            p = lsa.prefixes[0];
+        AppendU8(buf, p.subnet.prefix);
+        AppendU8(buf, p.options);
+        AppendU16(buf, lsa.refLsType);
+        std::size_t n = PrefixBytes(p.subnet.prefix);
+        for(std::size_t i = 0; i < n; ++i)
+            AppendU8(buf, p.subnet.network.bytes[i]);
+        AppendIpv6(buf, lsa.forwarding);
+        AppendU32(buf, lsa.tag);
+        AppendU32(buf, lsa.refLsId);
+    }
 
     Ospf6LsaHeader h = lsa.header;
     h.length = uint16_t(20 + buf.size());
@@ -239,6 +270,33 @@ bool Ospf6Packet::DecodeLsa(const std::vector<uint8_t> &buf, std::size_t &off,
         if(!ReadPrefix(buf, p, end, pref))
             return false;
         out.prefixes.push_back(pref);
+    }
+    else if(out.header.type == AsExternalLsa ||
+            out.header.type == NssaExternalLsa)
+    {
+        if(p + 4 > end)
+            return false;
+        out.metric = ReadU32(buf, p);
+        p += 4;
+        if(p + 4 > end)
+            return false;
+        Ospf6Prefix pref;
+        pref.subnet.prefix = ReadU8(buf, p);
+        if(pref.subnet.prefix > 128)
+            return false;
+        pref.options = ReadU8(buf, p + 1);
+        out.refLsType = ReadU16(buf, p + 2);
+        std::size_t n = PrefixBytes(pref.subnet.prefix);
+        if(p + 4 + n + 24 > end)
+            return false;
+        for(std::size_t i = 0; i < n; ++i)
+            pref.subnet.network.bytes[i] = buf[p + 4 + i];
+        p += 4 + n;
+        out.forwarding = ReadIpv6(buf, p);
+        out.tag = ReadU32(buf, p + 16);
+        out.refLsId = ReadU32(buf, p + 20);
+        out.prefixes.push_back(pref);
+        p += 24;
     }
 
     off = end;

@@ -461,6 +461,13 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         out << "{\"router\":" << Quote(kv.first)
             << ",\"id\":" << Quote(Ipv4(r->ospf6RouterIdCfg).ToString())
             << ",\"enabled\":" << (r->ospf6Enabled ? "true" : "false")
+            << ",\"default\":" << (r->ospf6DefaultOriginate ? "true" : "false")
+            << ",\"defaultMetric\":" << r->ospf6DefaultMetric
+            << ",\"defaultType2\":" << (r->ospf6DefaultType2 ? "true" : "false")
+            << ",\"redistConnected\":" << (r->ospf6RedistConnected ? "true" : "false")
+            << ",\"redistStatic\":" << (r->ospf6RedistStatic ? "true" : "false")
+            << ",\"redistMetric\":" << r->ospf6RedistMetric
+            << ",\"redistType2\":" << (r->ospf6RedistType2 ? "true" : "false")
             << "}";
     }
     out << "],\n";
@@ -493,6 +500,25 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
                 << ",\"area\":" << Quote(Ipv4(area).ToString())
                 << ",\"cost\":" << cost
                 << ",\"passive\":" << (passive ? "true" : "false") << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"ospf6Externals\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r)
+            continue;
+        for(const Router::Ospf6External &e : r->ospf6Externals)
+        {
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"prefix\":" << Quote(e.dst.ToString())
+                << ",\"metric\":" << e.metric
+                << ",\"type2\":" << (e.type2 ? "true" : "false") << "}";
         }
     }
     out << "],\n";
@@ -1546,9 +1572,23 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
     const JVal *ospf6 = root.Get("ospf6");
     if(ospf6 && ospf6->type == JVal::Arr)
         for(const auto &v : ospf6->arr)
+        {
             if(v.S("id") != "0.0.0.0" && !v.S("id").empty())
                 cmds.push_back("ospf6-router-id " + v.S("router") + " " +
                                v.S("id"));
+            if(v.B("default", false))
+                cmds.push_back("ospf6-default-originate " + v.S("router") +
+                               " on " + Int(v.N("defaultMetric", 20)) + " " +
+                               (v.B("defaultType2", true) ? "type2" : "type1"));
+            if(v.B("redistConnected", false))
+                cmds.push_back("ospf6-redistribute " + v.S("router") +
+                               " connected " + Int(v.N("redistMetric", 20)) + " " +
+                               (v.B("redistType2", true) ? "type2" : "type1"));
+            else if(v.B("redistStatic", false))
+                cmds.push_back("ospf6-redistribute " + v.S("router") +
+                               " static " + Int(v.N("redistMetric", 20)) + " " +
+                               (v.B("redistType2", true) ? "type2" : "type1"));
+        }
 
     const JVal *ospf6Ports = root.Get("ospf6Ports");
     if(ospf6Ports && ospf6Ports->type == JVal::Arr)
@@ -1562,6 +1602,12 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
                            v.S("port") + " " +
                            (v.B("passive", false) ? "on" : "off"));
         }
+
+    const JVal *ospf6Externals = root.Get("ospf6Externals");
+    if(ospf6Externals && ospf6Externals->type == JVal::Arr)
+        for(const auto &v : ospf6Externals->arr)
+            cmds.push_back("ospf6-external " + v.S("router") + " " +
+                           v.S("prefix") + " " + Int(v.N("metric", 20)));
 
     if(ospf6 && ospf6->type == JVal::Arr)
         for(const auto &v : ospf6->arr)

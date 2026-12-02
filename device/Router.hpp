@@ -397,6 +397,13 @@ struct Router : Device
         std::map<uint32_t, Ospf6Neighbor> neighbors;
     };
 
+    struct Ospf6External
+    {
+        Ipv6Subnet dst;
+        uint32_t metric = 20;
+        bool type2 = true;
+    };
+
     using Ospf6Key = std::tuple<uint16_t, uint32_t, uint32_t>;
 
     bool ospf6Enabled = false;
@@ -410,6 +417,14 @@ struct Router : Device
     std::map<Port *, bool> ospf6PassiveCfg;
     std::map<uint32_t, std::map<Ospf6Key, Ospf6Lsa>> ospf6Lsdb;
     std::vector<Ospf6Interface> ospf6Ifaces;
+    std::vector<Ospf6External> ospf6Externals;
+    bool ospf6DefaultOriginate = false;
+    uint32_t ospf6DefaultMetric = 20;
+    bool ospf6DefaultType2 = true;
+    bool ospf6RedistConnected = false;
+    bool ospf6RedistStatic = false;
+    uint32_t ospf6RedistMetric = 20;
+    bool ospf6RedistType2 = true;
 
     bool bgpEnabled = false;
     static constexpr uint32_t kBgpNoExport = 0xFFFFFF01u;

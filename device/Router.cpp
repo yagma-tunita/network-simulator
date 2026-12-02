@@ -159,6 +159,8 @@ void Router::AddRoute6(const Ipv6Subnet &dst, const Ipv6 &nextHop, bool direct,
                        Port *p)
 {
     route6.push_back(Ipv6Route(dst, nextHop, direct, p));
+    if(ospf6Enabled)
+        Ospf6Originate();
 }
 
 const Ipv6Route* Router::FindRoute6(const Ipv6 &dstip) const

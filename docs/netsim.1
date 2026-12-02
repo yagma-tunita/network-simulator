@@ -1,4 +1,4 @@
-.TH YANASNET 1 "2026-11-23" "yanas net 0.1.0" "User Commands"
+.TH YANASNET 1 "2026-12-02" "yanas net 0.1.0 (beta)" "User Commands"
 .SH NAME
 yanas net \- deterministic Layer-2/Layer-3 network simulator
 .SH SYNOPSIS
@@ -8,6 +8,9 @@ yanas net \- deterministic Layer-2/Layer-3 network simulator
 .B yanas net
 simulates IPv4/Ethernet networks (ARP, VLAN/802.1Q, MAC-learning switches,
 spanning tree (STP/RSTP), static routing, ICMP) on a deterministic logical clock.
+This is a 0.1.0 beta test release; command syntax, scene format, and protocol
+coverage may change before 1.0. Do not use it for production or safety-critical
+decisions without independent validation.
 It runs an interactive command prompt, line-command scripts, Lua scripts, or
 loads \fB.yn\fR scene files. The prompt supports history, Tab completion, and
 Emacs-style line editing. It is an offline simulator: protocol stacks are
@@ -50,8 +53,9 @@ simple-password, MD5, SHA-1 or SHA-256
 authentication (\fBospf\fR/\fBospf-status\fR/\fBospf-auth\fR/\fBospf-cost\fR/\fBospf-passive\fR/\fBospf-area\fR);
 backbone virtual links use \fBospf-virtual-link\fR. OSPFv3 provides IPv6
 link-state routing with Hello/DBD/LSR/LSU/LSAck, Router/Intra-Area-Prefix LSAs,
-SPF and ABR summaries (\fBospf6\fR/\fBospf6-status\fR/\fBospf6-area\fR/
-\fBospf6-cost\fR/\fBospf6-passive\fR).
+SPF and ABR summaries plus AS-External/default/redistributed routes
+(\fBospf6\fR/\fBospf6-status\fR/\fBospf6-area\fR/
+\fBospf6-cost\fR/\fBospf6-passive\fR/\fBospf6-external\fR).
 BGP configuration and TCP peer sessions use \fBbgp\fR/\fBbgp-as\fR/
 \fBbgp-neighbor\fR/\fBbgp-network\fR/\fBbgp-status\fR; selected eBGP best paths
 are propagated to other eBGP peers, and iBGP route reflection uses

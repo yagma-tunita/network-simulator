@@ -12,6 +12,10 @@ You build a network out of hosts, switches, and routers, then send traffic
 with an embedded (Lua) scripting engine. Results are reproducible because time
 is a logical clock.
 
+> **0.1.0 beta — test release.** Command syntax, scene format, and protocol
+> coverage may change before 1.0. Do not use this build for production or
+> safety-critical decisions without independent validation.
+
 TCP, DHCP, DNS, and routing behavior are simulator implementations evaluated
 offline. They are not live-wire stacks, production replacements, or bridges to a
 real network; all traffic stays inside the simulated topology.
@@ -202,6 +206,9 @@ ospf6-router-id <router> <id>
 ospf6-cost  <router> <dev:idx> <1-65535>
 ospf6-passive <router> <dev:idx> on|off
 ospf6-area  <router> <dev:idx> <area-id>
+ospf6-external <router> <ipv6/prefix> [metric] | clear
+ospf6-default-originate <router> on|off [metric] [type1|type2]
+ospf6-redistribute <router> connected|static|off [metric] [type1|type2]
 ospf-router-id <router> <id>
 ospf-auth  <router> none|simple <password>|md5|sha1|sha256 <key-id> <key>
 ospf-cost  <router> <dev:idx> <1-65535>
@@ -446,6 +453,9 @@ OSPFv3: assign IPv6 addresses, then `ospf6 R1 on` and `ospf6 R2 on`; use
 `ospf6-cost`, and `ospf6-passive` as needed. `run`, then `ospf6-status R1`
 shows IPv6 interfaces, neighbors, LSDB size and installed routes. ABRs with
 interfaces in multiple areas originate Type 3 summaries automatically.
+`ospf6-external R2 2001:db8:99::/64 20` injects an AS-External route;
+`ospf6-default-originate R1 on 20 type2` injects an IPv6 default route; and
+`ospf6-redistribute R2 static 30 type2` redistributes static/connected routes.
 Link reliability tests: `set-link PC1:0 loss 100`
 drops everything (ping times out); `set-link PC1:0 clear` restores it.
 `set-link PC1:0 mtu 576` limits the link MTU and reduces TCP MSS accordingly;

@@ -1886,6 +1886,29 @@ static void TestOspf6Packet()
     CHECK(rd.metric == 25);
     CHECK(rd.prefixes.size() == 1);
 
+    Ospf6Lsa ext;
+    ext.header.type = Ospf6Packet::AsExternalLsa;
+    ext.header.linkStateId = Ipv4("9.9.9.9");
+    ext.header.advRouter = Ipv4("2.2.2.2");
+    ext.metric = 0x80000014u;
+    ext.forwarding = Ipv6("2001:db8:12::1");
+    ext.tag = 77;
+    ext.refLsType = Ospf6Packet::AsExternalLsa;
+    ext.refLsId = 123;
+    Ospf6Prefix ep;
+    ep.subnet = Ipv6Subnet(Ipv6("2001:db8:99::1"), 64);
+    ext.prefixes.push_back(ep);
+
+    std::vector<uint8_t> eb = Ospf6Packet::EncodeLsa(ext);
+    off = 0;
+    CHECK(Ospf6Packet::DecodeLsa(eb, off, eb.size(), rd));
+    CHECK(rd.header.type == Ospf6Packet::AsExternalLsa);
+    CHECK(rd.metric == 0x80000014u);
+    CHECK(rd.forwarding == Ipv6("2001:db8:12::1"));
+    CHECK(rd.tag == 77);
+    CHECK(rd.refLsId == 123);
+    CHECK(rd.prefixes.size() == 1);
+
     Ospf6Packet u;
     u.type = Ospf6Packet::LinkStateUpdate;
     u.routerId = Ipv4("1.1.1.1");

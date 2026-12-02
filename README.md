@@ -11,6 +11,11 @@ and bundled Lua, all on a deterministic engine. (Former GUI/web front ends and t
 are archived under `legacy/`.)
 It is free software under the GNU GPL v3.0 or later.
 
+> **0.1.0 beta — test release.** This is a public test build, not a production
+> or safety-critical tool. Command syntax, scene format, and protocol coverage
+> may still change before 1.0. Validate results against your own references
+> before relying on them.
+
 `yanas net` is an **offline local tool**: it requires no internet access and
 contacts no external services. Install it, run it, and keep all scenes, captures,
 and outputs on the local machine.
@@ -193,8 +198,10 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
 - OSPFv3 (`ospf6`, `ospf6-status`): IPv6 link-state routing with Hello /
   adjacency formation, Database Description, LSR/LSU/LSAck exchange, Router and
   Intra-Area-Prefix LSAs, SPF route installation, per-interface areas/cost/
-  passive policy, and ABR Inter-Area-Prefix summaries (`ospf6-area`,
-  `ospf6-cost`, `ospf6-passive`, `ospf6-router-id`).
+  passive policy, ABR Inter-Area-Prefix summaries, and AS-External routes with
+  default-originate and connected/static redistribution (`ospf6-area`,
+  `ospf6-cost`, `ospf6-passive`, `ospf6-router-id`, `ospf6-external`,
+  `ospf6-default-originate`, `ospf6-redistribute`).
 - BGP over TCP: configured eBGP neighbors establish active/passive sessions on
   TCP 179, exchange OPEN/KEEPALIVE and UPDATE messages, install selected
   prefixes into the forwarding table, run 30-second keepalive / 90-second hold
@@ -943,6 +950,9 @@ ospf6-status <router>                          # interfaces, neighbors, LSDB, ro
 ospf6-cost <router> <dev:idx> <1-65535>        # interface cost
 ospf6-passive <router> <dev:idx> on|off        # suppress Hellos
 ospf6-area <router> <dev:idx> <area-id>        # per-interface OSPFv3 area
+ospf6-external <router> <ipv6/prefix> [metric] | clear  # AS-External route
+ospf6-default-originate <router> on|off [metric] [type1|type2]
+ospf6-redistribute <router> connected|static|off [metric] [type1|type2]
 bgp        <router> on|off                     # BGP control-plane config
 bgp-as     <router> <asn>                      # local AS
 bgp-router-id <router> <ip>                    # BGP router ID
@@ -1078,7 +1088,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (621 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (628 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -1347,7 +1357,8 @@ Implemented:
       Type 5 external routes with withdrawal, stub/NSSA areas with Type 7
       translation/withdrawal, virtual links, cost/passive, MD5/SHA-1/SHA-256 auth
 - [x] OSPFv3: IPv6 Hello/DBD/LSR/LSU/LSAck, Router/Intra-Area-Prefix LSAs,
-      SPF route installation, interface areas/cost/passive, ABR Type 3 summaries
+      SPF route installation, interface areas/cost/passive, ABR Type 3 summaries,
+      AS-External routes, default-originate, and static/connected redistribution
 - [x] IPv6 host addressing, NDP, ICMPv6 `ping6`/traceroute/errors, `nd6-table`,
       connected/static routing, IPv6 ACLs, and router forwarding
 - [x] IPv6 router advertisements and SLAAC host autoconfiguration

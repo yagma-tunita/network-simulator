@@ -379,6 +379,9 @@ namespace
 { "ospf6-cost", "ospf6-cost <router> <dev:idx> <1-65535>" },
 { "ospf6-passive", "ospf6-passive <router> <dev:idx> on|off" },
 { "ospf6-area", "ospf6-area <router> <dev:idx> <area-id>" },
+{ "ospf6-external", "ospf6-external <router> <ipv6/prefix> [metric] | clear" },
+{ "ospf6-default-originate", "ospf6-default-originate <router> on|off [metric] [type1|type2]" },
+{ "ospf6-redistribute", "ospf6-redistribute <router> connected|static|off [metric] [type1|type2]" },
             { "ospf-status", "ospf-status <router>" },
             { "ospf-router-id", "ospf-router-id <router> <id>" },
             { "ospf-auth", "ospf-auth <router> none|simple <password>|md5|sha1|sha256 <key-id> <key>" },
@@ -791,6 +794,9 @@ void PrintHelp()
         "  ospf6-area <router> <dev:idx> <area-id>\n"
         "  ospf6-cost <router> <dev:idx> <1-65535>\n"
         "  ospf6-passive <router> <dev:idx> on|off\n"
+        "  ospf6-external <router> <ipv6/prefix> [metric]|clear\n"
+        "  ospf6-default-originate <router> on|off [metric] [type1|type2]\n"
+        "  ospf6-redistribute <router> connected|static|off [metric] [type1|type2]\n"
         "  ospf-status <router>\n"
         "  ospf-router-id <router> <id>\n"
         "  ospf-auth  <router> none|simple <password>|md5|sha1|sha256 <key-id> <key>\n"

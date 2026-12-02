@@ -423,7 +423,10 @@ void Router::Ospf6HandleLsu(Ospf6Interface &ifc, Port *ingress,
     {
         if(lsa.header.type != Ospf6Packet::RouterLsa &&
            lsa.header.type != Ospf6Packet::IntraAreaPrefixLsa &&
-           lsa.header.type != Ospf6Packet::InterAreaPrefixLsa)
+           lsa.header.type != Ospf6Packet::InterAreaPrefixLsa &&
+           lsa.header.type != Ospf6Packet::AsExternalLsa)
+            continue;
+        if(lsa.header.advRouter.value == ospf6RouterId)
             continue;
 
         Ospf6Key key(lsa.header.type, KeyId(lsa.header.linkStateId),
@@ -436,7 +439,21 @@ void Router::Ospf6HandleLsu(Ospf6Interface &ifc, Port *ingress,
 
         lsdb[key] = lsa;
         changed = true;
-        Ospf6Flood(ifc.area, lsa, ingress);
+        if(lsa.header.type == Ospf6Packet::AsExternalLsa)
+        {
+            for(auto &ar : ospf6Lsdb)
+            {
+                if(ar.first == ifc.area)
+                    continue;
+                ar.second[key] = lsa;
+                Ospf6Flood(ar.first, lsa, nullptr);
+            }
+            Ospf6Flood(ifc.area, lsa, ingress);
+        }
+        else
+        {
+            Ospf6Flood(ifc.area, lsa, ingress);
+        }
     }
 
     Ospf6Packet ack;
@@ -588,9 +605,8 @@ void Router::Ospf6Originate()
         Ospf6Flood(area, p, nullptr);
     }
 
-    if(areas.size() < 2)
-        return;
-
+    if(areas.size() >= 2)
+    {
     for(uint32_t area : areas)
     {
         std::map<Ipv6Subnet, uint32_t> prefixes;
@@ -644,6 +660,59 @@ void Router::Ospf6Originate()
             Ospf6Prefix p;
             p.subnet = kv.first;
             s.prefixes.push_back(p);
+            Ospf6Key sk(s.header.type, KeyId(s.header.linkStateId),
+                        KeyId(s.header.advRouter));
+            ospf6Lsdb[area][sk] = s;
+            Ospf6Flood(area, s, nullptr);
+        }
+    }
+    }
+
+    std::map<Ipv6Subnet, Ospf6External> externals;
+    for(const Ospf6External &e : ospf6Externals)
+        externals[e.dst] = e;
+    if(ospf6DefaultOriginate)
+    {
+        Ospf6External def;
+        def.dst = Ipv6Subnet(Ipv6(), 0);
+        def.metric = ospf6DefaultMetric;
+        def.type2 = ospf6DefaultType2;
+        externals[def.dst] = def;
+    }
+    for(const Ipv6Route &r : route6)
+    {
+        if(r.ospf6)
+            continue;
+        bool use = (r.direct && ospf6RedistConnected) ||
+                   (!r.direct && ospf6RedistStatic);
+        if(!use)
+            continue;
+        Ospf6External e;
+        e.dst = r.dst;
+        e.metric = ospf6RedistMetric;
+        e.type2 = ospf6RedistType2;
+        auto it = externals.find(e.dst);
+        if(it == externals.end())
+            externals[e.dst] = e;
+    }
+
+    for(uint32_t area : areas)
+    {
+        for(const auto &kv : externals)
+        {
+            Ospf6Lsa s;
+            s.header.type = Ospf6Packet::AsExternalLsa;
+            s.header.linkStateId = Ipv4(PrefixKey(kv.first));
+            s.header.advRouter = Ipv4(ospf6RouterId);
+            s.header.seq = ++ospf6Seq;
+            uint32_t metric = kv.second.metric & 0x00FFFFFFu;
+            if(kv.second.type2)
+                metric |= 0x80000000u;
+            s.metric = metric;
+            Ospf6Prefix p;
+            p.subnet = kv.first;
+            s.prefixes.push_back(p);
+            s.refLsType = Ospf6Packet::AsExternalLsa;
             Ospf6Key sk(s.header.type, KeyId(s.header.linkStateId),
                         KeyId(s.header.advRouter));
             ospf6Lsdb[area][sk] = s;
@@ -749,7 +818,9 @@ void Router::Ospf6Converge()
         {
             const Ospf6Lsa &lsa = kv.second;
             bool inter = (lsa.header.type == Ospf6Packet::InterAreaPrefixLsa);
-            if(!inter && lsa.header.type != Ospf6Packet::IntraAreaPrefixLsa)
+            bool ext = (lsa.header.type == Ospf6Packet::AsExternalLsa);
+            if(!inter && !ext &&
+               lsa.header.type != Ospf6Packet::IntraAreaPrefixLsa)
                 continue;
             if(lsa.prefixes.empty())
                 continue;
@@ -776,7 +847,16 @@ void Router::Ospf6Converge()
                 if(isLocal)
                     continue;
 
-                uint32_t cost = dit->second + (inter ? lsa.metric : p.metric);
+                uint32_t cost;
+                if(ext)
+                {
+                    uint32_t em = lsa.metric & 0x00FFFFFFu;
+                    cost = (lsa.metric & 0x80000000u) ? em : dit->second + em;
+                }
+                else
+                {
+                    cost = dit->second + (inter ? lsa.metric : p.metric);
+                }
                 auto ait = add.find(p.subnet);
                 if(ait == add.end() || cost < ait->second.cost)
                 {
