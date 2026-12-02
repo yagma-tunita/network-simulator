@@ -1324,13 +1324,20 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
         port->CountDrop(DropReason::Parse);
         return;
     }
-    if(pkt.nextHeader != Icmpv6Message::kNextHeader)
-        return;
     if(!Acl6Allows(acl6In, pkt))
     {
         port->CountDrop(DropReason::Acl);
         return;
     }
+
+    if(pkt.nextHeader == 89)
+    {
+        HandleOspf6(port, pkt, frame->src);
+        return;
+    }
+
+    if(pkt.nextHeader != Icmpv6Message::kNextHeader)
+        return;
 
     Icmpv6Message msg;
     if(!Icmpv6Message::TryFromBytes(pkt.payload, pkt.srcIp, pkt.dstIp, msg))

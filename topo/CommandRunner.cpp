@@ -373,6 +373,12 @@ namespace
             { "rip", "rip <router> on|off" },
             { "rip-status", "rip-status <router>" },
             { "ospf", "ospf <router> on|off" },
+{ "ospf6", "ospf6 <router> on|off" },
+{ "ospf6-status", "ospf6-status <router>" },
+{ "ospf6-router-id", "ospf6-router-id <router> <id>" },
+{ "ospf6-cost", "ospf6-cost <router> <dev:idx> <1-65535>" },
+{ "ospf6-passive", "ospf6-passive <router> <dev:idx> on|off" },
+{ "ospf6-area", "ospf6-area <router> <dev:idx> <area-id>" },
             { "ospf-status", "ospf-status <router>" },
             { "ospf-router-id", "ospf-router-id <router> <id>" },
             { "ospf-auth", "ospf-auth <router> none|simple <password>|md5|sha1|sha256 <key-id> <key>" },
@@ -779,6 +785,12 @@ void PrintHelp()
         "  rip        <router> on|off\n"
         "  rip-status <router>\n"
         "  ospf       <router> on|off\n"
+        "  ospf6      <router> on|off\n"
+        "  ospf6-status <router>\n"
+        "  ospf6-router-id <router> <id>\n"
+        "  ospf6-area <router> <dev:idx> <area-id>\n"
+        "  ospf6-cost <router> <dev:idx> <1-65535>\n"
+        "  ospf6-passive <router> <dev:idx> on|off\n"
         "  ospf-status <router>\n"
         "  ospf-router-id <router> <id>\n"
         "  ospf-auth  <router> none|simple <password>|md5|sha1|sha256 <key-id> <key>\n"

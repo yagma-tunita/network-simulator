@@ -23,6 +23,7 @@
 #include "core/DnsMessage.hpp"
 #include "core/RipMessage.hpp"
 #include "core/OspfPacket.hpp"
+#include "core/Ospf6Packet.hpp"
 #include "core/Md5.hpp"
 #include "core/Sha.hpp"
 #include "core/Hmac.hpp"
@@ -1813,6 +1814,109 @@ static std::string Md5Hex(const std::vector<uint8_t> &data)
     return out;
 }
 
+static void TestOspf6Packet()
+{
+    Ospf6Packet h;
+    h.type = Ospf6Packet::Hello;
+    h.routerId = Ipv4("1.1.1.1");
+    h.areaId = Ipv4::Any();
+    h.helloInterfaceId = 7;
+    h.helloPriority = 1;
+    h.dr = Ipv4("1.1.1.1");
+    h.bdr = Ipv4::Any();
+    h.neighbors.push_back(Ipv4("2.2.2.2"));
+
+    std::vector<uint8_t> hb = h.ToBytes();
+    Ospf6Packet ho;
+    CHECK(Ospf6Packet::TryFromBytes(hb, ho));
+    CHECK(ho.type == Ospf6Packet::Hello);
+    CHECK(ho.routerId == Ipv4("1.1.1.1"));
+    CHECK(ho.helloInterfaceId == 7);
+    CHECK(ho.dr == Ipv4("1.1.1.1"));
+    CHECK(ho.neighbors.size() == 1);
+    CHECK(ho.neighbors[0] == Ipv4("2.2.2.2"));
+
+    Ospf6Lsa r;
+    r.header.type = Ospf6Packet::RouterLsa;
+    r.header.linkStateId = Ipv4::Any();
+    r.header.advRouter = Ipv4("1.1.1.1");
+    r.flags = 0x01;
+    r.links.push_back(Ospf6RouterLink{ 7, Ipv4("2.2.2.2"), 8, 1, 10 });
+
+    std::vector<uint8_t> rb = Ospf6Packet::EncodeLsa(r);
+    CHECK(rb.size() == 20 + 4 + 16);
+    std::size_t off = 0;
+    Ospf6Lsa rd;
+    CHECK(Ospf6Packet::DecodeLsa(rb, off, rb.size(), rd));
+    CHECK(off == rb.size());
+    CHECK(rd.links.size() == 1);
+    CHECK(rd.links[0].interfaceId == 7);
+    CHECK(rd.links[0].neighborRouter == Ipv4("2.2.2.2"));
+    CHECK(rd.links[0].metric == 10);
+
+    Ospf6Lsa p;
+    p.header.type = Ospf6Packet::IntraAreaPrefixLsa;
+    p.header.linkStateId = Ipv4("1.1.1.1");
+    p.header.advRouter = Ipv4("1.1.1.1");
+    p.refType = Ospf6Packet::RouterLsa;
+    p.refId = Ipv4("1.1.1.1");
+    p.refAdv = Ipv4("1.1.1.1");
+    Ospf6Prefix pref;
+    pref.subnet = Ipv6Subnet(Ipv6("2001:db8:1::1"), 64);
+    p.prefixes.push_back(pref);
+
+    std::vector<uint8_t> pb = Ospf6Packet::EncodeLsa(p);
+    off = 0;
+    CHECK(Ospf6Packet::DecodeLsa(pb, off, pb.size(), rd));
+    CHECK(rd.prefixes.size() == 1);
+    CHECK(rd.refType == Ospf6Packet::RouterLsa);
+    CHECK(rd.prefixes[0].subnet == Ipv6Subnet(Ipv6("2001:db8:1::1"), 64));
+
+    Ospf6Lsa s;
+    s.header.type = Ospf6Packet::InterAreaPrefixLsa;
+    s.header.advRouter = Ipv4("1.1.1.1");
+    s.metric = 25;
+    Ospf6Prefix sp;
+    sp.subnet = Ipv6Subnet(Ipv6("2001:db8:9::1"), 64);
+    s.prefixes.push_back(sp);
+    std::vector<uint8_t> sb = Ospf6Packet::EncodeLsa(s);
+    off = 0;
+    CHECK(Ospf6Packet::DecodeLsa(sb, off, sb.size(), rd));
+    CHECK(rd.header.type == Ospf6Packet::InterAreaPrefixLsa);
+    CHECK(rd.metric == 25);
+    CHECK(rd.prefixes.size() == 1);
+
+    Ospf6Packet u;
+    u.type = Ospf6Packet::LinkStateUpdate;
+    u.routerId = Ipv4("1.1.1.1");
+    u.lsas.push_back(r);
+    u.lsas.push_back(p);
+    std::vector<uint8_t> ub = u.ToBytes();
+    Ospf6Packet uo;
+    CHECK(Ospf6Packet::TryFromBytes(ub, uo));
+    CHECK(uo.lsas.size() == 2);
+    CHECK(uo.lsas[1].prefixes.size() == 1);
+
+    Ospf6Packet d;
+    d.type = Ospf6Packet::DatabaseDescription;
+    d.routerId = Ipv4("2.2.2.2");
+    d.ddFlags = 0x07;
+    d.ddSeq = 1234;
+    d.ddHeaders.push_back(r.header);
+    std::vector<uint8_t> db = d.ToBytes();
+    Ospf6Packet dobj;
+    CHECK(Ospf6Packet::TryFromBytes(db, dobj));
+    CHECK(dobj.ddFlags == 0x07);
+    CHECK(dobj.ddSeq == 1234);
+    CHECK(dobj.ddHeaders.size() == 1);
+
+    Ospf6Packet bad = u;
+    std::vector<uint8_t> badb = bad.ToBytes();
+    badb[12] ^= 0xFF;
+    CHECK(!Ospf6Packet::TryFromBytes(badb, uo));
+    CHECK(!Ospf6Packet::TryFromBytes(std::vector<uint8_t>(15, 0), uo));
+}
+
 static void TestMd5()
 {
     CHECK(Md5Hex({}) == "d41d8cd98f00b204e9800998ecf8427e");
@@ -2609,6 +2713,7 @@ int main()
     TestHmacTsig();
     TestRipMessage();
     TestOspfPacket();
+    TestOspf6Packet();
     TestMd5();
     TestOspfMd5();
     TestSha();

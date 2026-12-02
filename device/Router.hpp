@@ -10,6 +10,7 @@
 #include "../core/Icmpv6Message.hpp"
 #include "../core/IpPacket.hpp"
 #include "../core/OspfPacket.hpp"
+#include "../core/Ospf6Packet.hpp"
 #include "../core/BgpMessage.hpp"
 #include "../netstack/TcpConnection.hpp"
 #include <map>
@@ -47,6 +48,7 @@ struct Ipv6Route
     Ipv6Subnet dst;
     Ipv6 nextHop;
     bool direct = false;
+    bool ospf6 = false;
     Port *port = nullptr;
 
     Ipv6Route() = default;
@@ -368,6 +370,47 @@ struct Router : Device
     std::map<OspfKey, OspfExtLsa> ospfExternalLsdb;
     std::vector<OspfInterface> ospfIfaces;
 
+    struct Ospf6Neighbor
+    {
+        Ipv4 routerId;
+        Ipv6 ip;
+        Mac mac;
+        uint8_t state = OspfNbrDown;
+        uint32_t interfaceId = 0;
+        uint32_t ddSeq = 0;
+        bool ddMaster = false;
+        uint64_t lastHeard = 0;
+        std::vector<Ospf6Lsa> retrans;
+        std::vector<Ospf6LsrItem> requests;
+    };
+
+    struct Ospf6Interface
+    {
+        Port *port = nullptr;
+        uint32_t area = 0;
+        uint8_t state = OspfIfDown;
+        Ipv4 dr;
+        Ipv4 bdr;
+        uint32_t ifaceId = 0;
+        uint32_t cost = 10;
+        bool passive = false;
+        std::map<uint32_t, Ospf6Neighbor> neighbors;
+    };
+
+    using Ospf6Key = std::tuple<uint16_t, uint32_t, uint32_t>;
+
+    bool ospf6Enabled = false;
+    uint64_t ospf6Gen = 0;
+    uint64_t ospf6NextHello = 0;
+    uint32_t ospf6RouterId = 0;
+    uint32_t ospf6RouterIdCfg = 0;
+    uint32_t ospf6Seq = 1;
+    std::map<Port *, uint32_t> ospf6CostCfg;
+    std::map<Port *, uint32_t> ospf6AreaCfg;
+    std::map<Port *, bool> ospf6PassiveCfg;
+    std::map<uint32_t, std::map<Ospf6Key, Ospf6Lsa>> ospf6Lsdb;
+    std::vector<Ospf6Interface> ospf6Ifaces;
+
     bool bgpEnabled = false;
     static constexpr uint32_t kBgpNoExport = 0xFFFFFF01u;
     static constexpr uint32_t kBgpNoAdvertise = 0xFFFFFF02u;
@@ -548,6 +591,40 @@ struct Router : Device
     void ClearOspfSummaries(uint32_t area);
     void OspfOriginateExternals();
     void OspfFloodExternal(const OspfLsa &lsa, Port *except);
+
+    uint32_t ComputeOspf6RouterId() const;
+    void SetOspf6(bool on);
+    void Ospf6Tick(uint64_t gen);
+    void Ospf6SendHellos();
+    void Ospf6SendHello(Port *p);
+    void Ospf6SendPacket(Port *egress, const Ospf6Packet &pkt);
+    void HandleOspf6(Port *ingress, const Ipv6Packet &pkt, const Mac &srcMac);
+    void Ospf6HandleHello(Ospf6Interface &ifc, Port *ingress,
+                          const Ospf6Packet &pkt, const Mac &srcMac,
+                          const Ipv6 &srcIp);
+    void Ospf6HandleDd(Ospf6Interface &ifc, Port *ingress,
+                       const Ospf6Packet &pkt, const Mac &srcMac,
+                       const Ipv6 &srcIp);
+    void Ospf6SendDd(Ospf6Interface &ifc, Ospf6Neighbor &n);
+    void Ospf6ProcessHeaders(Ospf6Interface &ifc, Ospf6Neighbor &n,
+                             const std::vector<Ospf6LsaHeader> &headers);
+    void Ospf6SendLsr(Ospf6Interface &ifc, Ospf6Neighbor &n);
+    void Ospf6HandleLsr(Ospf6Interface &ifc, Port *ingress,
+                        const Ospf6Packet &pkt, const Mac &srcMac,
+                        const Ipv6 &srcIp);
+    void Ospf6HandleLsu(Ospf6Interface &ifc, Port *ingress,
+                        const Ospf6Packet &pkt, const Mac &srcMac,
+                        const Ipv6 &srcIp);
+    void Ospf6HandleAck(const Ospf6Packet &pkt);
+    void Ospf6SendLsu(Ospf6Interface &ifc, Ospf6Neighbor &n,
+                      const std::vector<Ospf6Lsa> &lsas);
+    void Ospf6Flood(uint32_t area, const Ospf6Lsa &lsa, Port *except);
+    Ospf6Lsa Ospf6BuildRouterLsa(uint32_t area);
+    Ospf6Lsa Ospf6BuildPrefixLsa(uint32_t area);
+    Ospf6Interface *Ospf6IfcForPort(Port *p);
+    void Ospf6Originate();
+    void Ospf6Converge();
+    void Ospf6LinkChange(Port *port, bool up);
 
     bool IsMyIp(Ipv4 ip) const;
     bool IsMyIp6(const Ipv6 &ip) const;

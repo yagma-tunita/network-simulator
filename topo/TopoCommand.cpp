@@ -2936,6 +2936,125 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                           << rt.nextHop.ToString() << " metric "
                           << rt.metric << "\n";
     }
+    else if (cmd == "ospf6")
+    {
+        if (t.size() != 3)
+            throw std::invalid_argument("ospf6 <router> on|off");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t[2] != "on" && t[2] != "off")
+            throw std::invalid_argument("ospf6 <router> on|off");
+        r->SetOspf6(t[2] == "on");
+    }
+    else if (cmd == "ospf6-router-id")
+    {
+        if (t.size() != 3)
+            throw std::invalid_argument("ospf6-router-id <router> <id>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        Ipv4 id(t[2]);
+        if (id.value == 0)
+            throw std::invalid_argument("ospf6 router-id must be nonzero");
+        r->ospf6RouterIdCfg = id.value;
+        if (r->ospf6Enabled)
+            r->SetOspf6(true);
+    }
+    else if (cmd == "ospf6-area")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument("ospf6-area <router> <dev:idx> <area-id>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= r->portList.size())
+            throw std::invalid_argument("ospf6-area port must belong to the router");
+        Ipv4 area(t[3]);
+        r->ospf6AreaCfg[r->portList[ref.second]] = area.value;
+        if (r->ospf6Enabled)
+            r->SetOspf6(true);
+    }
+    else if (cmd == "ospf6-cost")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument("ospf6-cost <router> <dev:idx> <cost>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= r->portList.size())
+            throw std::invalid_argument("ospf6-cost port must belong to the router");
+        int cost = std::stoi(t[3]);
+        if (cost < 1 || cost > 65535)
+            throw std::invalid_argument("ospf6 cost must be 1..65535");
+        r->ospf6CostCfg[r->portList[ref.second]] = uint32_t(cost);
+        if (r->ospf6Enabled)
+            r->SetOspf6(true);
+    }
+    else if (cmd == "ospf6-passive")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument("ospf6-passive <router> <dev:idx> on|off");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= r->portList.size())
+            throw std::invalid_argument("ospf6-passive port must belong to the router");
+        if (t[3] != "on" && t[3] != "off")
+            throw std::invalid_argument("ospf6-passive <router> <dev:idx> on|off");
+        r->ospf6PassiveCfg[r->portList[ref.second]] = (t[3] == "on");
+        if (r->ospf6Enabled)
+            r->SetOspf6(true);
+    }
+    else if (cmd == "ospf6-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("ospf6-status <router>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+
+        std::cout << "ospf6 " << t[1] << ": "
+                  << (r->ospf6Enabled ? "on" : "off");
+        if (r->ospf6Enabled)
+        {
+            std::size_t lsdb = 0;
+            std::size_t neighbors = 0;
+            for (const auto &kv : r->ospf6Lsdb)
+                lsdb += kv.second.size();
+            for (const auto &ifc : r->ospf6Ifaces)
+                neighbors += ifc.neighbors.size();
+            std::cout << " id=" << Ipv4(r->ospf6RouterId).ToString()
+                      << " neighbors=" << neighbors
+                      << " lsdb=" << lsdb;
+        }
+        std::cout << "\n";
+
+        for (const auto &ifc : r->ospf6Ifaces)
+        {
+            std::cout << "  iface ";
+            if (ifc.port)
+                std::cout << ifc.port->ip6.ToString();
+            else
+                std::cout << "-";
+            std::cout << " area=" << Ipv4(ifc.area).ToString()
+                      << " state=" << OspfIfName(ifc.state)
+                      << " cost=" << ifc.cost
+                      << " passive=" << (ifc.passive ? "on" : "off") << "\n";
+            for (const auto &kv : ifc.neighbors)
+                std::cout << "    neighbor " << kv.second.routerId.ToString()
+                          << " " << kv.second.ip.ToString()
+                          << " state=" << OspfNbrName(kv.second.state) << "\n";
+        }
+
+        for (const Ipv6Route &rt : r->route6)
+            if (rt.ospf6)
+                std::cout << "  route " << rt.dst.ToString() << " via "
+                          << rt.nextHop.ToString() << "\n";
+    }
     else if (cmd == "ospf-auth")
     {
         if (t.size() < 3 || t.size() > 5)

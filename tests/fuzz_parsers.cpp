@@ -18,6 +18,7 @@
 #include "core/DhcpMessage.hpp"
 #include "core/DnsMessage.hpp"
 #include "core/OspfPacket.hpp"
+#include "core/Ospf6Packet.hpp"
 #include "core/TcpSegment.hpp"
 #include "core/UdpDatagram.hpp"
 
@@ -85,6 +86,8 @@ int main()
         (void)DnsMessage::TryFromBytes(buf, dns);
         OspfPacket ospf;
         (void)OspfPacket::TryFromBytes(buf, ospf);
+        Ospf6Packet ospf6;
+        (void)Ospf6Packet::TryFromBytes(buf, ospf6);
 
         std::string s(buf.begin(), buf.end());
         Ipv4 a;

@@ -391,3 +391,6 @@ Initial product build.
   topology-change flags, superior-proposal synchronization, rapid
   designated/root transitions, MAC flushing, and a short fallback for non-RSTP
   peers; scenario coverage for initial convergence and link failover.
+- OSPFv3 for IPv6: Hello/adjacency, Database Description, LSR/LSU/LSAck,
+  Router/Intra-Area-Prefix LSAs, SPF route installation, per-interface
+  area/cost/passive settings, and ABR Type 3 summaries; scene persistence.

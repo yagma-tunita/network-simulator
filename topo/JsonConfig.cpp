@@ -449,6 +449,54 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     }
     out << "],\n";
 
+    out << "  \"ospf6\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r)
+            continue;
+        if(!first) out << ",";
+        first = false;
+        out << "{\"router\":" << Quote(kv.first)
+            << ",\"id\":" << Quote(Ipv4(r->ospf6RouterIdCfg).ToString())
+            << ",\"enabled\":" << (r->ospf6Enabled ? "true" : "false")
+            << "}";
+    }
+    out << "],\n";
+
+    out << "  \"ospf6Ports\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r)
+            continue;
+        for(Port *p : r->portList)
+        {
+            bool areaSet = r->ospf6AreaCfg.count(p) != 0;
+            bool costSet = r->ospf6CostCfg.count(p) != 0;
+            bool passiveSet = r->ospf6PassiveCfg.count(p) != 0;
+            if(!areaSet && !costSet && !passiveSet)
+                continue;
+            auto pit = pmap.find(p);
+            if(pit == pmap.end())
+                continue;
+            uint32_t area = areaSet ? r->ospf6AreaCfg.at(p) : 0;
+            uint32_t cost = costSet ? r->ospf6CostCfg.at(p) : 10;
+            bool passive = passiveSet && r->ospf6PassiveCfg.at(p);
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"port\":" << Quote(pit->second.first + ":" +
+                                         std::to_string(pit->second.second))
+                << ",\"area\":" << Quote(Ipv4(area).ToString())
+                << ",\"cost\":" << cost
+                << ",\"passive\":" << (passive ? "true" : "false") << "}";
+        }
+    }
+    out << "],\n";
+
     out << "  \"vrrp\": [";
     first = true;
     for(const auto &kv : topo.devices)
@@ -1494,6 +1542,31 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
         for(const auto &v : ospfVlinks->arr)
             cmds.push_back("ospf-virtual-link " + v.S("router") + " " +
                            v.S("area") + " " + v.S("id"));
+
+    const JVal *ospf6 = root.Get("ospf6");
+    if(ospf6 && ospf6->type == JVal::Arr)
+        for(const auto &v : ospf6->arr)
+            if(v.S("id") != "0.0.0.0" && !v.S("id").empty())
+                cmds.push_back("ospf6-router-id " + v.S("router") + " " +
+                               v.S("id"));
+
+    const JVal *ospf6Ports = root.Get("ospf6Ports");
+    if(ospf6Ports && ospf6Ports->type == JVal::Arr)
+        for(const auto &v : ospf6Ports->arr)
+        {
+            cmds.push_back("ospf6-area " + v.S("router") + " " + v.S("port") +
+                           " " + v.S("area", "0.0.0.0"));
+            cmds.push_back("ospf6-cost " + v.S("router") + " " + v.S("port") +
+                           " " + Int(v.N("cost", 10)));
+            cmds.push_back("ospf6-passive " + v.S("router") + " " +
+                           v.S("port") + " " +
+                           (v.B("passive", false) ? "on" : "off"));
+        }
+
+    if(ospf6 && ospf6->type == JVal::Arr)
+        for(const auto &v : ospf6->arr)
+            if(v.B("enabled", false))
+                cmds.push_back("ospf6 " + v.S("router") + " on");
 
     const JVal *vrrp = root.Get("vrrp");
     if(vrrp && vrrp->type == JVal::Arr)

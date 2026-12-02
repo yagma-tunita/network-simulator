@@ -194,8 +194,14 @@ nat-port   <router> tcp|udp <public-port> <inside-ip> <inside-port>
 nat-table  <router>
 rip        <router> on|off
 rip-status <router>
-ospf       <router> on|off
+ospf        <router> on|off
 ospf-status <router>
+ospf6       <router> on|off
+ospf6-status <router>
+ospf6-router-id <router> <id>
+ospf6-cost  <router> <dev:idx> <1-65535>
+ospf6-passive <router> <dev:idx> on|off
+ospf6-area  <router> <dev:idx> <area-id>
 ospf-router-id <router> <id>
 ospf-auth  <router> none|simple <password>|md5|sha1|sha256 <key-id> <key>
 ospf-cost  <router> <dev:idx> <1-65535>
@@ -435,6 +441,11 @@ default summary and external LSAs are suppressed there. `nssa` allows Type 7
 external LSAs inside the area and the ABR translates them to Type 5 outside.
 `ospf-summary R1 0.0.0.1 10.10.0.0/23` aggregates matching area networks into
 one Type 3 LSA; `not-advertise` suppresses them and `clear` removes the range.
+OSPFv3: assign IPv6 addresses, then `ospf6 R1 on` and `ospf6 R2 on`; use
+`ospf6-router-id R1 1.1.1.1`, `ospf6-area R1 R1:0 0.0.0.1`,
+`ospf6-cost`, and `ospf6-passive` as needed. `run`, then `ospf6-status R1`
+shows IPv6 interfaces, neighbors, LSDB size and installed routes. ABRs with
+interfaces in multiple areas originate Type 3 summaries automatically.
 Link reliability tests: `set-link PC1:0 loss 100`
 drops everything (ping times out); `set-link PC1:0 clear` restores it.
 `set-link PC1:0 mtu 576` limits the link MTU and reduces TCP MSS accordingly;
@@ -446,7 +457,7 @@ for IPv6. `help <command>` prints one command's usage.
 - `state` prints the topology and counters as JSON, including IPv4/IPv6 addresses,
   IPv6 routes, NDP neighbor caches, LLDP neighbors, and VRRP groups.
 - `save`/`load` persists ports, IPv4/IPv6 addresses, links, routes, gateways,
-  ACLs, NAT, SPAN, LLDP, SNMP, OSPF virtual links, VRRP, LACP, RA/SLAAC,
+  ACLs, NAT, SPAN, LLDP, SNMP, OSPF virtual links, OSPFv3, VRRP, LACP, RA/SLAAC,
   DHCP snooping, IGMP snooping/groups, mroute, PBR, VRF,
   QoS mark/remark/police/shape/priority, port security/storm control, and BGP
   configuration (including aggregates).

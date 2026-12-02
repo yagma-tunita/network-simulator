@@ -186,6 +186,7 @@ void Router::OnLinkDown(Port *port)
         if(g.port == port)
             g.state = VrrpGroup::Init;
     StartVrrp();
+    Ospf6LinkChange(port, false);
 }
 
 void Router::OnLinkUp(Port *port)
@@ -198,4 +199,6 @@ void Router::OnLinkUp(Port *port)
     auto it = raEnabled.find(port);
     if(it != raEnabled.end() && it->second)
         SendRa(port);
+
+    Ospf6LinkChange(port, true);
 }

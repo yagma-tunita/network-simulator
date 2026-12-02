@@ -190,6 +190,11 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   NSSA areas (`ospf-area-type`) with Type 7 translation, backbone virtual
   links through a transit area (`ospf-virtual-link`), interface cost/passive
   policy, and simple-password, MD5, SHA-1 or SHA-256 authentication (`ospf-auth`).
+- OSPFv3 (`ospf6`, `ospf6-status`): IPv6 link-state routing with Hello /
+  adjacency formation, Database Description, LSR/LSU/LSAck exchange, Router and
+  Intra-Area-Prefix LSAs, SPF route installation, per-interface areas/cost/
+  passive policy, and ABR Inter-Area-Prefix summaries (`ospf6-area`,
+  `ospf6-cost`, `ospf6-passive`, `ospf6-router-id`).
 - BGP over TCP: configured eBGP neighbors establish active/passive sessions on
   TCP 179, exchange OPEN/KEEPALIVE and UPDATE messages, install selected
   prefixes into the forwarding table, run 30-second keepalive / 90-second hold
@@ -298,6 +303,7 @@ Internet/
 │   ├── Router.hpp / .cpp    # Layer-3 router
 │   ├── router/
 │   │   ├── RouterOspf.cpp   # OSPF state/LSDB/SPF/ABR
+│   │   ├── RouterOspf6.cpp  # OSPFv3 IPv6 LSDB/SPF/summaries
 │   │   ├── RouterDhcp.cpp   # DHCP relay
 │   │   └── RouterBgp.cpp    # BGP sessions/transport
 │   ├── FrameDelivery.hpp / .cpp # frame-delivery event
@@ -931,6 +937,12 @@ ospf-summary <router> <area-id> <prefix> [not-advertise] | clear
 ospf-external <router> <ip/prefix> [metric]|clear  # Type 5 external route
 ospf-default-originate <router> on|off [metric] [type1|type2]
 ospf-redistribute <router> connected|static|off [metric] [type1|type2]
+ospf6      <router> on|off                     # OSPFv3 (IPv6 intra/inter-area)
+ospf6-router-id <router> <id>                  # explicit OSPFv3 router ID
+ospf6-status <router>                          # interfaces, neighbors, LSDB, routes
+ospf6-cost <router> <dev:idx> <1-65535>        # interface cost
+ospf6-passive <router> <dev:idx> on|off        # suppress Hellos
+ospf6-area <router> <dev:idx> <area-id>        # per-interface OSPFv3 area
 bgp        <router> on|off                     # BGP control-plane config
 bgp-as     <router> <asn>                      # local AS
 bgp-router-id <router> <ip>                    # BGP router ID
@@ -1051,7 +1063,7 @@ runaway scripts. `--no-lua` disables Lua entirely.
 - `pcap <file>` captures every frame transmitted on a link into a standard pcap
   file (Ethernet link type); `pcap off` stops and reports the frame count.
 - `save <file.yn>` exports the scene (devices, ports incl. IPv6 addresses, links,
-  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, VRRP, LACP, DHCP/DHCPv6, IGMP snooping/groups, mroute, PBR, VRF, QoS mark/remark/police/shape/priority, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config incl. aggregates) to a `.yn` file;
+  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, OSPFv3, VRRP, LACP, DHCP/DHCPv6, IGMP snooping/groups, mroute, PBR, VRF, QoS mark/remark/police/shape/priority, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config incl. aggregates) to a `.yn` file;
   `load` replays it. Scenes may
   also carry an optional `layout` array (ignored by the CLI). See `tests/config.yn`.
 - `run [duration]` advances at most `duration` time units (default 1000) or until
@@ -1066,7 +1078,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (590 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (621 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -1334,6 +1346,8 @@ Implemented:
 - [x] OSPFv2: RFC packets, DR/BDR, per-area LSDB, SPF, ABR Type 3/4 summaries,
       Type 5 external routes with withdrawal, stub/NSSA areas with Type 7
       translation/withdrawal, virtual links, cost/passive, MD5/SHA-1/SHA-256 auth
+- [x] OSPFv3: IPv6 Hello/DBD/LSR/LSU/LSAck, Router/Intra-Area-Prefix LSAs,
+      SPF route installation, interface areas/cost/passive, ABR Type 3 summaries
 - [x] IPv6 host addressing, NDP, ICMPv6 `ping6`/traceroute/errors, `nd6-table`,
       connected/static routing, IPv6 ACLs, and router forwarding
 - [x] IPv6 router advertisements and SLAAC host autoconfiguration
@@ -1384,7 +1398,6 @@ Planned:
 
 - [ ] TCP: reference-stack capture corpus for offline PCAP conformance (no live
       networking or TAP bridge).
-- [ ] IPv6 OSPFv3.
 - [ ] Scale/engineering: `--jobs` parallel scenarios, `src/` restructure, CMake
       presets, three-platform CI.
 - [ ] clang-tidy enforcement (advisory CI job present; needs tuning / compile DB)
