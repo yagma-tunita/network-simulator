@@ -29,6 +29,17 @@ namespace
         const char *Name() const override { return "rip-tick"; }
     };
 
+    struct RipTriggerEvent : Event
+    {
+        Router *router;
+        uint64_t gen;
+
+        RipTriggerEvent(Router *r, uint64_t g) : router(r), gen(g) {}
+
+        void Execute(Engine &) override { router->RipTriggerTick(gen); }
+        const char *Name() const override { return "rip-trigger"; }
+    };
+
     Mac Ipv4MulticastMac(const Ipv4 &ip)
     {
         return Mac(0x01, 0x00, 0x5e,
@@ -337,6 +348,8 @@ void Router::AddRoute(const Ipv4Subnet &dst, const Ipv4 &nextHop, bool direct)
 {
     routeTable.push_back(Route(dst, nextHop, direct));
     MarkRoutesDirty();
+    if(ripEnabled)
+        ScheduleRipTrigger();
     if(ospfEnabled && (ospfRedistConnected || ospfRedistStatic))
         OspfOriginateExternals();
 }
@@ -345,6 +358,8 @@ void Router::AddRoute(const Route &r)
 {
     routeTable.push_back(r);
     MarkRoutesDirty();
+    if(ripEnabled)
+        ScheduleRipTrigger();
     if(ospfEnabled && (ospfRedistConnected || ospfRedistStatic))
         OspfOriginateExternals();
 }
@@ -760,19 +775,41 @@ void Router::RipTick(uint64_t gen)
 
     uint64_t now = clock ? clock->Now() : 0;
 
+    size_t before = routeTable.size();
     routeTable.erase(std::remove_if(routeTable.begin(), routeTable.end(),
                      [now](const Route &r) {
                          return r.dynamic && !r.ospf && !r.bgp && now >= r.expiresAt;
                      }),
                      routeTable.end());
+    bool changed = routeTable.size() != before;
     MarkRoutesDirty();
 
     SendRipUpdates();
+    if(changed)
+        ScheduleRipTrigger();
 
     ripNextUpdate = now + kRipInterval;
     if(scheduler)
         scheduler->ScheduleAfter(kRipInterval,
             std::make_unique<RipEvent>(this, ripGen));
+}
+
+void Router::ScheduleRipTrigger()
+{
+    if(!ripEnabled || !scheduler || ripTriggerPending)
+        return;
+    ++ripTriggerGen;
+    ripTriggerPending = true;
+    scheduler->ScheduleAfter(1,
+        std::make_unique<RipTriggerEvent>(this, ripTriggerGen));
+}
+
+void Router::RipTriggerTick(uint64_t gen)
+{
+    if(!ripEnabled || gen != ripTriggerGen)
+        return;
+    ripTriggerPending = false;
+    SendRipUpdates();
 }
 
 void Router::SendRipUpdates()
@@ -796,8 +833,6 @@ void Router::SendRipOnPort(Port *p)
             continue;
         if(r.ospf)
             continue;
-        if(r.dynamic && r.learnedFromPort == p)
-            continue;
 
         uint16_t metric = 1;
         if(r.dynamic)
@@ -805,10 +840,13 @@ void Router::SendRipOnPort(Port *p)
         else if(!r.direct)
             metric = 1;
 
-        if(metric >= kRipInfinity)
-            continue;
+        if(r.dynamic && r.learnedFromPort == p)
+            metric = kRipInfinity;
+        if(metric > kRipInfinity)
+            metric = kRipInfinity;
 
-        m.entries.push_back(RipEntry{ r.dst.network, r.dst.Mask(), metric });
+        RipEntry entry{ r.dst.network, r.dst.Mask(), metric, 0, Ipv4::Any() };
+        m.entries.push_back(entry);
     }
 
     UdpDatagram d;
@@ -816,11 +854,12 @@ void Router::SendRipOnPort(Port *p)
     d.dstPort = 520;
     d.payload = m.ToBytes();
 
-    IpPacket pkt(p->ip, Ipv4::Broadcast(), IpPacket::kUdp, d.ToBytes());
+    IpPacket pkt(p->ip, Ipv4(224, 0, 0, 9), IpPacket::kUdp, d.ToBytes());
     pkt.ttl = 1;
 
     p->Send(std::make_shared<const EthernetFrame>(
-        Mac::Broadcast(), p->mac, EthernetFrame::kIPv4, pkt.ToBytes()));
+        Mac(0x01, 0x00, 0x5e, 0x00, 0x00, 0x09), p->mac,
+        EthernetFrame::kIPv4, pkt.ToBytes()));
 }
 
 void Router::HandleRip(Port *ingress, const IpPacket &pkt, const UdpDatagram &dgram)
@@ -841,6 +880,7 @@ void Router::HandleRip(Port *ingress, const IpPacket &pkt, const UdpDatagram &dg
         return;
 
     uint64_t now = clock ? clock->Now() : 0;
+    bool changed = false;
 
     for(const RipEntry &e : m.entries)
     {
@@ -849,6 +889,7 @@ void Router::HandleRip(Port *ingress, const IpPacket &pkt, const UdpDatagram &dg
             continue;
 
         uint32_t metric = uint32_t(e.metric) + 1;
+        Ipv4 nextHop = e.nextHop.value ? e.nextHop : pkt.srcIp;
 
         Route *dyn = nullptr;
         bool blocked = false;
@@ -871,11 +912,14 @@ void Router::HandleRip(Port *ingress, const IpPacket &pkt, const UdpDatagram &dg
         if(metric >= kRipInfinity)
         {
             if(dyn)
+            {
                 routeTable.erase(std::remove_if(routeTable.begin(), routeTable.end(),
                                  [&dst](const Route &r) {
                                      return r.dynamic && !r.ospf && !r.bgp && r.dst == dst;
                                  }),
                                  routeTable.end());
+                changed = true;
+            }
             continue;
         }
 
@@ -883,23 +927,28 @@ void Router::HandleRip(Port *ingress, const IpPacket &pkt, const UdpDatagram &dg
         {
             if(dyn->learnedFromPort == ingress || metric < dyn->metric)
             {
+                if(dyn->metric != metric)
+                    changed = true;
                 dyn->metric = uint16_t(metric);
-                dyn->nextHop = pkt.srcIp;
+                dyn->nextHop = nextHop;
                 dyn->learnedFromPort = ingress;
                 dyn->expiresAt = now + kRipTimeout;
             }
         }
         else
         {
-            routeTable.push_back(Route(dst, pkt.srcIp, false));
+            routeTable.push_back(Route(dst, nextHop, false));
             Route &nr = routeTable.back();
             nr.metric = uint16_t(metric);
             nr.dynamic = true;
             nr.learnedFromPort = ingress;
             nr.expiresAt = now + kRipTimeout;
+            changed = true;
         }
     }
     MarkRoutesDirty();
+    if(changed)
+        ScheduleRipTrigger();
 }
 
 void Router::OnFrame(Port *port, FramePtr frame)

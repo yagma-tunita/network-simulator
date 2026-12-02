@@ -82,7 +82,7 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   MAC-header rewrite, and automatic connected routes per configured port.
 - Policy-based routing (`pbr`): ordered source/destination/protocol match rules
   override the destination route table with an explicit next hop.
-- VRF-lite (`vrf`, `vrf-route`): interface-to-VRF assignment with separate
+- VRF (`vrf`, `vrf-route`): interface-to-VRF assignment with separate
   connected/static route tables and VRF-scoped egress lookup.
 - Shared ARP agent for hosts and routers (time-based cache aging + request/reply).
 - VLAN: port-based isolation on access ports plus 802.1Q trunk tagging across
@@ -176,9 +176,10 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
 - Source NAT/PAT and inbound port forwarding on routers (`nat`, `nat-port`,
   `nat-table`): rewrites TCP/UDP/ICMP, recomputes TCP checksums, and supports
   address overloading plus DNAT to inside hosts.
-- RIP v2-lite dynamic routing (`rip`, `rip-status`): periodic updates over UDP
-  520, split horizon, infinity metric, learned-route timers, and longest-prefix/
-  metric route selection.
+- RIP v2 dynamic routing (`rip`, `rip-status`): multicast updates over UDP 520,
+  route tags and next-hop entries, split horizon with poison reverse, triggered
+  updates, infinity metric, learned-route timers, and longest-prefix/metric
+  route selection.
 - OSPFv2 (`ospf`, `ospf-status`): RFC 2328 packets, Hello / neighbor state
   machine, DR/BDR election, per-area LSDB aging/refresh with DD/LSR/LSU/LSAck
   exchange and retransmission, Dijkstra SPF routes, ABR Type 3 summaries,
@@ -911,7 +912,7 @@ dns-retry   <device> <timeout> <attempts>      # per-server retry policy
 nat        <router> on <inside-dev:idx> <outside-dev:idx> | off
 nat-port   <router> tcp|udp <public-port> <inside-ip> <inside-port>
 nat-table  <router>
-rip        <router> on|off                     # RIP v2-lite dynamic routing
+rip        <router> on|off                     # RIP v2 dynamic routing
 rip-status <router>                            # routes with metric/next hop
 ospf       <router> on|off                     # OSPFv2 (single/multi-area)
 ospf-router-id <router> <id>                   # explicit OSPF router ID
@@ -1267,7 +1268,7 @@ Implemented:
 - [x] Router (longest-prefix routing, TTL, next-hop ARP, MAC rewrite,
       automatic connected routes)
 - [x] Policy-based routing (`pbr`) with ordered match rules
-- [x] VRF-lite with per-interface VRFs and separate static route tables
+- [x] VRF with per-interface VRFs and separate static route tables
 - [x] Shared `ArpAgent` (time-aged ARP cache)
 - [x] Shared `Aging` helper (`core/Aging.hpp`)
 - [x] Router: ARP pending-packet queue (hold until the next hop resolves)
@@ -1323,7 +1324,8 @@ Implemented:
 - [x] DHCP client/server with relay and DNS A/CNAME server/resolver over UDP
 - [x] DHCPv6 IA_NA client/server with lease bindings over IPv6 UDP
 - [x] Source NAT/PAT and port forwarding (DNAT) on routers
-- [x] RIP v2-lite dynamic routing (broadcast updates, split horizon, timers)
+- [x] RIP v2 dynamic routing (multicast updates, split horizon/poison reverse,
+      triggered updates, route tags, timers)
 - [x] OSPFv2: RFC packets, DR/BDR, per-area LSDB, SPF, ABR Type 3/4 summaries,
       Type 5 external routes with withdrawal, stub/NSSA areas with Type 7
       translation/withdrawal, virtual links, cost/passive, MD5/SHA-1/SHA-256 auth

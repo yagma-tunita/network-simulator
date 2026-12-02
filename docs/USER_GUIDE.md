@@ -282,7 +282,7 @@ host's gateway to the router interface, then `ping PC1 192.168.2.1`.
 `pbr R1 192.168.1.0/24 192.168.2.0/24 any 10.0.13.3` sends matching traffic to
 an explicit next hop before the destination route table; `pbr-status R1` lists
 ordered rules and `pbr R1 clear` removes them.
-VRF-lite: `vrf R1 create A`, `vrf R1 R1:0 A`, and
+VRF: `vrf R1 create A`, `vrf R1 R1:0 A`, and
 `vrf-route R1 A 10.0.1.0/24 10.0.0.2` keep connected/static lookup separate
 from the default table; `vrf-status R1` lists assignments and routes.
 

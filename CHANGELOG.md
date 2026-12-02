@@ -150,7 +150,7 @@ Initial product build.
 - Static multicast routing (`mroute`): group-based input/output interface
   forwarding with TTL handling, status, persistence, and routed multicast
   delivery (`mroute`).
-- VRF-lite (`vrf`/`vrf-route`/`vrf-status`): per-interface VRF assignment with
+- VRF (`vrf`/`vrf-route`/`vrf-status`): per-interface VRF assignment with
   separate connected/static route tables and VRF-scoped egress lookup
   (`vrf`).
 - BGP wire-codec groundwork: OPEN/UPDATE/KEEPALIVE/NOTIFICATION, IPv4
@@ -273,8 +273,9 @@ Initial product build.
   incremental deletes/adds, reports up-to-date zones, and falls back to AXFR.
 - Router NAT: source PAT for TCP/UDP/ICMP (with TCP checksum recomputation) and
   inbound port forwarding (`nat`, `nat-port`, `nat-table`).
-- RIP v2-lite dynamic routing (`rip`, `rip-status`): periodic broadcast updates,
-  split horizon, infinity metric, and learned-route timeouts.
+- RIP v2 dynamic routing (`rip`, `rip-status`): multicast updates, route tags
+  and next hops, split horizon with poison reverse, triggered updates, infinity
+  metric, and learned-route timeouts.
 - OSPFv2 (`ospf`, `ospf-status`): RFC 2328 packet types and checksums,
   Hello/neighbor state machine, DR/BDR, per-area LSDB with DD/LSR/LSU/LSAck,
   aging/refresh, Dijkstra SPF, ABR multi-area Type 3 summaries, interface

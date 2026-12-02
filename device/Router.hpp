@@ -322,6 +322,8 @@ struct Router : Device
     bool ripEnabled = false;
     uint64_t ripGen = 0;
     uint64_t ripNextUpdate = 0;
+    uint64_t ripTriggerGen = 0;
+    bool ripTriggerPending = false;
 
     static constexpr uint64_t kOspfHelloInterval = 10;
     static constexpr uint64_t kOspfDeadInterval = 40;
@@ -471,6 +473,8 @@ struct Router : Device
 
     void SetRip(bool on);
     void RipTick(uint64_t gen);
+    void RipTriggerTick(uint64_t gen);
+    void ScheduleRipTrigger();
     void SendRipUpdates();
     void SendRipOnPort(Port *p);
     void HandleRip(Port *ingress, const IpPacket &pkt, const UdpDatagram &dgram);

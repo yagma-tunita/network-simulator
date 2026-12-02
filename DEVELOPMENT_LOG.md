@@ -2690,7 +2690,7 @@ Conventions:
 
 ---
 
-## Phase 165 — VRF-lite static routing (2026-12-02)
+## Phase 165 — VRF static routing (2026-12-02)
 
 - Added `vrf <router> create <name>`, `vrf <router> <dev:idx> <name|default>`,
   `vrf-route <router> <vrf> <dst/p> <next-hop>`, and `vrf-status`.
@@ -2704,6 +2704,24 @@ Conventions:
 - Tests: 584 unit checks, 162 scenarios plus the Lua suite; Linux/Windows
   scenario suites and Go tests pass; coverage 57.3% project-only (floor 54%);
   soak and perf green; build artifacts preserved.
+
+---
+
+## Phase 166 — Full RIP v2 (2026-12-02)
+
+- RIP updates now carry RFC 2453 route tags and next-hop entries; non-zero
+  next hops override the source address when installing learned routes.
+- Updates are sent to the RIP multicast group (224.0.0.9 / 01:00:5e:00:00:09)
+  instead of broadcast; request handling still replies to the ingress port.
+- Split horizon now uses poison reverse: routes learned from a port are
+  advertised back with metric 16 instead of being silently omitted.
+- Added triggered updates: local route changes and newly learned/changed RIP
+  routes schedule a quick update (1 s) instead of waiting for the 30 s timer;
+  unchanged updates do not re-trigger, preventing update storms.
+- Removed the "lite" label from RIP and VRF documentation; both ship as their
+  full feature sets.
+- Tests: 584 unit checks, 162 scenarios plus the Lua suite; Linux scenario suite
+  passes; build artifacts preserved.
 
 ---
 

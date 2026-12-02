@@ -1116,7 +1116,8 @@ static void TestRipMessage()
 {
     RipMessage m;
     m.command = RipMessage::kResponse;
-    m.entries.push_back(RipEntry{ Ipv4("10.0.0.0"), Ipv4("255.255.255.0"), 1 });
+    m.entries.push_back(RipEntry{ Ipv4("10.0.0.0"), Ipv4("255.255.255.0"), 1, 42,
+                                  Ipv4("10.0.0.1") });
     m.entries.push_back(RipEntry{ Ipv4("192.168.2.0"), Ipv4("255.255.255.0"), 2 });
 
     std::vector<uint8_t> b = m.ToBytes();
@@ -1129,6 +1130,8 @@ static void TestRipMessage()
     CHECK(out.entries[0].dst == Ipv4("10.0.0.0"));
     CHECK(out.entries[0].mask == Ipv4("255.255.255.0"));
     CHECK(out.entries[0].metric == 1);
+    CHECK(out.entries[0].routeTag == 42);
+    CHECK(out.entries[0].nextHop == Ipv4("10.0.0.1"));
     CHECK(out.entries[1].metric == 2);
 
     CHECK(!RipMessage::TryFromBytes(std::vector<uint8_t>(3, 0), out));

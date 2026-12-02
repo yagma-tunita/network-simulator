@@ -16,10 +16,10 @@ std::vector<uint8_t> RipMessage::ToBytes() const
     for (const RipEntry &e : entries)
     {
         AppendU16(buf, 0);
-        AppendU16(buf, 0);
+        AppendU16(buf, e.routeTag);
         AppendIpv4(buf, e.dst);
         AppendIpv4(buf, e.mask);
-        AppendIpv4(buf, Ipv4::Any());
+        AppendIpv4(buf, e.nextHop);
         AppendU32(buf, e.metric);
     }
 
@@ -41,8 +41,10 @@ bool RipMessage::TryFromBytes(const std::vector<uint8_t> &buf, RipMessage &out)
     for (std::size_t off = 4; off + 20 <= buf.size(); off += 20)
     {
         RipEntry e;
+        e.routeTag = ReadU16(buf, off + 2);
         e.dst = ReadIpv4(buf, off + 4);
         e.mask = ReadIpv4(buf, off + 8);
+        e.nextHop = ReadIpv4(buf, off + 12);
         uint32_t metric = ReadU32(buf, off + 16);
         e.metric = uint16_t(metric > 16 ? 16 : metric);
         out.entries.push_back(e);

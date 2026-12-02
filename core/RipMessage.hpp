@@ -9,6 +9,8 @@ struct RipEntry
     Ipv4 dst;
     Ipv4 mask;
     uint16_t metric = 16;
+    uint16_t routeTag = 0;
+    Ipv4 nextHop;
 };
 
 struct RipMessage
