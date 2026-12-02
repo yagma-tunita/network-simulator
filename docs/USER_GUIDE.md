@@ -12,11 +12,11 @@ You build a network out of hosts, switches, and routers, then send traffic
 with an embedded (Lua) scripting engine. Results are reproducible because time
 is a logical clock.
 
-> **0.1.0 beta — test release.** Command syntax, scene format, and protocol
-> coverage may change before 1.0. Do not use this build for production or
-> safety-critical decisions without independent validation. OSPFv3 currently
-> treats broadcast segments as full adjacencies (no DR/BDR/Network-LSA) and does
-> not yet support stub/NSSA areas or virtual links.
+> **0.1.0 beta — test release.** This build carries the beta label while the
+> command set, scene format, and protocol coverage continue to expand. Feedback
+> and bug reports are welcome; scene format may change before 1.0. OSPFv3
+> currently treats broadcast segments as full adjacencies (no DR/BDR/Network-LSA)
+> and does not yet support stub/NSSA areas or virtual links.
 
 TCP, DHCP, DNS, and routing behavior are simulator implementations evaluated
 offline. They are not live-wire stacks, production replacements, or bridges to a
