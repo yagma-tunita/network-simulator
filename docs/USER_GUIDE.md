@@ -15,8 +15,7 @@ is a logical clock.
 > **0.1.0 beta — test release.** This build carries the beta label while the
 > command set, scene format, and protocol coverage continue to expand. Feedback
 > and bug reports are welcome; scene format may change before 1.0. OSPFv3
-> currently treats broadcast segments as full adjacencies (no DR/BDR/Network-LSA)
-> and does not yet support stub/NSSA areas or virtual links.
+> does not yet support stub/NSSA areas or virtual links.
 
 TCP, DHCP, DNS, and routing behavior are simulator implementations evaluated
 offline. They are not live-wire stacks, production replacements, or bridges to a
@@ -453,8 +452,9 @@ one Type 3 LSA; `not-advertise` suppresses them and `clear` removes the range.
 OSPFv3: assign IPv6 addresses, then `ospf6 R1 on` and `ospf6 R2 on`; use
 `ospf6-router-id R1 1.1.1.1`, `ospf6-area R1 R1:0 0.0.0.1`,
 `ospf6-cost`, and `ospf6-passive` as needed. `run`, then `ospf6-status R1`
-shows IPv6 interfaces, neighbors, LSDB size and installed routes. ABRs with
-interfaces in multiple areas originate Type 3 summaries automatically.
+shows IPv6 interfaces, neighbors, LSDB size and installed routes. Broadcast
+segments elect DR/BDR and use Network-LSAs; ABRs with interfaces in multiple
+areas originate Type 3 summaries automatically.
 `ospf6-external R2 2001:db8:99::/64 20` injects an AS-External route;
 `ospf6-default-originate R1 on 20 type2` injects an IPv6 default route; and
 `ospf6-redistribute R2 static 30 type2` redistributes static/connected routes.

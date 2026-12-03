@@ -156,6 +156,12 @@ std::vector<uint8_t> Ospf6Packet::EncodeLsa(const Ospf6Lsa &lsa)
         for(const Ospf6Prefix &p : lsa.prefixes)
             AppendPrefix(buf, p);
     }
+    else if(lsa.header.type == NetworkLsa)
+    {
+        AppendU32(buf, lsa.options);
+        for(const Ipv4 &r : lsa.attached)
+            AppendIpv4(buf, r);
+    }
     else if(lsa.header.type == InterAreaPrefixLsa)
     {
         AppendU32(buf, lsa.metric);
@@ -258,6 +264,18 @@ bool Ospf6Packet::DecodeLsa(const std::vector<uint8_t> &buf, std::size_t &off,
             if(!ReadPrefix(buf, p, end, pref))
                 return false;
             out.prefixes.push_back(pref);
+        }
+    }
+    else if(out.header.type == NetworkLsa)
+    {
+        if(p + 4 > end)
+            return false;
+        out.options = ReadU32(buf, p);
+        p += 4;
+        while(p + 4 <= end)
+        {
+            out.attached.push_back(ReadIpv4(buf, p));
+            p += 4;
         }
     }
     else if(out.header.type == InterAreaPrefixLsa)

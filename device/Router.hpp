@@ -376,6 +376,7 @@ struct Router : Device
         Ipv6 ip;
         Mac mac;
         uint8_t state = OspfNbrDown;
+        uint8_t priority = 1;
         uint32_t interfaceId = 0;
         uint32_t ddSeq = 0;
         bool ddMaster = false;
@@ -389,6 +390,7 @@ struct Router : Device
         Port *port = nullptr;
         uint32_t area = 0;
         uint8_t state = OspfIfDown;
+        uint8_t priority = 1;
         Ipv4 dr;
         Ipv4 bdr;
         uint32_t ifaceId = 0;
@@ -617,6 +619,7 @@ struct Router : Device
     void Ospf6HandleHello(Ospf6Interface &ifc, Port *ingress,
                           const Ospf6Packet &pkt, const Mac &srcMac,
                           const Ipv6 &srcIp);
+    bool Ospf6Elect(Ospf6Interface &ifc);
     void Ospf6HandleDd(Ospf6Interface &ifc, Port *ingress,
                        const Ospf6Packet &pkt, const Mac &srcMac,
                        const Ipv6 &srcIp);

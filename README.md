@@ -14,9 +14,7 @@ It is free software under the GNU GPL v3.0 or later.
 > **0.1.0 beta — test release.** This build carries the beta label while the
 > command set, scene format, and protocol coverage continue to expand. Feedback
 > and bug reports are welcome; scene format may change before 1.0. OSPFv3
-> broadcast segments currently use a full-adjacency model (no
-> DR/BDR/Network-LSA), and OSPFv3 stub/NSSA areas and virtual links are not yet
-> available.
+> stub/NSSA areas and virtual links are not yet available.
 
 `yanas net` is an **offline local tool**: it requires no internet access and
 contacts no external services. Install it, run it, and keep all scenes, captures,
@@ -198,12 +196,13 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   links through a transit area (`ospf-virtual-link`), interface cost/passive
   policy, and simple-password, MD5, SHA-1 or SHA-256 authentication (`ospf-auth`).
 - OSPFv3 (`ospf6`, `ospf6-status`): IPv6 link-state routing with Hello /
-  adjacency formation, Database Description, LSR/LSU/LSAck exchange, Router and
-  Intra-Area-Prefix LSAs, SPF route installation, per-interface areas/cost/
-  passive policy, ABR Inter-Area-Prefix summaries, and AS-External routes with
-  default-originate and connected/static redistribution (`ospf6-area`,
-  `ospf6-cost`, `ospf6-passive`, `ospf6-router-id`, `ospf6-external`,
-  `ospf6-default-originate`, `ospf6-redistribute`) with MaxAge withdrawal.
+  adjacency formation, DR/BDR election and Network-LSAs, Database Description,
+  LSR/LSU/LSAck exchange, Router and Intra-Area-Prefix LSAs, SPF route
+  installation, per-interface areas/cost/passive policy, ABR Inter-Area-Prefix
+  summaries, and AS-External routes with default-originate and connected/static
+  redistribution (`ospf6-area`, `ospf6-cost`, `ospf6-passive`,
+  `ospf6-router-id`, `ospf6-external`, `ospf6-default-originate`,
+  `ospf6-redistribute`) with MaxAge withdrawal.
 - BGP over TCP: configured eBGP neighbors establish active/passive sessions on
   TCP 179, exchange OPEN/KEEPALIVE and UPDATE messages, install selected
   prefixes into the forwarding table, run 30-second keepalive / 90-second hold
@@ -1090,7 +1089,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (628 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (633 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -1358,9 +1357,10 @@ Implemented:
 - [x] OSPFv2: RFC packets, DR/BDR, per-area LSDB, SPF, ABR Type 3/4 summaries,
       Type 5 external routes with withdrawal, stub/NSSA areas with Type 7
       translation/withdrawal, virtual links, cost/passive, MD5/SHA-1/SHA-256 auth
-- [x] OSPFv3: IPv6 Hello/DBD/LSR/LSU/LSAck, Router/Intra-Area-Prefix LSAs,
-      SPF route installation, interface areas/cost/passive, ABR Type 3 summaries,
-      AS-External routes, default-originate, and static/connected redistribution
+- [x] OSPFv3: IPv6 Hello/DBD/LSR/LSU/LSAck, Router/Network/Intra-Area-Prefix
+      LSAs, DR/BDR election, SPF route installation, interface areas/cost/
+      passive, ABR Type 3 summaries, AS-External routes, default-originate,
+      static/connected redistribution, and MaxAge withdrawal
 - [x] IPv6 host addressing, NDP, ICMPv6 `ping6`/traceroute/errors, `nd6-table`,
       connected/static routing, IPv6 ACLs, and router forwarding
 - [x] IPv6 router advertisements and SLAAC host autoconfiguration

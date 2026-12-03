@@ -118,6 +118,9 @@ void Router::SetOspf6(bool on)
         ospf6Ifaces.push_back(ifc);
     }
 
+    for(Ospf6Interface &ifc : ospf6Ifaces)
+        Ospf6Elect(ifc);
+
     Ospf6Originate();
     Ospf6SendHellos();
     ospf6NextHello = now + kOspfHelloInterval;
@@ -160,6 +163,8 @@ void Router::Ospf6Tick(uint64_t gen)
 
     if(changed)
     {
+        for(Ospf6Interface &ifc : ospf6Ifaces)
+            Ospf6Elect(ifc);
         Ospf6Originate();
         Ospf6Converge();
     }
@@ -188,7 +193,7 @@ void Router::Ospf6SendHello(Port *p)
     h.type = Ospf6Packet::Hello;
     FillOspf6Header(h, *this, ifc->area);
     h.helloInterfaceId = ifc->ifaceId;
-    h.helloPriority = 1;
+    h.helloPriority = ifc->priority;
     h.helloInterval = uint16_t(kOspfHelloInterval);
     h.deadInterval = uint16_t(kOspfDeadInterval);
     h.dr = ifc->dr;
@@ -267,6 +272,7 @@ void Router::Ospf6HandleHello(Ospf6Interface &ifc, Port *,
         nn.routerId = pkt.routerId;
         nn.ip = srcIp;
         nn.mac = srcMac;
+        nn.priority = pkt.helloPriority;
         nn.interfaceId = pkt.helloInterfaceId;
         nn.state = OspfNbrInit;
         nn.lastHeard = now;
@@ -278,6 +284,7 @@ void Router::Ospf6HandleHello(Ospf6Interface &ifc, Port *,
         n = &it->second;
         n->ip = srcIp;
         n->mac = srcMac;
+        n->priority = pkt.helloPriority;
         n->interfaceId = pkt.helloInterfaceId;
         n->lastHeard = now;
     }
@@ -285,11 +292,58 @@ void Router::Ospf6HandleHello(Ospf6Interface &ifc, Port *,
     if(n->state < OspfNbrTwoWay)
         n->state = OspfNbrTwoWay;
 
+    bool elected = Ospf6Elect(ifc);
+    if(elected)
+    {
+        Ospf6Originate();
+        Ospf6Converge();
+    }
+
     if(n->state == OspfNbrTwoWay)
     {
         n->state = OspfNbrExchange;
         Ospf6SendDd(ifc, *n);
     }
+}
+
+bool Router::Ospf6Elect(Ospf6Interface &ifc)
+{
+    struct Cand
+    {
+        uint8_t priority;
+        uint32_t id;
+    };
+    std::vector<Cand> candidates;
+    if(ifc.priority > 0)
+        candidates.push_back(Cand{ ifc.priority, ospf6RouterId });
+
+    for(const auto &kv : ifc.neighbors)
+    {
+        const Ospf6Neighbor &n = kv.second;
+        if(n.state < OspfNbrTwoWay || n.priority == 0)
+            continue;
+        candidates.push_back(Cand{ n.priority, n.routerId.value });
+    }
+
+    std::sort(candidates.begin(), candidates.end(),
+              [](const Cand &a, const Cand &b) {
+                  if(a.priority != b.priority)
+                      return a.priority > b.priority;
+                  return a.id > b.id;
+              });
+
+    uint32_t dr = candidates.empty() ? 0 : candidates[0].id;
+    uint32_t bdr = candidates.size() < 2 ? 0 : candidates[1].id;
+    uint8_t state = (dr == ospf6RouterId) ? OspfIfDr :
+                    (bdr == ospf6RouterId) ? OspfIfBdr :
+                    candidates.empty() ? OspfIfWaiting : OspfIfDrOther;
+
+    bool changed = (ifc.dr.value != dr) || (ifc.bdr.value != bdr) ||
+                   (ifc.state != state);
+    ifc.dr = Ipv4(dr);
+    ifc.bdr = Ipv4(bdr);
+    ifc.state = state;
+    return changed;
 }
 
 void Router::Ospf6SendDd(Ospf6Interface &ifc, Ospf6Neighbor &n)
@@ -422,6 +476,7 @@ void Router::Ospf6HandleLsu(Ospf6Interface &ifc, Port *ingress,
     for(const Ospf6Lsa &lsa : pkt.lsas)
     {
         if(lsa.header.type != Ospf6Packet::RouterLsa &&
+           lsa.header.type != Ospf6Packet::NetworkLsa &&
            lsa.header.type != Ospf6Packet::IntraAreaPrefixLsa &&
            lsa.header.type != Ospf6Packet::InterAreaPrefixLsa &&
            lsa.header.type != Ospf6Packet::AsExternalLsa)
@@ -571,19 +626,36 @@ Ospf6Lsa Router::Ospf6BuildRouterLsa(uint32_t area)
     {
         if(ifc.area != area)
             continue;
+        if(ifc.passive || ifc.neighbors.empty() || ifc.dr.value == 0)
+            continue;
+
+        bool attached = false;
         for(const auto &kv : ifc.neighbors)
+            if(kv.second.state >= OspfNbrTwoWay)
+            {
+                attached = true;
+                break;
+            }
+        if(!attached)
+            continue;
+
+        uint32_t dr = ifc.dr.value;
+        uint32_t drIf = ifc.ifaceId;
+        if(dr != ospf6RouterId)
         {
-            const Ospf6Neighbor &n = kv.second;
-            if(n.state < OspfNbrTwoWay)
+            auto it = ifc.neighbors.find(dr);
+            if(it == ifc.neighbors.end())
                 continue;
-            Ospf6RouterLink link;
-            link.interfaceId = ifc.ifaceId;
-            link.neighborRouter = n.routerId;
-            link.neighborInterfaceId = n.interfaceId;
-            link.type = 1;
-            link.metric = uint16_t(ifc.cost);
-            lsa.links.push_back(link);
+            drIf = it->second.interfaceId;
         }
+
+        Ospf6RouterLink link;
+        link.interfaceId = ifc.ifaceId;
+        link.neighborRouter = Ipv4(dr);
+        link.neighborInterfaceId = drIf;
+        link.type = 2;
+        link.metric = uint16_t(ifc.cost);
+        lsa.links.push_back(link);
     }
     return lsa;
 }
@@ -602,6 +674,8 @@ Ospf6Lsa Router::Ospf6BuildPrefixLsa(uint32_t area)
     for(const Ospf6Interface &ifc : ospf6Ifaces)
     {
         if(ifc.area != area || !ifc.port || !ifc.port->hasIp6)
+            continue;
+        if(!ifc.passive && !ifc.neighbors.empty() && ifc.dr.value != 0)
             continue;
         Ospf6Prefix p;
         p.subnet = Ipv6Subnet(ifc.port->ip6, ifc.port->prefix6);
@@ -641,6 +715,55 @@ void Router::Ospf6Originate()
         newKeys[area].insert(pk);
         Ospf6Flood(area, r, nullptr);
         Ospf6Flood(area, p, nullptr);
+    }
+
+    for(uint32_t area : areas)
+    {
+        for(const Ospf6Interface &ifc : ospf6Ifaces)
+        {
+            if(ifc.area != area || ifc.passive || !ifc.port ||
+               !ifc.port->hasIp6 || ifc.dr.value != ospf6RouterId)
+                continue;
+
+            std::vector<Ipv4> attached;
+            attached.push_back(Ipv4(ospf6RouterId));
+            for(const auto &kv : ifc.neighbors)
+                if(kv.second.state >= OspfNbrTwoWay)
+                    attached.push_back(kv.second.routerId);
+            if(attached.size() < 2)
+                continue;
+
+            Ospf6Lsa net;
+            net.header.type = Ospf6Packet::NetworkLsa;
+            net.header.linkStateId = Ipv4(ifc.ifaceId);
+            net.header.advRouter = Ipv4(ospf6RouterId);
+            net.header.seq = ++ospf6Seq;
+            net.options = 0x13;
+            net.attached = attached;
+            Ospf6Key nk(net.header.type, KeyId(net.header.linkStateId),
+                        KeyId(net.header.advRouter));
+            ospf6Lsdb[area][nk] = net;
+            newKeys[area].insert(nk);
+            Ospf6Flood(area, net, nullptr);
+
+            Ipv6Subnet subnet(ifc.port->ip6, ifc.port->prefix6);
+            Ospf6Lsa pref;
+            pref.header.type = Ospf6Packet::IntraAreaPrefixLsa;
+            pref.header.linkStateId = Ipv4(PrefixKey(subnet));
+            pref.header.advRouter = Ipv4(ospf6RouterId);
+            pref.header.seq = ++ospf6Seq;
+            pref.refType = Ospf6Packet::NetworkLsa;
+            pref.refId = Ipv4(ifc.ifaceId);
+            pref.refAdv = Ipv4(ospf6RouterId);
+            Ospf6Prefix p;
+            p.subnet = subnet;
+            pref.prefixes.push_back(p);
+            Ospf6Key pk(pref.header.type, KeyId(pref.header.linkStateId),
+                        KeyId(pref.header.advRouter));
+            ospf6Lsdb[area][pk] = pref;
+            newKeys[area].insert(pk);
+            Ospf6Flood(area, pref, nullptr);
+        }
     }
 
     if(areas.size() >= 2)
@@ -783,41 +906,59 @@ void Router::Ospf6Converge()
     if(!ospf6Enabled)
         return;
 
-    std::map<uint32_t, std::map<uint32_t, uint32_t>> edges;
-    std::map<uint32_t, Ospf6Lsa> routers;
+    using Node = std::pair<uint8_t, uint64_t>;
+    auto routerNode = [](uint32_t id) { return Node{ 0, id }; };
+    auto networkNode = [](uint32_t adv, uint32_t iface) {
+        return Node{ 1, (uint64_t(adv) << 32) | iface };
+    };
+
+    std::map<Node, std::map<Node, uint32_t>> edges;
 
     for(const auto &area : ospf6Lsdb)
     {
         for(const auto &kv : area.second)
         {
             const Ospf6Lsa &lsa = kv.second;
-            if(lsa.header.type != Ospf6Packet::RouterLsa)
-                continue;
-            routers[lsa.header.advRouter.value] = lsa;
-            for(const Ospf6RouterLink &l : lsa.links)
+            if(lsa.header.type == Ospf6Packet::RouterLsa)
             {
-                if(l.type != 1)
-                    continue;
-                uint32_t from = lsa.header.advRouter.value;
-                uint32_t to = l.neighborRouter.value;
-                uint32_t cost = l.metric ? l.metric : 1;
-                auto &m = edges[from];
-                auto it = m.find(to);
-                if(it == m.end() || cost < it->second)
-                    m[to] = cost;
+                Node from = routerNode(lsa.header.advRouter.value);
+                for(const Ospf6RouterLink &l : lsa.links)
+                {
+                    Node to;
+                    if(l.type == 1)
+                        to = routerNode(l.neighborRouter.value);
+                    else if(l.type == 2)
+                        to = networkNode(l.neighborRouter.value,
+                                         l.neighborInterfaceId);
+                    else
+                        continue;
+                    uint32_t cost = l.metric ? l.metric : 1;
+                    auto &m = edges[from];
+                    auto it = m.find(to);
+                    if(it == m.end() || cost < it->second)
+                        m[to] = cost;
+                }
+            }
+            else if(lsa.header.type == Ospf6Packet::NetworkLsa)
+            {
+                Node from = networkNode(lsa.header.advRouter.value,
+                                        lsa.header.linkStateId.value);
+                for(const Ipv4 &r : lsa.attached)
+                    edges[from][routerNode(r.value)] = 0;
             }
         }
     }
 
-    std::map<uint32_t, uint32_t> dist;
-    std::map<uint32_t, uint32_t> first;
-    std::set<uint32_t> done;
-    dist[ospf6RouterId] = 0;
-    first[ospf6RouterId] = ospf6RouterId;
+    std::map<Node, uint32_t> dist;
+    std::map<Node, Node> first;
+    std::set<Node> done;
+    Node start = routerNode(ospf6RouterId);
+    dist[start] = 0;
+    first[start] = start;
 
     while(true)
     {
-        uint32_t u = 0;
+        Node u;
         uint32_t best = std::numeric_limits<uint32_t>::max();
         bool found = false;
         for(const auto &kv : dist)
@@ -840,13 +981,19 @@ void Router::Ospf6Converge()
             continue;
         for(const auto &kv : eit->second)
         {
-            uint32_t v = kv.first;
+            Node v = kv.first;
             uint32_t nd = best + kv.second;
             auto dit = dist.find(v);
             if(dit == dist.end() || nd < dit->second)
             {
                 dist[v] = nd;
-                first[v] = (u == ospf6RouterId) ? v : first[u];
+                if(u == start)
+                    first[v] = v;
+                else if(u.first == 1 && v.first == 0 &&
+                        first[u].first == 1)
+                    first[v] = v;
+                else
+                    first[v] = first[u];
             }
         }
     }
@@ -881,14 +1028,22 @@ void Router::Ospf6Converge()
                 continue;
             if(lsa.prefixes.empty())
                 continue;
-            uint32_t adv = lsa.header.advRouter.value;
-            if(adv == ospf6RouterId)
+            if(lsa.header.advRouter.value == ospf6RouterId)
                 continue;
-            auto dit = dist.find(adv);
+
+            Node ref = routerNode(lsa.header.advRouter.value);
+            if(lsa.header.type == Ospf6Packet::IntraAreaPrefixLsa &&
+               lsa.refType == Ospf6Packet::NetworkLsa)
+                ref = networkNode(lsa.refAdv.value, lsa.refId.value);
+
+            auto dit = dist.find(ref);
             if(dit == dist.end())
                 continue;
-            uint32_t hop = first[adv];
-            auto nit = nextInfo.find(hop);
+            Node fnode = first[ref];
+            uint32_t hopRouter = fnode.first
+                               ? uint32_t(fnode.second >> 32)
+                               : uint32_t(fnode.second);
+            auto nit = nextInfo.find(hopRouter);
             if(nit == nextInfo.end())
                 continue;
 
@@ -951,11 +1106,14 @@ void Router::Ospf6LinkChange(Port *port, bool up)
     if(!up)
     {
         ifc->state = OspfIfDown;
+        ifc->dr = Ipv4::Any();
+        ifc->bdr = Ipv4::Any();
         ifc->neighbors.clear();
     }
     else if(port->hasIp6)
     {
         ifc->state = OspfIfWaiting;
+        Ospf6Elect(*ifc);
         Ospf6SendHello(port);
     }
 

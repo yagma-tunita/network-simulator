@@ -43,10 +43,12 @@ struct Ospf6Lsa
     Ipv4 refId;
     Ipv4 refAdv;
     uint32_t metric = 0;
+    uint32_t options = 0;
     Ipv6 forwarding;
     uint32_t tag = 0;
     uint16_t refLsType = 0;
     uint32_t refLsId = 0;
+    std::vector<Ipv4> attached;
     std::vector<Ospf6Prefix> prefixes;
 };
 

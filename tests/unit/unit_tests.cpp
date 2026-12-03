@@ -1909,6 +1909,21 @@ static void TestOspf6Packet()
     CHECK(rd.refLsId == 123);
     CHECK(rd.prefixes.size() == 1);
 
+    Ospf6Lsa net;
+    net.header.type = Ospf6Packet::NetworkLsa;
+    net.header.linkStateId = Ipv4(7);
+    net.header.advRouter = Ipv4("2.2.2.2");
+    net.options = 0x13;
+    net.attached.push_back(Ipv4("2.2.2.2"));
+    net.attached.push_back(Ipv4("1.1.1.1"));
+    std::vector<uint8_t> nb = Ospf6Packet::EncodeLsa(net);
+    off = 0;
+    CHECK(Ospf6Packet::DecodeLsa(nb, off, nb.size(), rd));
+    CHECK(rd.header.type == Ospf6Packet::NetworkLsa);
+    CHECK(rd.options == 0x13);
+    CHECK(rd.attached.size() == 2);
+    CHECK(rd.attached[1] == Ipv4("1.1.1.1"));
+
     Ospf6Packet u;
     u.type = Ospf6Packet::LinkStateUpdate;
     u.routerId = Ipv4("1.1.1.1");

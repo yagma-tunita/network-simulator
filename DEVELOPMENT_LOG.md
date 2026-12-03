@@ -2752,25 +2752,28 @@ Conventions:
 - Added OSPFv3 packet and LSA codecs: version-3 header, Hello, Database
   Description, Link State Request/Update/Ack, Router-LSA, Intra-Area-Prefix-LSA,
   Inter-Area-Prefix-LSA, and AS-External-LSA with prefix encoding/checksums.
-- Implemented IPv6 Hello/adjacency discovery, neighbor liveness, DBD header
-  comparison, LSR/LSU exchange, acknowledgements, and LSDB flooding.
-- SPF computes IPv6 shortest paths and installs OSPFv3 routes with next-hop and
-  egress information; connected/static routes keep priority and OSPFv3 routes
-  are withdrawn/replaced on convergence. AS-External type 1/2 metrics,
-  default-originate, and connected/static redistribution are supported. Local
-  LSAs that are no longer originated are withdrawn with MaxAge, and received
-  MaxAge LSAs are removed and re-flooded so stale routes disappear.
+- Implemented IPv6 Hello/adjacency discovery, DR/BDR election, Network-LSAs,
+  neighbor liveness, DBD header comparison, LSR/LSU exchange, acknowledgements,
+  and LSDB flooding.
+- SPF models router and transit-network nodes, computes IPv6 shortest paths and
+  installs OSPFv3 routes with next-hop and egress information; connected/static
+  routes keep priority and OSPFv3 routes are withdrawn/replaced on convergence.
+  AS-External type 1/2 metrics, default-originate, and connected/static
+  redistribution are supported. Local LSAs that are no longer originated are
+  withdrawn with MaxAge, and received MaxAge LSAs are removed and re-flooded so
+  stale routes disappear.
 - Added `ospf6`, `ospf6-status`, `ospf6-router-id`, `ospf6-area`, `ospf6-cost`,
   `ospf6-passive`, `ospf6-external`, `ospf6-default-originate`, and
   `ospf6-redistribute`; ABRs with multiple areas originate Type 3 summaries.
 - Persisted OSPFv3 router IDs, interface areas/costs/passive state, and enabled
   state in `.yn` scenes; added OSPFv3 parser fuzzing.
-- Added `ospf6`, `ospf6_multiarea`, `ospf6_persist`, and `ospf6_external`
-  scenarios covering routing, link failover, multi-area summaries, save/load,
-  AS-External routes, and static redistribution.
-- Tests: 628 unit checks, 167 scenarios plus the Lua suite; Linux/Windows
-  scenario suites and Go tests pass; coverage 57.6% project-only (floor 54%);
-  fuzz 200k iterations clean; soak green; perf 11.0M events/s.
+- Added `ospf6`, `ospf6_multiarea`, `ospf6_persist`, `ospf6_external`, and
+  `ospf6_broadcast` scenarios covering routing, link failover, multi-area
+  summaries, DR/BDR failover, save/load, AS-External routes, and static
+  redistribution.
+- Tests: 633 unit checks, 168 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 57.9% project-only (floor 54%);
+  fuzz 200k iterations clean; soak green; perf 10.1M events/s.
 
 ---
 
