@@ -1,0 +1,5 @@
+lab.bgp()
+run(500)
+exec("ping PC1 10.0.2.1")
+run(500)
+log("lua bgp lab done")

@@ -1,0 +1,71 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Linux package
+        run: bash packaging/build-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist/*
+
+  macos:
+    runs-on: macos-latest
+    env:
+      WERROR: 0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build macOS package
+        run: bash packaging/build-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/*
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-gcc
+      - name: Build Windows package
+        shell: powershell
+        run: |
+          $env:Path = "C:\msys64\mingw64\bin;$env:Path"
+          powershell -ExecutionPolicy Bypass -File packaging\build-win.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/*
+
+  publish:
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish beta release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: yanas net 0.1.0 beta
+          body_path: RELEASE_NOTES.md
+          prerelease: true
+          files: dist/*
+          generate_release_notes: true

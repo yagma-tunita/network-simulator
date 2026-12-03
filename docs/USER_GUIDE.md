@@ -42,8 +42,9 @@ interrupts a running `run`.
 
 Type `demo` for an instant working example, or `help` for commands. Comfort
 aliases: `?`/`h` = help, `ls` = devices, `ll` = links, `q` = quit, and
-`show <command>` (for example `show routes R1`). `help <prefix>` lists matching
-commands and unknown commands suggest the nearest name.
+`show <command>` (for example `show routes R1`, `show arp PC1`, or
+`show status`). `help <prefix>` lists matching commands, `help topics` groups
+commands by area, and unknown commands suggest the nearest name.
 
 ## 3. Ways to drive it
 
@@ -247,7 +248,7 @@ map | generate tree <depth> <fanout>
 state
 pcap       <file> | pcap off
 save       <file.yn> | load <file.yn>
-new | demo | bench [n] | quit | help
+new | demo | guide [two-host|switch|ospf6|bgp|list] | doctor | version | bench [n] | quit | help
 ```
 
 BGP peers exchange UPDATEs and re-advertise the selected eBGP best path to other
@@ -342,9 +343,15 @@ keeps one copy per channel, and a failed member link fails over to the rest.
 
 Lua scripts can build scenes directly instead of emitting command strings:
 `topo.add_device`, `topo.add_port`, `topo.connect`, `topo.add_route`,
-`topo.devices`, `topo.device`, `topo.routes`, `topo.bgp`, `topo.now`, and
-`run([seconds])`. Use `exec(line)` for commands not yet covered by the direct
-API. `tests/lua_api.lua` is a minimal example.
+`topo.add_route6`, `topo.set_ip6`, `topo.set_gateway`,
+`topo.set_gateway6`, `topo.ospf6`, `topo.ospf6_router_id`, `topo.devices`,
+`topo.device`, `topo.routes`, `topo.bgp`, `topo.now`, and `run([seconds])`.
+Use `exec(line)` for commands not yet covered by the direct API.
+`tests/lua_api.lua` is a minimal example.
+
+Quick lab helpers are also available: `lab.two_hosts()`, `lab.switch_lan()`,
+`lab.ospf6()`, `lab.bgp()`, `lab.reset()`, and `lab.list()`. They build ready-to-run nodes
+and return the created names; see `tests/lua_lab.lua`.
 
 `traceroute <dev> <ip>` sends probes with increasing TTL and prints each hop, so
 you can see the path a packet takes. Diagnostics: `devices`, `links`,

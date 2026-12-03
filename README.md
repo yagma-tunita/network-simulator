@@ -21,7 +21,7 @@ and outputs on the local machine.
 
 The engine runs on a logical clock, wire formats are byte-accurate, and the
 sources are dependency-free and comment-free (all documentation is here and in
-`DEVELOPMENT_LOG.md`). Version: `VERSION` (currently 0.1.0).
+`DEVELOPMENT_LOG.md`). Version: `VERSION` (currently 0.1.0 beta).
 
 ---
 
@@ -768,12 +768,18 @@ used as object output, and tests do not delete `build/` automatically.
 ## Packaging and signing
 
 ```sh
-make dist                                  # source + binaries tarball (POSIX)
-powershell -File packaging\build-win.ps1   # Windows CLI + portable ZIP
+bash packaging/build-release.sh             # Linux/macOS beta tarball + checksums
+powershell -File packaging\build-win.ps1   # Windows beta ZIP + checksums
 ```
 
-- `packaging/build-win.ps1` builds `netsim.exe` and writes
-  `dist/yanas-net-<ver>-cli-win64.zip` (exe, docs, license/notices).
+- `packaging/build-release.sh` writes
+  `dist/yanas-net-0.1.0-beta-<platform>.tar.gz`, a matching source archive,
+  and `SHA256SUMS-<platform>.txt`.
+- `packaging/build-win.ps1` writes
+  `dist/yanas-net-0.1.0-beta-cli-win64.zip`, the source ZIP, and
+  `dist/SHA256SUMS-win64.txt`.
+- `.github/workflows/release.yml` builds all three platforms for `v*` tags and
+  publishes a prerelease with checksums and `RELEASE_NOTES.md`.
 - `packaging/sign.ps1 -Pfx cert.pfx -Password ...` code-signs `netsim.exe` with
   `signtool` (bring your certificate; timestamped SHA-256).
 
@@ -800,7 +806,9 @@ scripting); `--no-lua` disables them entirely. A man page is in `docs/netsim.1`
 (`make install` installs the binary and the man page).
 
 `new` resets the scene; `demo` builds a sample 2-host + switch scene and pings it,
-so a first run shows a result immediately. On Windows the same CLI is
+so a first run shows a result immediately. `guide two-host|switch|ospf6|bgp`
+builds a ready-to-run lab (use `guide list`). `doctor` prints a quick health
+check and `version` prints the running version. On Windows the same CLI is
 `netsim.exe`. Editing commands (`remove-device`, `remove-port`, `disconnect`,
 `rename-device`, `set-ip`) and `state` (a JSON snapshot) support automation;
 Ctrl-C interrupts a running `run`.
@@ -809,8 +817,9 @@ Interactive use adds history (`↑`/`↓`), Tab completion (commands and device
 names), Home/End, and Ctrl-A/E/U/K, saved to `~/.yanas_history` (Windows uses
 plain line input). Comfort aliases: `?`/`h` = `help`, `ls` = `devices`,
 `ll` = `links`, `q` = `quit`, and `show <command>` runs the command (for
-example `show routes R1` or `show ipv6 route R1`). `help <prefix>` lists
-matching commands, and unknown commands suggest the closest name.
+example `show routes R1`, `show arp PC1`, `show ipv6 route R1`, or
+`show status`). `help <prefix>` lists matching commands, `help topics` groups
+commands by area, and unknown commands suggest the closest name.
 `--json` emits NDJSON (one record per command plus a final
 `summary` carrying the `state`); `--log <file>` also appends those records. Both
 require a file argument.
@@ -1041,6 +1050,12 @@ the live topology plus the command escape hatch:
 | `topo.add_port(device, mac [, ip/prefix])` | add a port, return its index |
 | `topo.connect(a, b [, delay])` | connect two `dev:port` endpoints |
 | `topo.add_route(router, dst, nextHop)` | install a static route |
+| `topo.add_route6(router, dst, nextHop)` | install a static IPv6 route |
+| `topo.set_ip6(device, index, ipv6/prefix)` | assign an IPv6 address |
+| `topo.set_gateway(device, ip)` | set an IPv4 default gateway |
+| `topo.set_gateway6(device, ip)` | set an IPv6 default gateway |
+| `topo.ospf6(router, on)` | enable/disable OSPFv3 |
+| `topo.ospf6_router_id(router, id)` | set an OSPFv3 router ID |
 | `topo.devices()` | array of device names |
 | `topo.device(name)` | table with `kind` and per-port `mac/ip/prefix/...` |
 | `topo.routes(router)` | array of `{dst, next, direct, bgp, ...}` |
@@ -1066,6 +1081,24 @@ exec("ping PC1 10.0.0.2")
 run(50)
 log("lua api done")
 ```
+
+High-level lab helpers are available too:
+
+```lua
+lab.list()
+lab.two_hosts()
+exec("ping PC1 10.0.0.2")
+run(50)
+
+exec("new")
+lab.ospf6()
+run(300)
+exec("ping6 PC1 2001:db8:2::2")
+run(500)
+```
+
+`lab.two_hosts`, `lab.switch_lan`, `lab.ospf6`, and `lab.bgp` build
+ready-to-run scenes; `lab.reset()` clears the current scene.
 
 Lua adds loops, variables, tables, and conditionals on top of the topology,
 which is what makes large or parameterized scenarios practical.
@@ -1097,7 +1130,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (650 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (658 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -1193,6 +1226,7 @@ g++ -std=c++17 -Wall -Wextra -Icore -Idevice -Iengine \
 
 - `examples/` — runnable scenes and scripts (`01_two_hosts.txt`, `03_router.txt`,
   `04_stp.txt`, `05_lua.lua`, `06_scene.yn`, ...).
+- `docs/QUICKSTART.md` — first-run walkthrough.
 - `docs/USER_GUIDE.md` — an operator-oriented walkthrough.
 - `CONTRIBUTING.md` and `SECURITY.md` — how to build/contribute and the sandbox.
 - License: GNU GPL v3.0 or later (`LICENSE`, `COPYRIGHT`, `SOURCE-CODE.md`).
@@ -1392,6 +1426,9 @@ Implemented:
 - [x] Productized CLI: `--help/--version/--features`, stable exit codes,
       `file:line` script errors, `--quiet`, `--keep-going`, `-i`, `--no-lua`,
       direct `.yn` loading, `demo`/`new`, man page (`docs/netsim.1`)
+- [x] UX helpers: aliases (`ls`/`ll`/`show`/`q`), `help <prefix>`,
+      `help topics`, typo suggestions, `guide`/`wizard` labs, and Lua `lab.*`
+      helpers
 - [x] Open source under GNU GPLv3 (`LICENSE`, `COPYRIGHT`, `SOURCE-CODE.md`)
 - [x] Examples, operator user guide, CONTRIBUTING, and SECURITY docs
 - [x] Offline TCP PCAP conformance gate (`make pcapcheck`) with handshake,

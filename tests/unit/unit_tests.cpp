@@ -691,6 +691,45 @@ static void TestCommandRunner()
     CHECK(t.devices.empty());
 }
 
+static void TestUxCommands()
+{
+    Engine e;
+    Topology t;
+    t.SetEngine(&e);
+    CommandContext ctx;
+    ctx.engine = &e;
+    ctx.topo = &t;
+
+    std::string out = Capture([&]() {
+        RunScriptLine(ctx, "guide two-host");
+        RunScriptLine(ctx, "ls");
+        RunScriptLine(ctx, "show arp PC1");
+        RunScriptLine(ctx, "doctor");
+    });
+    CHECK(t.devices.size() == 2);
+    CHECK(out.find("ping reply") != std::string::npos);
+    CHECK(out.find("devices (2)") != std::string::npos);
+    CHECK(out.find("summary:") != std::string::npos);
+
+    out = Capture([&]() { RunScriptLine(ctx, "help ospf6"); });
+    CHECK(out.find("usage: ospf6") != std::string::npos);
+
+    bool threw = false;
+    try
+    {
+        RunScriptLine(ctx, "ospf6-stauts");
+    }
+    catch(const std::invalid_argument &err)
+    {
+        threw = true;
+        CHECK(std::string(err.what()).find("did you mean") != std::string::npos);
+    }
+    CHECK(threw);
+
+    Capture([&]() { RunScriptLine(ctx, "new"); });
+    CHECK(t.devices.empty());
+}
+
 static void TestStateIpv6()
 {
     Engine e;
@@ -2781,6 +2820,7 @@ int main()
     TestPcapCaps();
     TestJsonRoundTrip();
     TestCommandRunner();
+    TestUxCommands();
     TestStateIpv6();
     TestExport();
     TestTraceroute();

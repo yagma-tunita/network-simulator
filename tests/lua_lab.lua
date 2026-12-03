@@ -1,0 +1,13 @@
+lab.list()
+local t = lab.two_hosts()
+assert(t.a == "PC1" and t.b == "PC2")
+assert(#topo.devices() == 2)
+exec("ping PC1 10.0.0.2")
+run(100)
+
+exec("new")
+lab.ospf6()
+run(300)
+exec("ping6 PC1 2001:db8:2::2")
+run(500)
+log("lua lab done")

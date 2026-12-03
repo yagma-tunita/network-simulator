@@ -2820,14 +2820,24 @@ Conventions:
 - Added aliases `?`/`h` (help), `ls` (devices), `ll` (links), `q` (quit), and
   `show <command>`.
 - `show` understands common shorthand: `show ip route R1`,
-  `show ipv6 route R1`, `show arp`, `show nd`, `show mac`, and
-  `show int/interfaces`.
-- `help <prefix>` lists matching commands instead of failing when there is no
-  exact command name.
-- Unknown commands now suggest the closest command name.
-- Added CLI regression checks for aliases and typo suggestions.
-- Tests: 650 unit checks, 173 scenarios; Linux 204 and Windows 190 checks pass;
-  coverage 57.9% project-only; fuzz 200k clean; soak green; perf 9.5M events/s.
+  `show ipv6 route R1`, `show arp PC1`, `show nd R1`, `show mac SW1`,
+  `show int R1`, and `show status`.
+- Usage and semantic errors append a `(try 'help <command>')` hint.
+- `help <prefix>` lists matching commands, `help topics` groups commands by
+  area, and unknown commands suggest the closest command name.
+- Added `guide`/`wizard` templates: `two-host`, `switch`, `ospf6`, `bgp`;
+  each builds a ready-to-run lab and prints the next-step hint.
+- Added `doctor` health checks (missing addresses, unconnected ports, OSPFv3
+  with no neighbors, BGP with no peers) and `version`/`show version`.
+- Added Lua lab helpers (`lab.two_hosts`, `lab.switch_lan`, `lab.ospf6`,
+  `lab.bgp`, `lab.reset`, `lab.list`) and direct APIs for IPv6 addresses,
+  gateways, static IPv6 routes, and OSPFv3.
+- Added command-specific examples to `help <command>`.
+- Added CLI regression checks for aliases, typo suggestions, and guides; added
+  `tests/lua_lab.lua` and `tests/lua_lab_bgp.lua`.
+- Tests: 658 unit checks, 173 scenarios plus the Lua labs; Linux 213 and Windows
+  192 checks pass; coverage 58.0% project-only; fuzz 200k clean; soak green;
+  perf 12.0M events/s.
 
 ---
 

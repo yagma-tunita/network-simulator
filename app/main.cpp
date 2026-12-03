@@ -131,7 +131,7 @@ static int Fail(Reporter &rep, Topology &topo, Engine &engine, const std::string
 static void PrintUsage(const char *prog)
 {
     std::cout
-        << YANAS_NAME << " " << YANAS_VERSION << "\n\n"
+        << YANAS_NAME << " " << YANAS_VERSION << " (" << YANAS_CHANNEL << ")\n\n"
         << "Usage:\n"
         << "  " << prog << " [options] [file]\n\n"
         << "Options:\n"
@@ -156,7 +156,8 @@ static void PrintUsage(const char *prog)
         << "  " << prog << " tests/auto_ping.txt\n"
         << "  " << prog << " tests/lua_ping.lua\n"
         << "  " << prog << " --json tests/auto_ping.txt\n"
-        << "  echo demo | " << prog << "\n\n"
+        << "  echo demo | " << prog << "\n"
+        << "  echo \"guide ospf6\" | " << prog << "\n\n"
         << "Press Ctrl-C to interrupt a running simulation.\n";
 }
 
@@ -172,6 +173,7 @@ static void RunInteractive(CommandContext &ctx)
             "rename-device", "set-ip", "state", "set-gateway", "set-gateway6", "arp", "ping",
             "run", "wait", "step", "trace", "lookup", "bench", "pcap", "save", "load",
             "new", "demo", "help", "quit", "exit", "acl6",
+            "guide", "wizard", "doctor", "version",
             "ls", "ll", "show", "h", "q",
             "bgp", "bgp-as", "bgp-router-id", "bgp-neighbor", "bgp-network", "bgp-aggregate", "bgp-local-pref", "bgp-med", "bgp-prepend", "bgp-filter", "bgp-as-filter", "bgp-community", "bgp-community-filter", "bgp-route-target", "bgp-route-target-filter", "bgp-max-prefix", "bgp-shutdown", "bgp-reflector", "bgp-rr-client", "bgp-path", "bgp-status",
             "ping6", "set-ip6",
@@ -241,7 +243,8 @@ static void RunInteractive(CommandContext &ctx)
         return out;
     });
 
-    std::cout << YANAS_NAME << " " << YANAS_VERSION << " - type 'help' (try 'demo')\n";
+    std::cout << YANAS_NAME << " " << YANAS_VERSION << " (" << YANAS_CHANNEL << ")"
+              << " - type 'help' (try 'demo' or 'guide list')\n";
 
     std::string line;
     while(!ctx.quit)
@@ -405,7 +408,7 @@ int main(int argc, char **argv)
     {
         std::string a = argv[i];
         if(a == "-h" || a == "--help") { PrintUsage(argv[0]); return 0; }
-        else if(a == "--version") { std::cout << YANAS_NAME << " " << YANAS_VERSION << "\n"; return 0; }
+        else if(a == "--version") { std::cout << YANAS_NAME << " " << YANAS_VERSION << " (" << YANAS_CHANNEL << ")" << "\n"; return 0; }
         else if(a == "--features")
         {
             std::cout << "core";

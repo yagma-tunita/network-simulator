@@ -8,6 +8,8 @@
 #include "../device/Router.hpp"
 #include "../device/Port.hpp"
 #include "../core/Ipv4Subnet.hpp"
+#include "../core/Ipv6.hpp"
+#include "../core/Ipv6Subnet.hpp"
 #include "../core/Mac.hpp"
 #include <lua.hpp>
 #include <iostream>
@@ -22,6 +24,96 @@ namespace
     constexpr std::streamoff kMaxScriptBytes = 4 * 1024 * 1024;
     constexpr long long kInstructionBudget = 50000000;
     long long g_luaBudget = 0;
+
+    const char *kLabPrelude = R"LUA(
+lab = {}
+function lab.list()
+  log("lab guides: two_hosts, switch_lan, ospf6, bgp")
+end
+function lab.reset()
+  exec("new")
+end
+function lab.two_hosts(ip1, ip2)
+  ip1 = ip1 or "10.0.0.1/24"
+  ip2 = ip2 or "10.0.0.2/24"
+  topo.add_device("PC1", "end")
+  topo.add_device("PC2", "end")
+  topo.add_port("PC1", "aa:aa:aa:aa:aa:01", ip1)
+  topo.add_port("PC2", "aa:aa:aa:aa:aa:02", ip2)
+  topo.connect("PC1:0", "PC2:0")
+  return { a = "PC1", b = "PC2", ip1 = ip1, ip2 = ip2 }
+end
+function lab.switch_lan(ip1, ip2)
+  ip1 = ip1 or "10.0.0.1/24"
+  ip2 = ip2 or "10.0.0.2/24"
+  topo.add_device("PC1", "end")
+  topo.add_device("PC2", "end")
+  topo.add_device("SW1", "switch")
+  topo.add_port("PC1", "aa:aa:aa:aa:aa:01", ip1)
+  topo.add_port("PC2", "aa:aa:aa:aa:aa:02", ip2)
+  topo.add_port("SW1", "11:11:11:11:11:01")
+  topo.add_port("SW1", "11:11:11:11:11:02")
+  topo.connect("PC1:0", "SW1:0")
+  topo.connect("PC2:0", "SW1:1")
+  return { a = "PC1", b = "PC2", switch = "SW1" }
+end
+function lab.ospf6()
+  topo.add_device("PC1", "end")
+  topo.add_device("PC2", "end")
+  topo.add_device("R1", "router")
+  topo.add_device("R2", "router")
+  topo.add_port("PC1", "aa:aa:aa:aa:aa:01")
+  topo.add_port("R1", "aa:00:00:00:00:01")
+  topo.add_port("R1", "aa:00:00:00:00:02")
+  topo.add_port("R2", "aa:00:00:00:00:03")
+  topo.add_port("R2", "aa:00:00:00:00:04")
+  topo.add_port("PC2", "aa:aa:aa:aa:aa:02")
+  topo.connect("PC1:0", "R1:0")
+  topo.connect("R1:1", "R2:0")
+  topo.connect("R2:1", "PC2:0")
+  topo.set_ip6("PC1", 0, "2001:db8:1::1/64")
+  topo.set_ip6("R1", 0, "2001:db8:1::254/64")
+  topo.set_ip6("R1", 1, "2001:db8:12::1/64")
+  topo.set_ip6("R2", 0, "2001:db8:12::2/64")
+  topo.set_ip6("R2", 1, "2001:db8:2::254/64")
+  topo.set_ip6("PC2", 0, "2001:db8:2::2/64")
+  topo.set_gateway6("PC1", "2001:db8:1::254")
+  topo.set_gateway6("PC2", "2001:db8:2::254")
+  topo.ospf6_router_id("R1", "1.1.1.1")
+  topo.ospf6_router_id("R2", "2.2.2.2")
+  topo.ospf6("R1", true)
+  topo.ospf6("R2", true)
+  return { a = "PC1", b = "PC2", r1 = "R1", r2 = "R2" }
+end
+function lab.bgp()
+  topo.add_device("PC1", "end")
+  topo.add_device("PC2", "end")
+  topo.add_device("R1", "router")
+  topo.add_device("R2", "router")
+  topo.add_port("PC1", "aa:aa:aa:aa:aa:01", "10.0.1.1/24")
+  topo.add_port("R1", "aa:00:00:00:00:01", "10.0.1.254/24")
+  topo.add_port("R1", "aa:00:00:00:00:02", "10.0.12.1/24")
+  topo.add_port("R2", "aa:00:00:00:00:03", "10.0.12.2/24")
+  topo.add_port("R2", "aa:00:00:00:00:04", "10.0.2.254/24")
+  topo.add_port("PC2", "aa:aa:aa:aa:aa:02", "10.0.2.1/24")
+  topo.connect("PC1:0", "R1:0")
+  topo.connect("R1:1", "R2:0")
+  topo.connect("R2:1", "PC2:0")
+  topo.set_gateway("PC1", "10.0.1.254")
+  topo.set_gateway("PC2", "10.0.2.254")
+  exec("bgp-as R1 65001")
+  exec("bgp-router-id R1 10.0.12.1")
+  exec("bgp-neighbor R1 10.0.12.2 65002")
+  exec("bgp-network R1 10.0.1.0/24")
+  exec("bgp R1 on")
+  exec("bgp-as R2 65002")
+  exec("bgp-router-id R2 10.0.12.2")
+  exec("bgp-neighbor R2 10.0.12.1 65001")
+  exec("bgp-network R2 10.0.2.0/24")
+  exec("bgp R2 on")
+  return { a = "PC1", b = "PC2", r1 = "R1", r2 = "R2" }
+end
+)LUA";
 
     void LuaBudgetHook(lua_State *L, lua_Debug *)
     {
@@ -127,6 +219,29 @@ namespace
         return true;
     }
 
+    bool ParseIpv6Cidr(const std::string &s, Ipv6 &ip, uint8_t &prefix)
+    {
+        std::size_t pos = s.find('/');
+        if(pos == std::string::npos)
+            return false;
+        if(!Ipv6::TryParse(s.substr(0, pos), ip))
+            return false;
+        std::string p = s.substr(pos + 1);
+        if(p.empty() || p.size() > 3)
+            return false;
+        unsigned value = 0;
+        for(char c : p)
+        {
+            if(c < '0' || c > '9')
+                return false;
+            value = value * 10 + unsigned(c - '0');
+        }
+        if(value > 128)
+            return false;
+        prefix = uint8_t(value);
+        return true;
+    }
+
     int L_topo_add_device(lua_State *L)
     {
         auto *ctx = static_cast<LuaCtx *>(lua_touserdata(L, lua_upvalueindex(1)));
@@ -224,6 +339,100 @@ namespace
         {
             return luaL_error(L, "%s", e.what());
         }
+        return 0;
+    }
+
+    int L_topo_set_ip6(lua_State *L)
+    {
+        auto *ctx = static_cast<LuaCtx *>(lua_touserdata(L, lua_upvalueindex(1)));
+        const char *device = luaL_checkstring(L, 1);
+        std::size_t idx = std::size_t(luaL_checkinteger(L, 2));
+        const char *cidr = luaL_checkstring(L, 3);
+        Port *p = ctx->cmd->topo->FindPort(device, idx);
+        if(!p)
+            return luaL_error(L, "port %s:%zu does not exist", device, idx);
+        Ipv6 ip;
+        uint8_t prefix = 64;
+        if(!ParseIpv6Cidr(cidr, ip, prefix))
+            return luaL_error(L, "address must be ipv6/prefix");
+        p->hasIp6 = true;
+        p->ip6 = ip;
+        p->prefix6 = prefix;
+        Router *r = dynamic_cast<Router *>(ctx->cmd->topo->FindDevice(device));
+        if(r)
+            r->RebuildConnected6();
+        return 0;
+    }
+
+    int L_topo_set_gateway(lua_State *L)
+    {
+        auto *ctx = static_cast<LuaCtx *>(lua_touserdata(L, lua_upvalueindex(1)));
+        const char *device = luaL_checkstring(L, 1);
+        const char *gw = luaL_checkstring(L, 2);
+        EndDevice *e = dynamic_cast<EndDevice *>(
+            ctx->cmd->topo->FindDevice(device));
+        if(!e)
+            return luaL_error(L, "'%s' is not an end device", device);
+        e->SetGateway(Ipv4(gw));
+        return 0;
+    }
+
+    int L_topo_set_gateway6(lua_State *L)
+    {
+        auto *ctx = static_cast<LuaCtx *>(lua_touserdata(L, lua_upvalueindex(1)));
+        const char *device = luaL_checkstring(L, 1);
+        Ipv6 gw;
+        if(!Ipv6::TryParse(luaL_checkstring(L, 2), gw))
+            return luaL_error(L, "invalid IPv6 gateway");
+        EndDevice *e = dynamic_cast<EndDevice *>(
+            ctx->cmd->topo->FindDevice(device));
+        if(!e)
+            return luaL_error(L, "'%s' is not an end device", device);
+        e->SetGateway6(gw);
+        return 0;
+    }
+
+    int L_topo_add_route6(lua_State *L)
+    {
+        auto *ctx = static_cast<LuaCtx *>(lua_touserdata(L, lua_upvalueindex(1)));
+        const char *name = luaL_checkstring(L, 1);
+        Router *r = dynamic_cast<Router *>(ctx->cmd->topo->FindDevice(name));
+        if(!r)
+            return luaL_error(L, "'%s' is not a router", name);
+        Ipv6Subnet dst;
+        Ipv6 next;
+        if(!Ipv6Subnet::TryParse(luaL_checkstring(L, 2), dst))
+            return luaL_error(L, "invalid IPv6 destination prefix");
+        if(!Ipv6::TryParse(luaL_checkstring(L, 3), next))
+            return luaL_error(L, "invalid IPv6 next hop");
+        r->AddRoute6(dst, next, false);
+        return 0;
+    }
+
+    int L_topo_ospf6(lua_State *L)
+    {
+        auto *ctx = static_cast<LuaCtx *>(lua_touserdata(L, lua_upvalueindex(1)));
+        const char *name = luaL_checkstring(L, 1);
+        Router *r = dynamic_cast<Router *>(ctx->cmd->topo->FindDevice(name));
+        if(!r)
+            return luaL_error(L, "'%s' is not a router", name);
+        r->SetOspf6(lua_toboolean(L, 2) != 0);
+        return 0;
+    }
+
+    int L_topo_ospf6_router_id(lua_State *L)
+    {
+        auto *ctx = static_cast<LuaCtx *>(lua_touserdata(L, lua_upvalueindex(1)));
+        const char *name = luaL_checkstring(L, 1);
+        Router *r = dynamic_cast<Router *>(ctx->cmd->topo->FindDevice(name));
+        if(!r)
+            return luaL_error(L, "'%s' is not a router", name);
+        Ipv4 id(luaL_checkstring(L, 2));
+        if(id.value == 0)
+            return luaL_error(L, "OSPFv3 router-id must be nonzero");
+        r->ospf6RouterIdCfg = id.value;
+        if(r->ospf6Enabled)
+            r->SetOspf6(true);
         return 0;
     }
 
@@ -442,6 +651,24 @@ bool RunLuaFile(Engine &engine, Topology &topo, const std::string &path, std::st
     lua_pushcclosure(L, L_topo_add_route, 1);
     lua_setfield(L, -2, "add_route");
     lua_pushlightuserdata(L, &ctx);
+    lua_pushcclosure(L, L_topo_set_ip6, 1);
+    lua_setfield(L, -2, "set_ip6");
+    lua_pushlightuserdata(L, &ctx);
+    lua_pushcclosure(L, L_topo_set_gateway, 1);
+    lua_setfield(L, -2, "set_gateway");
+    lua_pushlightuserdata(L, &ctx);
+    lua_pushcclosure(L, L_topo_set_gateway6, 1);
+    lua_setfield(L, -2, "set_gateway6");
+    lua_pushlightuserdata(L, &ctx);
+    lua_pushcclosure(L, L_topo_add_route6, 1);
+    lua_setfield(L, -2, "add_route6");
+    lua_pushlightuserdata(L, &ctx);
+    lua_pushcclosure(L, L_topo_ospf6, 1);
+    lua_setfield(L, -2, "ospf6");
+    lua_pushlightuserdata(L, &ctx);
+    lua_pushcclosure(L, L_topo_ospf6_router_id, 1);
+    lua_setfield(L, -2, "ospf6_router_id");
+    lua_pushlightuserdata(L, &ctx);
     lua_pushcclosure(L, L_topo_devices, 1);
     lua_setfield(L, -2, "devices");
     lua_pushlightuserdata(L, &ctx);
@@ -461,6 +688,14 @@ bool RunLuaFile(Engine &engine, Topology &topo, const std::string &path, std::st
     lua_pushlightuserdata(L, &ctx);
     lua_pushcclosure(L, L_now, 1);
     lua_setglobal(L, "now");
+
+    if(luaL_dostring(L, kLabPrelude) != LUA_OK)
+    {
+        const char *msg = lua_tostring(L, -1);
+        err = msg ? msg : "cannot load lab helpers";
+        lua_close(L);
+        return false;
+    }
 
     {
         std::ifstream probe(path, std::ios::binary | std::ios::ate);

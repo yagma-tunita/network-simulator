@@ -144,4 +144,64 @@ else
     status=1
 fi
 
+out=$(printf 'guide list\nquit\n' | ./netsim 2>&1)
+if printf '%s' "$out" | grep -q 'guide ospf6' && \
+   printf '%s' "$out" | grep -q 'guide bgp'; then
+    echo "PASS  cli guide-list"
+else
+    echo "FAIL  cli guide-list"
+    status=1
+fi
+
+out=$(printf 'wizard two-host\nquit\n' | ./netsim 2>&1)
+if printf '%s' "$out" | grep -q 'ping reply from 10.0.0.2'; then
+    echo "PASS  cli guide-build"
+else
+    echo "FAIL  cli guide-build"
+    status=1
+fi
+
+out=$(printf 'show version\nquit\n' | ./netsim 2>&1)
+if printf '%s' "$out" | grep -q '0.1.0'; then
+    echo "PASS  cli version"
+else
+    echo "FAIL  cli version"
+    status=1
+fi
+
+out=$(printf 'doctor\nquit\n' | ./netsim 2>&1)
+if printf '%s' "$out" | grep -q 'doctor' && \
+   printf '%s' "$out" | grep -q 'summary:'; then
+    echo "PASS  cli doctor"
+else
+    echo "FAIL  cli doctor"
+    status=1
+fi
+
+out=$(printf 'guide two-host\nshow arp PC1\nshow status\nquit\n' | ./netsim 2>&1)
+if printf '%s' "$out" | grep -q 'arp' && \
+   printf '%s' "$out" | grep -q 'doctor'; then
+    echo "PASS  cli show-targets"
+else
+    echo "FAIL  cli show-targets"
+    status=1
+fi
+
+out=$(printf 'ping\nquit\n' | ./netsim 2>&1)
+if printf '%s' "$out" | grep -q "try 'help ping'"; then
+    echo "PASS  cli error-hint"
+else
+    echo "FAIL  cli error-hint"
+    status=1
+fi
+
+out=$(printf 'help topics\nquit\n' | ./netsim 2>&1)
+if printf '%s' "$out" | grep -q 'basics:' && \
+   printf '%s' "$out" | grep -q 'routing:'; then
+    echo "PASS  cli help-topics"
+else
+    echo "FAIL  cli help-topics"
+    status=1
+fi
+
 exit "$status"

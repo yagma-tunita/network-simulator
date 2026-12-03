@@ -11,6 +11,7 @@
 #include "../device/Switch.hpp"
 #include "../device/Router.hpp"
 #include "../link/Link.hpp"
+#include "../app/Version.hpp"
 #include "../core/Ipv4.hpp"
 #include "../core/Ipv4Subnet.hpp"
 #include "../core/Mac.hpp"
@@ -246,7 +247,8 @@ namespace
         return c == "run" || c == "wait" || c == "step" || c == "quit" || c == "exit"
             || c == "lookup" || c == "help" || c == "trace" || c == "bench"
             || c == "pcap" || c == "save" || c == "load"
-            || c == "new" || c == "demo" || c == "state";
+            || c == "new" || c == "demo" || c == "state" || c == "guide"
+            || c == "wizard" || c == "doctor" || c == "version";
     }
 
     struct HelpItem { const char *name; const char *usage; };
@@ -445,17 +447,60 @@ namespace
             { "trace", "trace on|off" },
             { "new", "new" },
             { "demo", "demo" },
+            { "guide", "guide [two-host|switch|ospf6|bgp|list]" },
+            { "doctor", "doctor" },
+            { "version", "version" },
             { "quit", "quit | exit" }
     };
 
+    const char *ExampleFor(const std::string &c)
+    {
+        if(c == "add-device") return "add-device PC1 end";
+        if(c == "add-port") return "add-port PC1 aa:aa:aa:aa:aa:01 10.0.0.1/24";
+        if(c == "connect") return "connect PC1:0 SW1:0";
+        if(c == "ping") return "ping PC1 10.0.0.2";
+        if(c == "ping6") return "ping6 PC1 2001:db8:2::2";
+        if(c == "add-route") return "add-route R1 10.0.2.0/24 10.0.12.2";
+        if(c == "add-route6") return "add-route6 R1 2001:db8:2::/64 2001:db8:12::2";
+        if(c == "set-ip6") return "set-ip6 R1:0 2001:db8:1::254/64";
+        if(c == "set-gateway") return "set-gateway PC1 10.0.0.254";
+        if(c == "set-gateway6") return "set-gateway6 PC1 2001:db8:1::254";
+        if(c == "ospf") return "ospf R1 on";
+        if(c == "ospf6") return "ospf6 R1 on";
+        if(c == "bgp") return "bgp R1 on";
+        if(c == "guide") return "guide ospf6";
+        if(c == "doctor") return "doctor";
+        if(c == "version") return "version";
+        if(c == "save") return "save lab.yn";
+        if(c == "load") return "load lab.yn";
+        if(c == "demo") return "demo";
+        return nullptr;
+    }
+
     void PrintCommandHelp(const std::string &c)
     {
+        if(c == "topics" || c == "groups")
+        {
+            std::cout <<
+                "help topics:\n"
+                "  basics:      add-device, add-port, connect, ping, save, guide\n"
+                "  switching:   set-vlan, set-trunk, set-stp, lacp, port-security\n"
+                "  routing:     add-route, add-route6, rip, ospf, ospf6, bgp\n"
+                "  services:    dhcp-server, dns-server, nat, vrrp, slaac\n"
+                "  diagnostics: devices, links, routes, routes6, doctor, state\n"
+                "Use 'help <command>' for usage and an example.\n";
+            return;
+        }
+
         bool listed = false;
         for(const HelpItem &h : kHelpItems)
         {
             if(c == h.name)
             {
                 std::cout << "usage: " << h.usage << "\n";
+                const char *example = ExampleFor(c);
+                if(example)
+                    std::cout << "example: " << example << "\n";
                 return;
             }
         }
@@ -524,6 +569,8 @@ namespace
             t[0] = "links";
         else if(t[0] == "q" || t[0] == ":q")
             t[0] = "quit";
+        else if(t[0] == "wizard")
+            t[0] = "guide";
         else if(t[0] == "sh" || t[0] == "show")
         {
             if(t.size() == 1)
@@ -531,16 +578,19 @@ namespace
             else
             {
                 t.erase(t.begin());
-                if(t.size() == 2 && t[0] == "arp")
+                if(!t.empty() && t[0] == "arp")
                     t[0] = "arp-table";
-                else if(t.size() == 2 && t[0] == "nd")
+                else if(!t.empty() && t[0] == "nd")
                     t[0] = "nd6-table";
-                else if(t.size() == 2 && t[0] == "mac")
+                else if(!t.empty() && t[0] == "mac")
                     t[0] = "mac-table";
-                else if(t.size() == 2 && t[0] == "int")
+                else if(!t.empty() && (t[0] == "int" || t[0] == "interfaces"))
                     t[0] = "ports";
-                else if(t.size() == 2 && t[0] == "interfaces")
-                    t[0] = "ports";
+                else if(!t.empty() && (t[0] == "status" || t[0] == "summary"))
+                {
+                    t.clear();
+                    t.push_back("doctor");
+                }
                 else if(t.size() == 3 && t[0] == "ip" && t[1] == "route")
                 {
                     t = { "routes", t[2] };
@@ -553,6 +603,223 @@ namespace
         }
     }
 
+    void RunDoctor(CommandContext &ctx)
+    {
+        std::size_t hosts = 0, switches = 0, routers = 0;
+        std::size_t issues = 0;
+        std::cout << YANAS_NAME << " " << YANAS_VERSION << " (" << YANAS_CHANNEL << ") doctor\n";
+        std::cout << "time=" << (ctx.engine ? ctx.engine->Now() : 0)
+                  << " devices=" << ctx.topo->devices.size()
+                  << " links=" << ctx.topo->links.size() << "\n";
+
+        for(const auto &kv : ctx.topo->devices)
+        {
+            Device *d = kv.second.get();
+            if(dynamic_cast<Switch *>(d))
+                ++switches;
+            else if(dynamic_cast<Router *>(d))
+                ++routers;
+            else
+                ++hosts;
+
+            if(d->portList.empty())
+            {
+                std::cout << "  warn: " << kv.first << " has no ports\n";
+                ++issues;
+            }
+
+            bool hasIp = false;
+            for(Port *p : d->portList)
+            {
+                hasIp = hasIp || p->hasIp || p->hasIp6;
+                if(!p->link)
+                {
+                    std::cout << "  warn: " << kv.first
+                              << " has an unconnected port\n";
+                    ++issues;
+                }
+            }
+
+            EndDevice *e = dynamic_cast<EndDevice *>(d);
+            if(e && !hasIp)
+            {
+                std::cout << "  warn: " << kv.first
+                          << " has no IP address\n";
+                ++issues;
+            }
+
+            Router *r = dynamic_cast<Router *>(d);
+            if(r)
+            {
+                if(!hasIp)
+                {
+                    std::cout << "  warn: " << kv.first
+                              << " has no IPv4/IPv6 address\n";
+                    ++issues;
+                }
+                if(r->ospf6Enabled)
+                {
+                    std::size_t neighbors = 0;
+                    for(const auto &ifc : r->ospf6Ifaces)
+                        neighbors += ifc.neighbors.size();
+                    if(neighbors == 0)
+                    {
+                        std::cout << "  warn: " << kv.first
+                                  << " has OSPFv3 enabled but no neighbors\n";
+                        ++issues;
+                    }
+                }
+                if(r->bgpEnabled && r->bgpNeighbors.empty())
+                {
+                    std::cout << "  warn: " << kv.first
+                              << " has BGP enabled but no configured peers\n";
+                    ++issues;
+                }
+            }
+        }
+
+        std::cout << "  summary: hosts=" << hosts
+                  << " switches=" << switches
+                  << " routers=" << routers << "\n";
+        if(issues == 0)
+            std::cout << "  no obvious issues; try 'guide list' for examples\n";
+    }
+
+    void RunGuideLines(CommandContext &ctx, const std::vector<std::string> &lines)
+    {
+        for(const std::string &line : lines)
+            RunScriptLine(ctx, line);
+    }
+
+    void PrintGuideList()
+    {
+        std::cout <<
+            "guides:\n"
+            "  guide two-host   two PCs, direct link, ping demo\n"
+            "  guide switch     two PCs behind a switch\n"
+            "  guide ospf6      two PCs, two routers, IPv6 OSPFv3\n"
+            "  guide bgp        two PCs, two routers, eBGP\n"
+            "Run 'guide <name>' to build one; it resets the current scene.\n";
+    }
+
+    void RunGuide(CommandContext &ctx, const std::string &name)
+    {
+        if(name.empty() || name == "list" || name == "?")
+        {
+            PrintGuideList();
+            return;
+        }
+
+        if(name == "two-host" || name == "basic")
+        {
+            RunGuideLines(ctx, {
+                "new",
+                "add-device PC1 end",
+                "add-device PC2 end",
+                "add-port PC1 aa:aa:aa:aa:aa:01 10.0.0.1/24",
+                "add-port PC2 aa:aa:aa:aa:aa:02 10.0.0.2/24",
+                "connect PC1:0 PC2:0",
+                "ping PC1 10.0.0.2",
+                "run 50"
+            });
+        }
+        else if(name == "switch" || name == "lan")
+        {
+            RunGuideLines(ctx, {
+                "new",
+                "add-device PC1 end",
+                "add-device PC2 end",
+                "add-device SW1 switch",
+                "add-port PC1 aa:aa:aa:aa:aa:01 10.0.0.1/24",
+                "add-port PC2 aa:aa:aa:aa:aa:02 10.0.0.2/24",
+                "add-port SW1 11:11:11:11:11:01",
+                "add-port SW1 11:11:11:11:11:02",
+                "connect PC1:0 SW1:0",
+                "connect PC2:0 SW1:1",
+                "ping PC1 10.0.0.2",
+                "run 50"
+            });
+        }
+        else if(name == "ospf6" || name == "ospfv3")
+        {
+            RunGuideLines(ctx, {
+                "new",
+                "add-device PC1 end",
+                "add-device PC2 end",
+                "add-device R1 router",
+                "add-device R2 router",
+                "add-port PC1 aa:aa:aa:aa:aa:01",
+                "add-port R1 aa:00:00:00:00:01",
+                "add-port R1 aa:00:00:00:00:02",
+                "add-port R2 aa:00:00:00:00:03",
+                "add-port R2 aa:00:00:00:00:04",
+                "add-port PC2 aa:aa:aa:aa:aa:02",
+                "connect PC1:0 R1:0",
+                "connect R1:1 R2:0",
+                "connect R2:1 PC2:0",
+                "set-ip6 PC1:0 2001:db8:1::1/64",
+                "set-ip6 R1:0 2001:db8:1::254/64",
+                "set-ip6 R1:1 2001:db8:12::1/64",
+                "set-ip6 R2:0 2001:db8:12::2/64",
+                "set-ip6 R2:1 2001:db8:2::254/64",
+                "set-ip6 PC2:0 2001:db8:2::2/64",
+                "set-gateway6 PC1 2001:db8:1::254",
+                "set-gateway6 PC2 2001:db8:2::254",
+                "ospf6-router-id R1 1.1.1.1",
+                "ospf6-router-id R2 2.2.2.2",
+                "ospf6 R1 on",
+                "ospf6 R2 on",
+                "run 200",
+                "ping6 PC1 2001:db8:2::2",
+                "run 500"
+            });
+        }
+        else if(name == "bgp" || name == "ebgp")
+        {
+            RunGuideLines(ctx, {
+                "new",
+                "add-device PC1 end",
+                "add-device PC2 end",
+                "add-device R1 router",
+                "add-device R2 router",
+                "add-port PC1 aa:aa:aa:aa:aa:01 10.0.1.1/24",
+                "add-port R1 aa:00:00:00:00:01 10.0.1.254/24",
+                "add-port R1 aa:00:00:00:00:02 10.0.12.1/24",
+                "add-port R2 aa:00:00:00:00:03 10.0.12.2/24",
+                "add-port R2 aa:00:00:00:00:04 10.0.2.254/24",
+                "add-port PC2 aa:aa:aa:aa:aa:02 10.0.2.1/24",
+                "connect PC1:0 R1:0",
+                "connect R1:1 R2:0",
+                "connect R2:1 PC2:0",
+                "set-gateway PC1 10.0.1.254",
+                "set-gateway PC2 10.0.2.254",
+                "bgp-as R1 65001",
+                "bgp-router-id R1 10.0.12.1",
+                "bgp-neighbor R1 10.0.12.2 65002",
+                "bgp-network R1 10.0.1.0/24",
+                "bgp R1 on",
+                "bgp-as R2 65002",
+                "bgp-router-id R2 10.0.12.2",
+                "bgp-neighbor R2 10.0.12.1 65001",
+                "bgp-network R2 10.0.2.0/24",
+                "bgp R2 on",
+                "run 500",
+                "ping PC1 10.0.2.1",
+                "run 500"
+            });
+        }
+        else
+        {
+            std::cout << "unknown guide '" << name << "'\n";
+            PrintGuideList();
+            return;
+        }
+
+        if(!ctx.quiet)
+            std::cout << "guide '" << name
+                      << "' ready; try 'state', 'show routes R1', or 'save lab.yn'\n";
+    }
+
     void RunControl(CommandContext &ctx, const Tokens &t)
     {
         const std::string &c = t[0];
@@ -560,6 +827,21 @@ namespace
         if (c == "quit" || c == "exit")
         {
             ctx.quit = true;
+            return;
+        }
+        if (c == "guide")
+        {
+            RunGuide(ctx, t.size() >= 2 ? t[1] : std::string());
+            return;
+        }
+        if (c == "doctor")
+        {
+            RunDoctor(ctx);
+            return;
+        }
+        if (c == "version")
+        {
+            std::cout << YANAS_NAME << " " << YANAS_VERSION << " (" << YANAS_CHANNEL << ")\n";
             return;
         }
         if (c == "help")
@@ -761,6 +1043,7 @@ void PrintHelp()
         "commands:\n"
         "  aliases: ?/h help, ls devices, ll links, q quit, show <cmd>\n"
         "  help <command> shows usage; help <prefix> lists matches\n"
+        "  help topics lists command groups\n"
         "  add-device <name> end|switch|router\n"
         "  add-port   <device> <mac> [<ip>/<prefix>]\n"
         "  connect    <dev:idx> <dev:idx> [delay]\n"
@@ -947,6 +1230,9 @@ void PrintHelp()
         "  load       <file.yn>                         # build scene from .yn\n"
         "  new        reset the scene (clears topology and engine)\n"
         "  demo       build a sample 2-host + switch scene and ping\n"
+        "  guide      build a guided lab: two-host, switch, ospf6, bgp\n"
+        "  doctor     quick health check and suggestions\n"
+        "  version    print the running version\n"
         "  run [d] | wait [d] | step [n] | trace on|off | lookup <device> <ip> | bench [n] | quit | help\n"
         "  .txt scripts run line-by-line; .yn scenes load; .lua runs a Lua script\n";
 }
@@ -961,19 +1247,18 @@ void RunScriptLine(CommandContext &ctx, const std::string &line)
         return;
 
     NormalizeAliases(t);
-    if (IsControl(t[0]))
-        RunControl(ctx, t);
-    else
+    try
     {
-        try
-        {
+        if (IsControl(t[0]))
+            RunControl(ctx, t);
+        else
             ExecuteCommand(*ctx.topo, t);
-        }
-        catch(const std::invalid_argument &e)
+    }
+    catch(const std::invalid_argument &e)
+    {
+        std::string msg = e.what();
+        if(msg.rfind("unknown command", 0) == 0)
         {
-            std::string msg = e.what();
-            if(msg.rfind("unknown command", 0) != 0)
-                throw;
             std::string hint = SuggestCommand(t[0]);
             if(!hint.empty())
                 throw std::invalid_argument("unknown command '" + t[0] +
@@ -982,5 +1267,8 @@ void RunScriptLine(CommandContext &ctx, const std::string &line)
             throw std::invalid_argument("unknown command '" + t[0] +
                                         "' (try 'help')");
         }
+        if(msg.find("try 'help") == std::string::npos && !t.empty())
+            throw std::invalid_argument(msg + " (try 'help " + t[0] + "')");
+        throw;
     }
 }
