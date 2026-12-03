@@ -40,7 +40,10 @@ The interactive prompt supports history (`↑`/`↓`), Tab completion (commands 
 device names), Home/End, and Ctrl-A/E/U/K. `Ctrl-C` cancels the current line, or
 interrupts a running `run`.
 
-Type `demo` for an instant working example, or `help` for commands.
+Type `demo` for an instant working example, or `help` for commands. Comfort
+aliases: `?`/`h` = help, `ls` = devices, `ll` = links, `q` = quit, and
+`show <command>` (for example `show routes R1`). `help <prefix>` lists matching
+commands and unknown commands suggest the nearest name.
 
 ## 3. Ways to drive it
 

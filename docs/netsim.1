@@ -12,7 +12,10 @@ This is a 0.1.0 beta test release; command syntax, scene format, and protocol
 coverage continue to expand and may change before 1.0.
 It runs an interactive command prompt, line-command scripts, Lua scripts, or
 loads \fB.yn\fR scene files. The prompt supports history, Tab completion, and
-Emacs-style line editing. It is an offline simulator: protocol stacks are
+Emacs-style line editing. Comfort aliases include \fB?\fR/\fBh\fR (help),
+\fBls\fR (devices), \fBll\fR (links), \fBq\fR (quit), and
+\fBshow <command>\fR; \fBhelp <prefix>\fR lists matching commands and unknown
+commands suggest the nearest name. It is an offline simulator: protocol stacks are
 simulated and do not connect to, bridge, or replace a live network stack.
 Press Ctrl-C to interrupt a running simulation.
 Diagnostics include \fBdevices\fR, \fBlinks\fR, \fBports\fR, \fBroutes\fR,

@@ -42,3 +42,7 @@ ospf6-status R1
 ospf6-status R2
 ping6 PC1 2001:db8:2::1
 run 500
+ospf6-redistribute R2 off
+run 100
+ping6 PC1 2001:db8:2::1
+run 500

@@ -172,6 +172,7 @@ static void RunInteractive(CommandContext &ctx)
             "rename-device", "set-ip", "state", "set-gateway", "set-gateway6", "arp", "ping",
             "run", "wait", "step", "trace", "lookup", "bench", "pcap", "save", "load",
             "new", "demo", "help", "quit", "exit", "acl6",
+            "ls", "ll", "show", "h", "q",
             "bgp", "bgp-as", "bgp-router-id", "bgp-neighbor", "bgp-network", "bgp-aggregate", "bgp-local-pref", "bgp-med", "bgp-prepend", "bgp-filter", "bgp-as-filter", "bgp-community", "bgp-community-filter", "bgp-route-target", "bgp-route-target-filter", "bgp-max-prefix", "bgp-shutdown", "bgp-reflector", "bgp-rr-client", "bgp-path", "bgp-status",
             "ping6", "set-ip6",
             "devices", "links", "ports", "routes", "routes6", "arp-table", "nd6-table", "mac-table",

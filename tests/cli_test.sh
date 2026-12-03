@@ -127,4 +127,21 @@ else
     status=1
 fi
 
+out=$(printf 'ls\nhelp ospf6\nquit\n' | ./netsim 2>&1)
+if printf '%s' "$out" | grep -q 'devices (0)' && \
+   printf '%s' "$out" | grep -q 'usage: ospf6'; then
+    echo "PASS  cli aliases"
+else
+    echo "FAIL  cli aliases"
+    status=1
+fi
+
+out=$(printf 'ospf6-stauts\nquit\n' | ./netsim 2>&1)
+if printf '%s' "$out" | grep -q "did you mean 'ospf6-status'"; then
+    echo "PASS  cli suggestion"
+else
+    echo "FAIL  cli suggestion"
+    status=1
+fi
+
 exit "$status"

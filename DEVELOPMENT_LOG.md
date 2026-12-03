@@ -2803,13 +2803,31 @@ Conventions:
   <remote-ipv6>`: virtual backbone adjacencies exchange unicast OSPFv3 over the
   transit area, resolve the remote IPv6 next hop with NDP, and add point-to-point
   Router-LSA links to area 0.
-- Added `ospf6_stub`, `ospf6_nssa`, `ospf6_vlink`, and `ospf6_type4` scenarios.
+- Added `ospf6_stub`, `ospf6_nssa`, `ospf6_vlink`, `ospf6_type4`, and
+  `ospf6_refresh` scenarios. Hardening covers Type 7 withdrawal, virtual-link
+  failure/recovery, 3600-second LSA refresh, and malformed/corrupted LSA tests.
 - Efficiency: OSPFv3 LSU flooding batches up to 32 LSAs per neighbor, and
   ARP/NDP pending-queue aging is throttled to once per 10 ticks while flush
   paths still re-check expiry.
-- Tests: 648 unit checks, 172 scenarios plus the Lua suite; Linux/Windows
-  scenario suites and Go tests pass; coverage 58.0% project-only (floor 54%);
-  fuzz 200k iterations clean; soak green; perf 12.6M events/s.
+- Tests: 650 unit checks, 173 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 58.1% project-only (floor 54%);
+  fuzz 200k iterations clean; soak green; perf 9.7M events/s.
+
+---
+
+## Phase 170 — CLI comfort aliases and discovery (2026-12-02)
+
+- Added aliases `?`/`h` (help), `ls` (devices), `ll` (links), `q` (quit), and
+  `show <command>`.
+- `show` understands common shorthand: `show ip route R1`,
+  `show ipv6 route R1`, `show arp`, `show nd`, `show mac`, and
+  `show int/interfaces`.
+- `help <prefix>` lists matching commands instead of failing when there is no
+  exact command name.
+- Unknown commands now suggest the closest command name.
+- Added CLI regression checks for aliases and typo suggestions.
+- Tests: 650 unit checks, 173 scenarios; Linux 204 and Windows 190 checks pass;
+  coverage 57.9% project-only; fuzz 200k clean; soak green; perf 9.5M events/s.
 
 ---
 

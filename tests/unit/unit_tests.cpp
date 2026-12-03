@@ -1860,6 +1860,17 @@ static void TestOspf6Packet()
     CHECK(rd.links[0].neighborRouter == Ipv4("2.2.2.2"));
     CHECK(rd.links[0].metric == 10);
 
+    std::vector<uint8_t> badLsa = rb;
+    badLsa[12] ^= 0x01;
+    off = 0;
+    CHECK(!Ospf6Packet::DecodeLsa(badLsa, off, badLsa.size(), rd));
+
+    std::vector<uint8_t> shortLsa = rb;
+    shortLsa[18] = 0;
+    shortLsa[19] = 21;
+    off = 0;
+    CHECK(!Ospf6Packet::DecodeLsa(shortLsa, off, shortLsa.size(), rd));
+
     Ospf6Lsa p;
     p.header.type = Ospf6Packet::IntraAreaPrefixLsa;
     p.header.linkStateId = Ipv4("1.1.1.1");

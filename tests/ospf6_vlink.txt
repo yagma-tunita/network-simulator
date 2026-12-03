@@ -36,3 +36,11 @@ ospf6-status R1
 ospf6-status R2
 ping6 PC1 2001:db8:2::1
 run 500
+set-link R1:1 down
+run 200
+ping6 PC1 2001:db8:2::1
+run 500
+set-link R1:1 up
+run 300
+ping6 PC1 2001:db8:2::1
+run 500

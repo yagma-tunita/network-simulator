@@ -16,6 +16,7 @@
 #include "../core/Mac.hpp"
 #include <iostream>
 #include <sstream>
+#include <algorithm>
 #include <map>
 #include <utility>
 #include <string>
@@ -248,10 +249,8 @@ namespace
             || c == "new" || c == "demo" || c == "state";
     }
 
-    void PrintCommandHelp(const std::string &c)
-    {
-        struct HelpItem { const char *name; const char *usage; };
-        static const HelpItem items[] = {
+    struct HelpItem { const char *name; const char *usage; };
+    static const HelpItem kHelpItems[] = {
             { "add-device", "add-device <name> end|switch|router" },
             { "add-port", "add-port <device> <mac> [<ip>/<prefix>]" },
             { "connect", "connect <dev:idx> <dev:idx> [delay]" },
@@ -447,9 +446,12 @@ namespace
             { "new", "new" },
             { "demo", "demo" },
             { "quit", "quit | exit" }
-        };
+    };
 
-        for(const HelpItem &h : items)
+    void PrintCommandHelp(const std::string &c)
+    {
+        bool listed = false;
+        for(const HelpItem &h : kHelpItems)
         {
             if(c == h.name)
             {
@@ -457,7 +459,98 @@ namespace
                 return;
             }
         }
+        for(const HelpItem &h : kHelpItems)
+        {
+            if(std::string(h.name).find(c) != std::string::npos)
+            {
+                std::cout << h.usage << "\n";
+                listed = true;
+            }
+        }
+        if(listed)
+            return;
         std::cout << "no help for '" << c << "' (see 'help')\n";
+    }
+
+    std::size_t EditDistance(const std::string &a, const std::string &b)
+    {
+        std::vector<std::size_t> prev(b.size() + 1), cur(b.size() + 1);
+        for(std::size_t j = 0; j <= b.size(); ++j)
+            prev[j] = j;
+        for(std::size_t i = 1; i <= a.size(); ++i)
+        {
+            cur[0] = i;
+            for(std::size_t j = 1; j <= b.size(); ++j)
+            {
+                std::size_t cost = (a[i - 1] == b[j - 1]) ? 0 : 1;
+                cur[j] = std::min(prev[j] + 1,
+                                  std::min(cur[j - 1] + 1, prev[j - 1] + cost));
+            }
+            prev.swap(cur);
+        }
+        return prev[b.size()];
+    }
+
+    std::string SuggestCommand(const std::string &c)
+    {
+        std::string best;
+        std::size_t bestDist = std::string::npos;
+        for(const HelpItem &h : kHelpItems)
+        {
+            std::string name = h.name;
+            if(name.size() > c.size() &&
+               name.compare(0, c.size(), c) == 0)
+                return name;
+            std::size_t d = EditDistance(c, name);
+            if(d < bestDist)
+            {
+                bestDist = d;
+                best = name;
+            }
+        }
+        std::size_t limit = c.size() <= 5 ? 2 : 3;
+        return bestDist <= limit ? best : std::string();
+    }
+
+    void NormalizeAliases(Tokens &t)
+    {
+        if(t.empty())
+            return;
+        if(t[0] == "?" || t[0] == "h")
+            t[0] = "help";
+        else if(t[0] == "ls")
+            t[0] = "devices";
+        else if(t[0] == "ll")
+            t[0] = "links";
+        else if(t[0] == "q" || t[0] == ":q")
+            t[0] = "quit";
+        else if(t[0] == "sh" || t[0] == "show")
+        {
+            if(t.size() == 1)
+                t[0] = "devices";
+            else
+            {
+                t.erase(t.begin());
+                if(t.size() == 2 && t[0] == "arp")
+                    t[0] = "arp-table";
+                else if(t.size() == 2 && t[0] == "nd")
+                    t[0] = "nd6-table";
+                else if(t.size() == 2 && t[0] == "mac")
+                    t[0] = "mac-table";
+                else if(t.size() == 2 && t[0] == "int")
+                    t[0] = "ports";
+                else if(t.size() == 2 && t[0] == "interfaces")
+                    t[0] = "ports";
+                else if(t.size() == 3 && t[0] == "ip" && t[1] == "route")
+                {
+                    t = { "routes", t[2] };
+                }
+                else if(t.size() == 3 && t[0] == "ipv6" && t[1] == "route")
+                {
+                    t = { "routes6", t[2] };
+                }
+            }
+        }
     }
 
     void RunControl(CommandContext &ctx, const Tokens &t)
@@ -666,6 +759,8 @@ void PrintHelp()
 {
     std::cout <<
         "commands:\n"
+        "  aliases: ?/h help, ls devices, ll links, q quit, show <cmd>\n"
+        "  help <command> shows usage; help <prefix> lists matches\n"
         "  add-device <name> end|switch|router\n"
         "  add-port   <device> <mac> [<ip>/<prefix>]\n"
         "  connect    <dev:idx> <dev:idx> [delay]\n"
@@ -865,8 +960,27 @@ void RunScriptLine(CommandContext &ctx, const std::string &line)
     if (t.empty())
         return;
 
+    NormalizeAliases(t);
     if (IsControl(t[0]))
         RunControl(ctx, t);
     else
-        ExecuteCommand(*ctx.topo, t);
+    {
+        try
+        {
+            ExecuteCommand(*ctx.topo, t);
+        }
+        catch(const std::invalid_argument &e)
+        {
+            std::string msg = e.what();
+            if(msg.rfind("unknown command", 0) != 0)
+                throw;
+            std::string hint = SuggestCommand(t[0]);
+            if(!hint.empty())
+                throw std::invalid_argument("unknown command '" + t[0] +
+                                            "' (did you mean '" + hint +
+                                            "'? try 'help')");
+            throw std::invalid_argument("unknown command '" + t[0] +
+                                        "' (try 'help')");
+        }
+    }
 }

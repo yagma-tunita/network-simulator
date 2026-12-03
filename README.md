@@ -807,7 +807,11 @@ Ctrl-C interrupts a running `run`.
 
 Interactive use adds history (`↑`/`↓`), Tab completion (commands and device
 names), Home/End, and Ctrl-A/E/U/K, saved to `~/.yanas_history` (Windows uses
-plain line input). `--json` emits NDJSON (one record per command plus a final
+plain line input). Comfort aliases: `?`/`h` = `help`, `ls` = `devices`,
+`ll` = `links`, `q` = `quit`, and `show <command>` runs the command (for
+example `show routes R1` or `show ipv6 route R1`). `help <prefix>` lists
+matching commands, and unknown commands suggest the closest name.
+`--json` emits NDJSON (one record per command plus a final
 `summary` carrying the `state`); `--log <file>` also appends those records. Both
 require a file argument.
 
@@ -1093,7 +1097,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (648 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (650 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
