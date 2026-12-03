@@ -392,7 +392,9 @@ Initial product build.
   designated/root transitions, MAC flushing, and a short fallback for non-RSTP
   peers; scenario coverage for initial convergence and link failover.
 - OSPFv3 for IPv6: Hello/adjacency, DR/BDR election and Network-LSAs, Database
-  Description, LSR/LSU/LSAck, Router/Intra-Area-Prefix LSAs, SPF route
-  installation, per-interface area/cost/passive settings, ABR Type 3 summaries,
-  AS-External routes, default-originate, static/connected redistribution, and
-  MaxAge withdrawal; scene persistence.
+  Description, LSR/LSU/LSAck, Router/Intra-Area-Prefix/Link LSAs, SPF route
+  installation, per-interface area/cost/passive settings, ABR Type 3 summaries
+  and Type 4 ASBR reachability, stub/NSSA areas with Type 7 translation,
+  backbone virtual links, AS-External routes, default-originate,
+  static/connected redistribution, IPv6 pseudo-header checksums, LSA
+  aging/refresh, and MaxAge withdrawal; scene persistence.

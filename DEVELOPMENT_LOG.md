@@ -2755,6 +2755,17 @@ Conventions:
 - Implemented IPv6 Hello/adjacency discovery, DR/BDR election, Network-LSAs,
   neighbor liveness, DBD header comparison, LSR/LSU exchange, acknowledgements,
   and LSDB flooding.
+- Added stub/NSSA area policy: suppression of AS-External LSAs in stub/NSSA,
+  ABR default Type 3 routes, Type 7 origination/translation, and normal-area
+  external propagation rules.
+- Added backbone virtual links through a transit area, using a configured remote
+  IPv6 endpoint, unicast Hello/DBD/LSU exchange, NDP resolution, and Router-LSA
+  point-to-point links.
+- OSPFv3 packet checksums now include the IPv6 pseudo-header. LSA age is
+  tracked, local LSAs refresh at 1800 seconds, and stale remote LSAs are removed
+  with MaxAge at 3600. Router-LSA V/E/B flags and virtual-link type-4 links are
+  emitted for standard LSDB compatibility. Link-LSAs are originated per
+  interface, exchanged only on that link, and stored in a link-scope LSDB.
 - SPF models router and transit-network nodes, computes IPv6 shortest paths and
   installs OSPFv3 routes with next-hop and egress information; connected/static
   routes keep priority and OSPFv3 routes are withdrawn/replaced on convergence.
@@ -2774,6 +2785,31 @@ Conventions:
 - Tests: 633 unit checks, 168 scenarios plus the Lua suite; Linux/Windows
   scenario suites and Go tests pass; coverage 57.9% project-only (floor 54%);
   fuzz 200k iterations clean; soak green; perf 10.1M events/s.
+
+---
+
+## Phase 169 — OSPFv3 stub/NSSA and virtual links (2026-12-02)
+
+- Added `ospf6-area-type <router> <area-id> stub|nssa|normal`; area policy is
+  persisted with scenes.
+- Stub/NSSA areas suppress AS-External LSAs; ABRs inject a Type 3 default route
+  into the area so internal routers can reach external destinations.
+- NSSA routers originate Type 7 AS-External LSAs inside the area; ABRs translate
+  Type 7 to Type 5 into normal areas and withdraw translations when the Type 7
+  disappears.
+- ABRs originate Type 4 Inter-Area-Router LSAs so external ASBRs remain
+  reachable from other areas; SPF consumes Type 4 for external next-hop lookup.
+- Added `ospf6-virtual-link <router> <transit-area> <remote-router-id>
+  <remote-ipv6>`: virtual backbone adjacencies exchange unicast OSPFv3 over the
+  transit area, resolve the remote IPv6 next hop with NDP, and add point-to-point
+  Router-LSA links to area 0.
+- Added `ospf6_stub`, `ospf6_nssa`, `ospf6_vlink`, and `ospf6_type4` scenarios.
+- Efficiency: OSPFv3 LSU flooding batches up to 32 LSAs per neighbor, and
+  ARP/NDP pending-queue aging is throttled to once per 10 ticks while flush
+  paths still re-check expiry.
+- Tests: 648 unit checks, 172 scenarios plus the Lua suite; Linux/Windows
+  scenario suites and Go tests pass; coverage 58.0% project-only (floor 54%);
+  fuzz 200k iterations clean; soak green; perf 12.6M events/s.
 
 ---
 

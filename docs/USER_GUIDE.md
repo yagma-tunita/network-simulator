@@ -14,8 +14,7 @@ is a logical clock.
 
 > **0.1.0 beta — test release.** This build carries the beta label while the
 > command set, scene format, and protocol coverage continue to expand. Feedback
-> and bug reports are welcome; scene format may change before 1.0. OSPFv3
-> does not yet support stub/NSSA areas or virtual links.
+> and bug reports are welcome; scene format may change before 1.0.
 
 TCP, DHCP, DNS, and routing behavior are simulator implementations evaluated
 offline. They are not live-wire stacks, production replacements, or bridges to a
@@ -207,6 +206,8 @@ ospf6-router-id <router> <id>
 ospf6-cost  <router> <dev:idx> <1-65535>
 ospf6-passive <router> <dev:idx> on|off
 ospf6-area  <router> <dev:idx> <area-id>
+ospf6-area-type <router> <area-id> stub|nssa|normal
+ospf6-virtual-link <router> <transit-area> <remote-router-id> <remote-ipv6> | clear
 ospf6-external <router> <ipv6/prefix> [metric] [type1|type2] | clear
 ospf6-default-originate <router> on|off [metric] [type1|type2]
 ospf6-redistribute <router> connected|static|off [metric] [type1|type2]
@@ -454,7 +455,11 @@ OSPFv3: assign IPv6 addresses, then `ospf6 R1 on` and `ospf6 R2 on`; use
 `ospf6-cost`, and `ospf6-passive` as needed. `run`, then `ospf6-status R1`
 shows IPv6 interfaces, neighbors, LSDB size and installed routes. Broadcast
 segments elect DR/BDR and use Network-LSAs; ABRs with interfaces in multiple
-areas originate Type 3 summaries automatically.
+areas originate Type 3 summaries automatically, plus Type 4 ASBR reachability
+for external routes. `ospf6-area-type R1 0.0.0.1 stub`
+or `nssa` selects area policy; NSSA Type 7 routes are translated by the ABR.
+`ospf6-virtual-link R1 0.0.0.1 2.2.2.2 2001:db8:12::2` joins disconnected
+backbone areas through a transit area (configure both endpoints).
 `ospf6-external R2 2001:db8:99::/64 20` injects an AS-External route;
 `ospf6-default-originate R1 on 20 type2` injects an IPv6 default route; and
 `ospf6-redistribute R2 static 30 type2` redistributes static/connected routes.

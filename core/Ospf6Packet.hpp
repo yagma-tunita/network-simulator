@@ -44,6 +44,8 @@ struct Ospf6Lsa
     Ipv4 refAdv;
     uint32_t metric = 0;
     uint32_t options = 0;
+    uint8_t rtrPriority = 0;
+    Ipv6 linkLocal;
     Ipv6 forwarding;
     uint32_t tag = 0;
     uint16_t refLsType = 0;
@@ -111,10 +113,15 @@ struct Ospf6Packet
     std::vector<Ospf6LsaHeader> acks;
 
     std::vector<uint8_t> ToBytes() const;
+    std::vector<uint8_t> ToBytes(const Ipv6 &src, const Ipv6 &dst) const;
     static bool TryFromBytes(const std::vector<uint8_t> &buf, Ospf6Packet &out);
+    static bool TryFromBytes(const std::vector<uint8_t> &buf, Ospf6Packet &out,
+                             const Ipv6 &src, const Ipv6 &dst);
 
     static uint16_t LsaChecksum(const std::vector<uint8_t> &lsa);
     static uint16_t PacketChecksum(const std::vector<uint8_t> &pkt);
+    static uint16_t PacketChecksum(const std::vector<uint8_t> &pkt,
+                                   const Ipv6 &src, const Ipv6 &dst);
     static std::vector<uint8_t> EncodeLsa(const Ospf6Lsa &lsa);
     static bool DecodeLsa(const std::vector<uint8_t> &buf, std::size_t &off,
                           std::size_t limit, Ospf6Lsa &out);

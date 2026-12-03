@@ -126,6 +126,37 @@ uint16_t Ospf6Packet::PacketChecksum(const std::vector<uint8_t> &pkt)
     return uint16_t(~sum);
 }
 
+uint16_t Ospf6Packet::PacketChecksum(const std::vector<uint8_t> &pkt,
+                                     const Ipv6 &src, const Ipv6 &dst)
+{
+    uint32_t sum = 0;
+    auto add16 = [&sum](uint16_t w) { sum += w; };
+
+    for(std::size_t i = 0; i < 16; i += 2)
+        add16(uint16_t(uint16_t(src.bytes[i]) << 8 | src.bytes[i + 1]));
+    for(std::size_t i = 0; i < 16; i += 2)
+        add16(uint16_t(uint16_t(dst.bytes[i]) << 8 | dst.bytes[i + 1]));
+
+    uint32_t len = uint32_t(pkt.size());
+    add16(uint16_t(len >> 16));
+    add16(uint16_t(len));
+    add16(0);
+    add16(89);
+
+    for(std::size_t i = 0; i < pkt.size(); i += 2)
+    {
+        if(i >= 12 && i < 14)
+            continue;
+        uint16_t w = uint16_t(pkt[i]) << 8;
+        if(i + 1 < pkt.size())
+            w |= pkt[i + 1];
+        add16(w);
+    }
+    while(sum >> 16)
+        sum = (sum & 0xFFFF) + (sum >> 16);
+    return uint16_t(~sum);
+}
+
 std::vector<uint8_t> Ospf6Packet::EncodeLsa(const Ospf6Lsa &lsa)
 {
     std::vector<uint8_t> buf;
@@ -162,11 +193,27 @@ std::vector<uint8_t> Ospf6Packet::EncodeLsa(const Ospf6Lsa &lsa)
         for(const Ipv4 &r : lsa.attached)
             AppendIpv4(buf, r);
     }
+    else if(lsa.header.type == LinkLsa)
+    {
+        AppendU8(buf, lsa.rtrPriority);
+        AppendU8(buf, uint8_t(lsa.options >> 16));
+        AppendU8(buf, uint8_t(lsa.options >> 8));
+        AppendU8(buf, uint8_t(lsa.options));
+        AppendIpv6(buf, lsa.linkLocal);
+        AppendU32(buf, uint32_t(lsa.prefixes.size()));
+        for(const Ospf6Prefix &p : lsa.prefixes)
+            AppendPrefix(buf, p);
+    }
     else if(lsa.header.type == InterAreaPrefixLsa)
     {
         AppendU32(buf, lsa.metric);
         if(!lsa.prefixes.empty())
             AppendPrefix(buf, lsa.prefixes[0]);
+    }
+    else if(lsa.header.type == InterAreaRouterLsa)
+    {
+        AppendU32(buf, lsa.options);
+        AppendU32(buf, lsa.metric);
     }
     else if(lsa.header.type == AsExternalLsa ||
             lsa.header.type == NssaExternalLsa)
@@ -278,6 +325,25 @@ bool Ospf6Packet::DecodeLsa(const std::vector<uint8_t> &buf, std::size_t &off,
             p += 4;
         }
     }
+    else if(out.header.type == LinkLsa)
+    {
+        if(p + 24 > end)
+            return false;
+        out.rtrPriority = ReadU8(buf, p);
+        out.options = (uint32_t(ReadU8(buf, p + 1)) << 16) |
+                      (uint32_t(ReadU8(buf, p + 2)) << 8) |
+                      uint32_t(ReadU8(buf, p + 3));
+        out.linkLocal = ReadIpv6(buf, p + 4);
+        uint32_t count = ReadU32(buf, p + 20);
+        p += 24;
+        for(uint32_t i = 0; i < count; ++i)
+        {
+            Ospf6Prefix pref;
+            if(!ReadPrefix(buf, p, end, pref))
+                return false;
+            out.prefixes.push_back(pref);
+        }
+    }
     else if(out.header.type == InterAreaPrefixLsa)
     {
         if(p + 4 > end)
@@ -288,6 +354,14 @@ bool Ospf6Packet::DecodeLsa(const std::vector<uint8_t> &buf, std::size_t &off,
         if(!ReadPrefix(buf, p, end, pref))
             return false;
         out.prefixes.push_back(pref);
+    }
+    else if(out.header.type == InterAreaRouterLsa)
+    {
+        if(p + 8 > end)
+            return false;
+        out.options = ReadU32(buf, p);
+        out.metric = ReadU32(buf, p + 4);
+        p += 8;
     }
     else if(out.header.type == AsExternalLsa ||
             out.header.type == NssaExternalLsa)
@@ -494,5 +568,34 @@ bool Ospf6Packet::TryFromBytes(const std::vector<uint8_t> &buf, Ospf6Packet &out
         return false;
     }
 
+    return true;
+}
+
+std::vector<uint8_t> Ospf6Packet::ToBytes(const Ipv6 &src, const Ipv6 &dst) const
+{
+    std::vector<uint8_t> out = ToBytes();
+    out[12] = 0;
+    out[13] = 0;
+    uint16_t sum = PacketChecksum(out, src, dst);
+    out[12] = uint8_t(sum >> 8);
+    out[13] = uint8_t(sum);
+    return out;
+}
+
+bool Ospf6Packet::TryFromBytes(const std::vector<uint8_t> &buf, Ospf6Packet &out,
+                             const Ipv6 &src, const Ipv6 &dst)
+{
+    if(buf.size() < 16)
+        return false;
+    uint16_t stored = ReadU16(buf, 12);
+    if(stored != 0 && PacketChecksum(buf, src, dst) != stored)
+        return false;
+
+    std::vector<uint8_t> tmp = buf;
+    tmp[12] = 0;
+    tmp[13] = 0;
+    if(!TryFromBytes(tmp, out))
+        return false;
+    out.checksum = stored;
     return true;
 }

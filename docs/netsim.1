@@ -52,10 +52,12 @@ simple-password, MD5, SHA-1 or SHA-256
 authentication (\fBospf\fR/\fBospf-status\fR/\fBospf-auth\fR/\fBospf-cost\fR/\fBospf-passive\fR/\fBospf-area\fR);
 backbone virtual links use \fBospf-virtual-link\fR. OSPFv3 provides IPv6
 link-state routing with Hello/DBD/LSR/LSU/LSAck, DR/BDR election and
-Network-LSAs, Router/Intra-Area-Prefix LSAs, SPF and ABR summaries plus
-AS-External/default/redistributed routes
+Network-LSAs, Router/Intra-Area-Prefix/Link LSAs, SPF and ABR Type 3 summaries
+with Type 4 ASBR reachability, stub/NSSA areas with Type 7 translation,
+backbone virtual links, and AS-External/default/redistributed routes
 (\fBospf6\fR/\fBospf6-status\fR/\fBospf6-area\fR/
-\fBospf6-cost\fR/\fBospf6-passive\fR/\fBospf6-external\fR).
+\fBospf6-area-type\fR/\fBospf6-virtual-link\fR/\fBospf6-cost\fR/
+\fBospf6-passive\fR/\fBospf6-external\fR).
 BGP configuration and TCP peer sessions use \fBbgp\fR/\fBbgp-as\fR/
 \fBbgp-neighbor\fR/\fBbgp-network\fR/\fBbgp-status\fR; selected eBGP best paths
 are propagated to other eBGP peers, and iBGP route reflection uses

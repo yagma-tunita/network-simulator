@@ -2976,6 +2976,59 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         if (r->ospf6Enabled)
             r->SetOspf6(true);
     }
+    else if (cmd == "ospf6-area-type")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument("ospf6-area-type <router> <area-id> stub|nssa|normal");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t[3] != "stub" && t[3] != "nssa" && t[3] != "normal")
+            throw std::invalid_argument("ospf6-area-type <router> <area-id> stub|nssa|normal");
+        Ipv4 area(t[2]);
+        if (t[3] == "normal")
+        {
+            r->ospf6StubAreas.erase(area.value);
+            r->ospf6NssaAreas.erase(area.value);
+        }
+        else
+        {
+            r->ospf6StubAreas[area.value] = (t[3] == "stub");
+            r->ospf6NssaAreas[area.value] = (t[3] == "nssa");
+        }
+        if (r->ospf6Enabled)
+        {
+            r->Ospf6Originate();
+            r->Ospf6Converge();
+        }
+    }
+    else if (cmd == "ospf6-virtual-link")
+    {
+        if (t.size() < 3 || t.size() > 5)
+            throw std::invalid_argument("ospf6-virtual-link <router> <transit-area> <remote-router-id> <remote-ipv6> | clear");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t[2] == "clear")
+        {
+            r->ospf6VirtualLinks.clear();
+        }
+        else
+        {
+            if (t.size() != 5)
+                throw std::invalid_argument("ospf6-virtual-link <router> <transit-area> <remote-router-id> <remote-ipv6> | clear");
+            Ipv4 area(t[2]);
+            Ipv4 remoteId(t[3]);
+            Ipv6 remoteIp;
+            if (remoteId.value == 0)
+                throw std::invalid_argument("ospf6 virtual-link remote router-id must be nonzero");
+            if (!Ipv6::TryParse(t[4], remoteIp))
+                throw std::invalid_argument("invalid OSPFv3 virtual-link remote IPv6 address");
+            r->ospf6VirtualLinks[remoteId.value] = std::make_pair(area.value, remoteIp);
+        }
+        if (r->ospf6Enabled)
+            r->SetOspf6(true);
+    }
     else if (cmd == "ospf6-cost")
     {
         if (t.size() != 4)

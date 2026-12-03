@@ -504,6 +504,55 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     }
     out << "],\n";
 
+    out << "  \"ospf6Areas\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r)
+            continue;
+        for(const auto &a : r->ospf6StubAreas)
+        {
+            if(!a.second)
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"area\":" << Quote(Ipv4(a.first).ToString())
+                << ",\"type\":\"stub\"}";
+        }
+        for(const auto &a : r->ospf6NssaAreas)
+        {
+            if(!a.second)
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"area\":" << Quote(Ipv4(a.first).ToString())
+                << ",\"type\":\"nssa\"}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"ospf6Vlinks\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r)
+            continue;
+        for(const auto &v : r->ospf6VirtualLinks)
+        {
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"area\":" << Quote(Ipv4(v.second.first).ToString())
+                << ",\"id\":" << Quote(Ipv4(v.first).ToString())
+                << ",\"ip\":" << Quote(v.second.second.ToString()) << "}";
+        }
+    }
+    out << "],\n";
+
     out << "  \"ospf6Externals\": [";
     first = true;
     for(const auto &kv : topo.devices)
@@ -1602,6 +1651,19 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
                            v.S("port") + " " +
                            (v.B("passive", false) ? "on" : "off"));
         }
+
+    const JVal *ospf6Areas = root.Get("ospf6Areas");
+    if(ospf6Areas && ospf6Areas->type == JVal::Arr)
+        for(const auto &v : ospf6Areas->arr)
+            cmds.push_back("ospf6-area-type " + v.S("router") + " " +
+                           v.S("area") + " " + v.S("type", "normal"));
+
+    const JVal *ospf6Vlinks = root.Get("ospf6Vlinks");
+    if(ospf6Vlinks && ospf6Vlinks->type == JVal::Arr)
+        for(const auto &v : ospf6Vlinks->arr)
+            cmds.push_back("ospf6-virtual-link " + v.S("router") + " " +
+                           v.S("area") + " " + v.S("id") + " " +
+                           v.S("ip"));
 
     const JVal *ospf6Externals = root.Get("ospf6Externals");
     if(ospf6Externals && ospf6Externals->type == JVal::Arr)

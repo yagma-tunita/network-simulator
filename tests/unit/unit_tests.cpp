@@ -1836,6 +1836,12 @@ static void TestOspf6Packet()
     CHECK(ho.neighbors.size() == 1);
     CHECK(ho.neighbors[0] == Ipv4("2.2.2.2"));
 
+    Ipv6 src("2001:db8:12::1"), dst("ff02::5");
+    std::vector<uint8_t> phb = h.ToBytes(src, dst);
+    CHECK(Ospf6Packet::TryFromBytes(phb, ho, src, dst));
+    CHECK(ho.type == Ospf6Packet::Hello);
+    CHECK(!Ospf6Packet::TryFromBytes(phb, ho, src, Ipv6("ff02::6")));
+
     Ospf6Lsa r;
     r.header.type = Ospf6Packet::RouterLsa;
     r.header.linkStateId = Ipv4::Any();
@@ -1909,6 +1915,26 @@ static void TestOspf6Packet()
     CHECK(rd.refLsId == 123);
     CHECK(rd.prefixes.size() == 1);
 
+    Ospf6Lsa nssa = ext;
+    nssa.header.type = Ospf6Packet::NssaExternalLsa;
+    std::vector<uint8_t> n7b = Ospf6Packet::EncodeLsa(nssa);
+    off = 0;
+    CHECK(Ospf6Packet::DecodeLsa(n7b, off, n7b.size(), rd));
+    CHECK(rd.header.type == Ospf6Packet::NssaExternalLsa);
+    CHECK(rd.prefixes.size() == 1);
+
+    Ospf6Lsa iar;
+    iar.header.type = Ospf6Packet::InterAreaRouterLsa;
+    iar.header.linkStateId = Ipv4("2.2.2.2");
+    iar.header.advRouter = Ipv4("1.1.1.1");
+    iar.metric = 5;
+    std::vector<uint8_t> iarb = Ospf6Packet::EncodeLsa(iar);
+    off = 0;
+    CHECK(Ospf6Packet::DecodeLsa(iarb, off, iarb.size(), rd));
+    CHECK(rd.header.type == Ospf6Packet::InterAreaRouterLsa);
+    CHECK(rd.header.linkStateId == Ipv4("2.2.2.2"));
+    CHECK(rd.metric == 5);
+
     Ospf6Lsa net;
     net.header.type = Ospf6Packet::NetworkLsa;
     net.header.linkStateId = Ipv4(7);
@@ -1923,6 +1949,24 @@ static void TestOspf6Packet()
     CHECK(rd.options == 0x13);
     CHECK(rd.attached.size() == 2);
     CHECK(rd.attached[1] == Ipv4("1.1.1.1"));
+
+    Ospf6Lsa link;
+    link.header.type = Ospf6Packet::LinkLsa;
+    link.header.linkStateId = Ipv4(8);
+    link.header.advRouter = Ipv4("1.1.1.1");
+    link.rtrPriority = 1;
+    link.options = 0x13;
+    link.linkLocal = Ipv6("fe80::1");
+    Ospf6Prefix lp;
+    lp.subnet = Ipv6Subnet(Ipv6("2001:db8:1::1"), 64);
+    link.prefixes.push_back(lp);
+    std::vector<uint8_t> lb = Ospf6Packet::EncodeLsa(link);
+    off = 0;
+    CHECK(Ospf6Packet::DecodeLsa(lb, off, lb.size(), rd));
+    CHECK(rd.header.type == Ospf6Packet::LinkLsa);
+    CHECK(rd.rtrPriority == 1);
+    CHECK(rd.linkLocal == Ipv6("fe80::1"));
+    CHECK(rd.prefixes.size() == 1);
 
     Ospf6Packet u;
     u.type = Ospf6Packet::LinkStateUpdate;

@@ -1292,14 +1292,26 @@ void Router::FlushPending6(const Ipv6 &neighbor, const Mac &mac)
     auto it = pending6.find(neighbor);
     if(it == pending6.end())
         return;
+    uint64_t now = clock ? clock->Now() : 0;
     for(const Pending6 &p : it->second)
+    {
+        if(now - p.enqueuedAt > kPendingTimeout)
+        {
+            ++droppedPending6;
+            continue;
+        }
         SendEgress(p.egress, std::make_shared<const EthernetFrame>(
             mac, p.egress->mac, EthernetFrame::kIPv6, p.pkt.ToBytes()));
+    }
     pending6.erase(it);
 }
 
 void Router::AgePending6(uint64_t now)
 {
+    if(now >= lastPending6Sweep && now - lastPending6Sweep < kPendingSweep)
+        return;
+    lastPending6Sweep = now;
+
     for(auto it = pending6.begin(); it != pending6.end();)
     {
         std::vector<Pending6> &q = it->second;
@@ -1468,6 +1480,10 @@ void Router::SendIcmpError(Port *ingress, const EthernetFrame &origin,
 
 void Router::AgeOutPending(uint64_t now)
 {
+    if(now >= lastPendingSweep && now - lastPendingSweep < kPendingSweep)
+        return;
+    lastPendingSweep = now;
+
     for(auto it = pending.begin(); it != pending.end(); )
     {
         std::vector<Pending> &q = it->second;
@@ -1484,6 +1500,7 @@ void Router::AgeOutPending(uint64_t now)
 void Router::FlushPending()
 {
     AgeOutPending(clock ? clock->Now() : 0);
+    uint64_t now = clock ? clock->Now() : 0;
 
     for(auto it = pending.begin(); it != pending.end(); )
     {
@@ -1494,9 +1511,16 @@ void Router::FlushPending()
         if(arp.Lookup(ip, mac))
         {
             for(const Pending& pd : list)
+            {
+                if(now - pd.enqueuedAt > kPendingTimeout)
+                {
+                    ++droppedPending;
+                    continue;
+                }
                 SendEgress(pd.egress, std::make_shared<const EthernetFrame>(
                     mac, pd.egress->mac, EthernetFrame::kIPv4, pd.pkt.ToBytes()),
                     pd.pkt.dscp);
+            }
             it = pending.erase(it);
         }
         else

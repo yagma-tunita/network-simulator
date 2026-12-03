@@ -280,6 +280,7 @@ struct Router : Device
 
     static constexpr std::size_t kMaxPendingPerDest = 32;
     static constexpr uint64_t kPendingTimeout = 300;
+    static constexpr uint64_t kPendingSweep = 10;
     static constexpr std::size_t kMaxNat = 4096;
     static constexpr uint64_t kRipInterval = 30;
     static constexpr uint64_t kRipTimeout = 180;
@@ -294,6 +295,7 @@ struct Router : Device
     std::map<Ipv6, Mac> nd6Cache;
     std::map<Ipv6, std::vector<Pending6>> pending6;
     uint64_t droppedPending6 = 0;
+    uint64_t lastPending6Sweep = 0;
 
     struct RouteTrieNode
     {
@@ -311,6 +313,7 @@ struct Router : Device
     std::vector<Acl6Rule> acl6Out;
     std::map<Ipv4, std::vector<Pending>> pending;
     uint64_t droppedPending = 0;
+    uint64_t lastPendingSweep = 0;
 
     bool natEnabled = false;
     Port *natInside = nullptr;
@@ -396,6 +399,10 @@ struct Router : Device
         uint32_t ifaceId = 0;
         uint32_t cost = 10;
         bool passive = false;
+        bool virtualLink = false;
+        uint32_t vlinkRouterId = 0;
+        uint32_t vlinkTransitArea = 0;
+        Ipv6 vlinkRemoteIp;
         std::map<uint32_t, Ospf6Neighbor> neighbors;
     };
 
@@ -411,13 +418,18 @@ struct Router : Device
     bool ospf6Enabled = false;
     uint64_t ospf6Gen = 0;
     uint64_t ospf6NextHello = 0;
+    uint64_t ospf6LastAge = 0;
     uint32_t ospf6RouterId = 0;
     uint32_t ospf6RouterIdCfg = 0;
     uint32_t ospf6Seq = 1;
     std::map<Port *, uint32_t> ospf6CostCfg;
     std::map<Port *, uint32_t> ospf6AreaCfg;
     std::map<Port *, bool> ospf6PassiveCfg;
+    std::map<uint32_t, bool> ospf6StubAreas;
+    std::map<uint32_t, bool> ospf6NssaAreas;
+    std::map<uint32_t, std::pair<uint32_t, Ipv6>> ospf6VirtualLinks;
     std::map<uint32_t, std::map<Ospf6Key, Ospf6Lsa>> ospf6Lsdb;
+    std::map<Port *, std::map<Ospf6Key, Ospf6Lsa>> ospf6LinkLsdb;
     std::vector<Ospf6Interface> ospf6Ifaces;
     std::vector<Ospf6External> ospf6Externals;
     bool ospf6DefaultOriginate = false;
@@ -613,9 +625,12 @@ struct Router : Device
     void SetOspf6(bool on);
     void Ospf6Tick(uint64_t gen);
     void Ospf6SendHellos();
-    void Ospf6SendHello(Port *p);
+    void Ospf6SendHello(Ospf6Interface &ifc);
+    void Ospf6Send(Ospf6Interface &ifc, const Ospf6Packet &pkt);
+    void Ospf6SendVirtual(Ospf6Interface &ifc, const Ospf6Packet &pkt);
     void Ospf6SendPacket(Port *egress, const Ospf6Packet &pkt);
     void HandleOspf6(Port *ingress, const Ipv6Packet &pkt, const Mac &srcMac);
+    Ospf6Interface *Ospf6FindVirtual(Port *ingress, const Ospf6Packet &pkt);
     void Ospf6HandleHello(Ospf6Interface &ifc, Port *ingress,
                           const Ospf6Packet &pkt, const Mac &srcMac,
                           const Ipv6 &srcIp);
@@ -637,6 +652,8 @@ struct Router : Device
     void Ospf6SendLsu(Ospf6Interface &ifc, Ospf6Neighbor &n,
                       const std::vector<Ospf6Lsa> &lsas);
     void Ospf6Flood(uint32_t area, const Ospf6Lsa &lsa, Port *except);
+    void Ospf6FloodMany(uint32_t area, const std::vector<Ospf6Lsa> &lsas,
+                        Port *except);
     Ospf6Lsa Ospf6BuildRouterLsa(uint32_t area);
     Ospf6Lsa Ospf6BuildPrefixLsa(uint32_t area);
     Ospf6Interface *Ospf6IfcForPort(Port *p);

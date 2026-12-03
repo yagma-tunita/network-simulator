@@ -182,7 +182,7 @@ static void RunInteractive(CommandContext &ctx)
             "nat", "nat-port", "nat-table",
             "rip", "rip-status",
             "ospf", "ospf-status", "ospf-router-id", "ospf-auth", "ospf-cost", "ospf-passive", "ospf-area", "ospf-area-type", "ospf-virtual-link", "ospf-summary", "ospf-external", "ospf-default-originate", "ospf-redistribute",
-            "ospf6", "ospf6-status", "ospf6-router-id", "ospf6-cost", "ospf6-passive", "ospf6-area", "ospf6-external", "ospf6-default-originate", "ospf6-redistribute",
+            "ospf6", "ospf6-status", "ospf6-router-id", "ospf6-cost", "ospf6-passive", "ospf6-area", "ospf6-area-type", "ospf6-virtual-link", "ospf6-external", "ospf6-default-originate", "ospf6-redistribute",
             "tcp-lite-echo", "tcp-lite-echo-client", "acl"
         };
         std::vector<std::string> out;

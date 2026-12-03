@@ -13,8 +13,7 @@ It is free software under the GNU GPL v3.0 or later.
 
 > **0.1.0 beta — test release.** This build carries the beta label while the
 > command set, scene format, and protocol coverage continue to expand. Feedback
-> and bug reports are welcome; scene format may change before 1.0. OSPFv3
-> stub/NSSA areas and virtual links are not yet available.
+> and bug reports are welcome; scene format may change before 1.0.
 
 `yanas net` is an **offline local tool**: it requires no internet access and
 contacts no external services. Install it, run it, and keep all scenes, captures,
@@ -197,12 +196,15 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   policy, and simple-password, MD5, SHA-1 or SHA-256 authentication (`ospf-auth`).
 - OSPFv3 (`ospf6`, `ospf6-status`): IPv6 link-state routing with Hello /
   adjacency formation, DR/BDR election and Network-LSAs, Database Description,
-  LSR/LSU/LSAck exchange, Router and Intra-Area-Prefix LSAs, SPF route
+  LSR/LSU/LSAck exchange, Router/Intra-Area-Prefix/Link LSAs, SPF route
   installation, per-interface areas/cost/passive policy, ABR Inter-Area-Prefix
-  summaries, and AS-External routes with default-originate and connected/static
-  redistribution (`ospf6-area`, `ospf6-cost`, `ospf6-passive`,
+  summaries and Type 4 ASBR reachability, stub/NSSA areas with Type 7
+  translation, backbone virtual links, and AS-External routes with
+  default-originate and connected/static redistribution (`ospf6-area`,
+  `ospf6-area-type`, `ospf6-virtual-link`, `ospf6-cost`, `ospf6-passive`,
   `ospf6-router-id`, `ospf6-external`, `ospf6-default-originate`,
-  `ospf6-redistribute`) with MaxAge withdrawal.
+  `ospf6-redistribute`) with IPv6 pseudo-header checksums, LSA aging/refresh,
+  and MaxAge withdrawal.
 - BGP over TCP: configured eBGP neighbors establish active/passive sessions on
   TCP 179, exchange OPEN/KEEPALIVE and UPDATE messages, install selected
   prefixes into the forwarding table, run 30-second keepalive / 90-second hold
@@ -951,6 +953,8 @@ ospf6-status <router>                          # interfaces, neighbors, LSDB, ro
 ospf6-cost <router> <dev:idx> <1-65535>        # interface cost
 ospf6-passive <router> <dev:idx> on|off        # suppress Hellos
 ospf6-area <router> <dev:idx> <area-id>        # per-interface OSPFv3 area
+ospf6-area-type <router> <area-id> stub|nssa|normal
+ospf6-virtual-link <router> <transit-area> <remote-router-id> <remote-ipv6> | clear
 ospf6-external <router> <ipv6/prefix> [metric] [type1|type2] | clear  # AS-External route
 ospf6-default-originate <router> on|off [metric] [type1|type2]
 ospf6-redistribute <router> connected|static|off [metric] [type1|type2]
@@ -1089,7 +1093,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (633 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (648 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -1357,10 +1361,12 @@ Implemented:
 - [x] OSPFv2: RFC packets, DR/BDR, per-area LSDB, SPF, ABR Type 3/4 summaries,
       Type 5 external routes with withdrawal, stub/NSSA areas with Type 7
       translation/withdrawal, virtual links, cost/passive, MD5/SHA-1/SHA-256 auth
-- [x] OSPFv3: IPv6 Hello/DBD/LSR/LSU/LSAck, Router/Network/Intra-Area-Prefix
-      LSAs, DR/BDR election, SPF route installation, interface areas/cost/
-      passive, ABR Type 3 summaries, AS-External routes, default-originate,
-      static/connected redistribution, and MaxAge withdrawal
+- [x] OSPFv3: IPv6 Hello/DBD/LSR/LSU/LSAck, Router/Network/Intra-Area-Prefix/
+      Link LSAs, DR/BDR election, SPF route installation, interface areas/cost/
+      passive, ABR Type 3 summaries and Type 4 ASBR reachability, stub/NSSA
+      areas with Type 7 translation, backbone virtual links, AS-External routes,
+      default-originate, static/connected redistribution, IPv6 pseudo-header
+      checksums, LSA aging/refresh, and MaxAge withdrawal
 - [x] IPv6 host addressing, NDP, ICMPv6 `ping6`/traceroute/errors, `nd6-table`,
       connected/static routing, IPv6 ACLs, and router forwarding
 - [x] IPv6 router advertisements and SLAAC host autoconfiguration
