@@ -49,6 +49,7 @@ struct Ipv6Route
     Ipv6 nextHop;
     bool direct = false;
     bool ospf6 = false;
+    bool bgp6 = false;
     Port *port = nullptr;
 
     Ipv6Route() = default;
@@ -87,6 +88,29 @@ struct BgpSelected
     std::vector<uint32_t> clusterList;
     std::vector<uint32_t> communities;
     std::vector<uint64_t> extCommunities;
+};
+
+struct Bgp6Path
+{
+    Ipv6Subnet prefix;
+    Ipv6 nextHop;
+    Ipv4 peer;
+    std::vector<uint16_t> asPath;
+    uint32_t localPref = 100;
+    uint32_t receivedLocalPref = 100;
+    uint32_t med = 0;
+    uint8_t origin = 0;
+    Ipv4 routerId;
+    bool ebgp = true;
+};
+
+struct Bgp6Selected
+{
+    Ipv6Subnet prefix;
+    Ipv6 nextHop;
+    Ipv4 peer;
+    std::vector<uint16_t> asPath;
+    bool ebgp = true;
 };
 
 struct BgpFilter
@@ -471,6 +495,9 @@ struct Router : Device
     std::vector<BgpAggregate> bgpAggregates;
     std::vector<BgpPath> bgpPaths;
     std::vector<BgpSelected> bgpRib;
+    std::vector<Ipv6Subnet> bgp6Networks;
+    std::vector<Bgp6Path> bgp6Paths;
+    std::vector<Bgp6Selected> bgp6Rib;
     struct BgpSession
     {
         TcpConnection conn;
@@ -485,6 +512,7 @@ struct Router : Device
         uint64_t reconnectGen = 0;
         std::vector<uint8_t> rx;
         std::set<Ipv4Subnet> sentPrefixes;
+        std::set<Ipv6Subnet> sentPrefixes6;
     };
     std::list<BgpSession> bgpSessions;
     std::vector<VrrpGroup> vrrpGroups;
@@ -505,6 +533,10 @@ struct Router : Device
     void SendBgpTcpSegment(TcpConnection &conn, const TcpSegment &seg);
     void HandleBgpTcp(Port *port, const IpPacket &pkt, const Mac &srcMac);
     void BgpAddPath(const BgpPath &path);
+    void BgpAddPath6(const Bgp6Path &path);
+    void BgpWithdraw6(const Ipv4 &peer, const Ipv6Subnet &prefix);
+    void BgpWithdrawPeer6(const Ipv4 &peer);
+    void BgpSelect6();
     void BgpWithdraw(const Ipv4 &peer, const Ipv4Subnet &prefix);
     void BgpWithdrawPeer(const Ipv4 &peer);
     void BgpReapplyPolicy();

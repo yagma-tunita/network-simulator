@@ -224,6 +224,7 @@ void Router::BgpWithdrawPeer(const Ipv4 &peer)
     bgpPaths.erase(std::remove_if(bgpPaths.begin(), bgpPaths.end(),
                    [&](const BgpPath &p) { return p.peer == peer; }),
                    bgpPaths.end());
+    BgpWithdrawPeer6(peer);
     BgpSelect();
 }
 
@@ -343,6 +344,7 @@ void Router::BgpSelect()
         routeTable.push_back(r);
         MarkRoutesDirty();
     }
+    BgpSelect6();
     BgpRefreshAdvertisements();
 }
 

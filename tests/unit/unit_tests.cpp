@@ -207,6 +207,39 @@ static void TestArp()
     CHECK(!ARP::TryFromBytes(b, out));
 }
 
+static void TestArpExtra()
+{
+    ARP req = ARP::MakeRequest(Ipv4("10.0.0.1"), Mac("aa:aa:aa:aa:aa:01"),
+                               Ipv4("10.0.0.2"));
+    CHECK(req.ToString().find("request") != std::string::npos);
+
+    ARP rep = ARP::MakeReply(Ipv4("10.0.0.2"), Mac("aa:aa:aa:aa:aa:02"),
+                             Ipv4("10.0.0.1"), Mac("aa:aa:aa:aa:aa:01"));
+    CHECK(rep.IsReply());
+    CHECK(!rep.IsRequest());
+    CHECK(rep.ToString().find("reply") != std::string::npos);
+
+    ARP unknown(9, Mac("aa:aa:aa:aa:aa:03"), Ipv4("10.0.0.3"),
+                Mac::Zero(), Ipv4("10.0.0.4"));
+    CHECK(unknown.ToString().find("unknown(9)") != std::string::npos);
+
+    std::vector<uint8_t> b = req.ToBytes();
+    b.push_back(0xEE);
+    ARP out;
+    CHECK(ARP::TryFromBytes(b, out));
+    CHECK(out == req);
+    CHECK(!(out == rep));
+
+    b[2] = 0x86;
+    CHECK(!ARP::TryFromBytes(b, out));
+    b = req.ToBytes();
+    b[4] = 5;
+    CHECK(!ARP::TryFromBytes(b, out));
+    b[4] = 6;
+    b[5] = 3;
+    CHECK(!ARP::TryFromBytes(b, out));
+}
+
 static void TestIpPacket()
 {
     std::vector<uint8_t> data{1, 2, 3, 4, 5};
@@ -1206,6 +1239,101 @@ static void TestDnsMessage()
     CHECK(badq.ToBytes().empty());
 }
 
+static void TestDnsExtra()
+{
+    DnsMessage bad;
+    bad.questions.push_back(DnsQuestion{ "", 1, 1 });
+    CHECK(bad.ToBytes().empty());
+    bad.questions[0].name = std::string(64, 'a');
+    CHECK(bad.ToBytes().empty());
+    bad.questions[0].name = std::string(254, 'a');
+    CHECK(bad.ToBytes().empty());
+
+    DnsMessage opt;
+    opt.hasOpt = true;
+    opt.optUdpSize = 1400;
+    opt.optVersion = 1;
+    opt.optFlags = 0x8000;
+    std::vector<uint8_t> ob = opt.ToBytes();
+    DnsMessage out;
+    CHECK(DnsMessage::TryFromBytes(ob, out));
+    CHECK(out.hasOpt);
+    CHECK(out.optUdpSize == 1400);
+    CHECK(out.optVersion == 1);
+    CHECK(out.optFlags == 0x8000);
+
+    DnsMessage unknown;
+    unknown.flags = 0x8180;
+    DnsAnswer ua;
+    ua.name = "x.example";
+    ua.type = 99;
+    ua.noRdata = true;
+    unknown.answers.push_back(ua);
+    std::vector<uint8_t> ub = unknown.ToBytes();
+    CHECK(DnsMessage::TryFromBytes(ub, out));
+    CHECK(out.answers.size() == 1);
+    CHECK(out.answers[0].noRdata);
+
+    for(const char *alg : { "hmac-md5.sig-alg.reg.int.",
+                            "hmac-sha1.", "hmac-sha256." })
+    {
+        DnsMessage t;
+        t.id = 100;
+        t.flags = 0x8180;
+        t.questions.push_back(DnsQuestion{ "example.com", 1, 1 });
+        t.tsig.present = true;
+        t.tsig.keyName = "key1";
+        t.tsig.algorithm = alg;
+        t.tsig.timeSigned = 1234;
+        t.tsig.originalId = 100;
+        CHECK(t.SignTsig("s3cret"));
+        std::vector<uint8_t> tb = t.ToBytes();
+        CHECK(DnsMessage::TryFromBytes(tb, out));
+        CHECK(out.tsig.present);
+        CHECK(out.VerifyTsig("s3cret"));
+        CHECK(!out.VerifyTsig("wrong"));
+        out.tsig.mac[0] ^= 1;
+        CHECK(!out.VerifyTsig("s3cret"));
+    }
+
+    std::vector<uint8_t> reqMac{ 1, 2, 3 };
+    DnsMessage signedMsg;
+    signedMsg.tsig.present = true;
+    signedMsg.tsig.keyName = "k";
+    signedMsg.tsig.algorithm = "hmac-sha256.";
+    CHECK(signedMsg.SignTsig("secret", &reqMac));
+    CHECK(signedMsg.VerifyTsig("secret", &reqMac));
+    CHECK(!signedMsg.VerifyTsig("secret"));
+    CHECK(!DnsMessage::TsigAlgorithmValid("bad"));
+    DnsMessage noAlg = signedMsg;
+    noAlg.tsig.algorithm = "bad";
+    CHECK(!noAlg.SignTsig("secret"));
+    noAlg.tsig.present = false;
+    CHECK(!noAlg.SignTsig("secret"));
+    CHECK(!noAlg.VerifyTsig("secret"));
+
+    std::vector<uint8_t> header(12, 0);
+    CHECK(DnsMessage::TryFromBytes(header, out));
+    header[5] = 65;
+    CHECK(!DnsMessage::TryFromBytes(header, out));
+    header.assign(12, 0);
+    header[7] = 1;
+    CHECK(!DnsMessage::TryFromBytes(header, out));
+    header.assign(12, 0);
+    header[9] = 65;
+    CHECK(!DnsMessage::TryFromBytes(header, out));
+    header.assign(12, 0);
+    header[11] = 65;
+    CHECK(!DnsMessage::TryFromBytes(header, out));
+
+    std::vector<uint8_t> valid = signedMsg.ToBytes();
+    for(std::size_t cut = 1; cut < valid.size(); cut += 11)
+    {
+        std::vector<uint8_t> part(valid.begin(), valid.begin() + std::ptrdiff_t(cut));
+        CHECK(!DnsMessage::TryFromBytes(part, out));
+    }
+}
+
 static void TestRipMessage()
 {
     RipMessage m;
@@ -1335,6 +1463,34 @@ static void TestIpv6()
     CHECK(out.answers[0].ip6.ToString() == "2001:db8::5");
 }
 
+static void TestIpv6Extra()
+{
+    Ipv6 v;
+    CHECK(Ipv6::Parse("1:2:3:4:5:6:7:8").ToString() == "1:2:3:4:5:6:7:8");
+    CHECK(Ipv6::Parse("1:0:3:4:5:6:7:8").ToString() == "1:0:3:4:5:6:7:8");
+    CHECK(!Ipv6::TryParse("", v));
+    CHECK(!Ipv6::TryParse(":", v));
+    CHECK(!Ipv6::TryParse("1::2:3:4:5:6:7:8", v));
+    CHECK(!Ipv6::TryParse("1:2:3:4:5:6:7", v));
+    CHECK(!Ipv6::TryParse("gggg::1", v));
+    CHECK(!Ipv6::TryParse("::192.0.2.1:1", v));
+    CHECK(!Ipv6::TryParse("1::192.0.2.1:1", v));
+    CHECK(!Ipv6::TryParse(std::string(70, 'a'), v));
+    CHECK(!Ipv6::TryParse("1:2:3:4:5:6:7:8:9", v));
+    CHECK(!Ipv6("::1").IsAny());
+
+    bool threw = false;
+    try
+    {
+        (void)Ipv6::Parse("bad::addr");
+    }
+    catch(const std::invalid_argument &)
+    {
+        threw = true;
+    }
+    CHECK(threw);
+}
+
 static void TestIpv6Packet()
 {
     Ipv6Subnet sn(Ipv6("2001:db8::1"), 64);
@@ -1382,6 +1538,46 @@ static void TestIpv6Packet()
     Mac mac;
     CHECK(NdpParseLinkLayerOption(no.options, 1, mac));
     CHECK(mac == Mac("aa:bb:cc:dd:ee:ff"));
+}
+
+static void TestIpv6PacketExtra()
+{
+    Ipv6 src("2001:db8::1"), dst("2001:db8::2");
+    Ipv6Packet p(src, dst, 59, { 1, 2, 3 });
+    p.trafficClass = 0xA5;
+    p.flowLabel = 0x12345;
+    p.hopLimit = 7;
+    std::vector<uint8_t> b = p.ToBytes();
+    Ipv6Packet out;
+    CHECK(Ipv6Packet::TryFromBytes(b, out));
+    CHECK(out.trafficClass == 0xA5);
+    CHECK(out.flowLabel == 0x12345);
+    CHECK(out.hopLimit == 7);
+    CHECK(out == p);
+    CHECK(out.ToString().find("->") != std::string::npos);
+
+    b.push_back(0xEE);
+    CHECK(Ipv6Packet::TryFromBytes(b, out));
+    CHECK(out.payload.size() == 3);
+
+    b[0] = 0x40;
+    CHECK(!Ipv6Packet::TryFromBytes(b, out));
+    b[0] = 0x60;
+    b[4] = 0xFF;
+    b[5] = 0xFF;
+    CHECK(!Ipv6Packet::TryFromBytes(b, out));
+
+    Ipv6Packet big(src, dst, 59, std::vector<uint8_t>(65536, 0));
+    bool threw = false;
+    try
+    {
+        (void)big.ToBytes();
+    }
+    catch(const std::length_error &)
+    {
+        threw = true;
+    }
+    CHECK(threw);
 }
 
 static void TestBgpMessage()
@@ -1444,6 +1640,131 @@ static void TestBgpMessage()
 
     b[0] = 0;
     CHECK(!BgpMessage::TryFromBytes(b, out));
+}
+
+static void TestBgpExtra()
+{
+    BgpMessage open;
+    open.type = BgpMessage::Open;
+    CHECK(open.ToString().find("OPEN") != std::string::npos);
+    open.version = 3;
+    std::vector<uint8_t> b = open.ToBytes();
+    BgpMessage out;
+    CHECK(!BgpMessage::TryFromBytes(b, out));
+
+    BgpMessage keep;
+    keep.type = BgpMessage::Keepalive;
+    CHECK(keep.ToString().find("KEEPALIVE") != std::string::npos);
+    b = keep.ToBytes();
+    b.push_back(0);
+    b[16] = 0;
+    b[17] = 20;
+    CHECK(!BgpMessage::TryFromBytes(b, out));
+
+    BgpMessage note;
+    note.type = BgpMessage::Notification;
+    note.errorCode = 6;
+    note.errorSubcode = 2;
+    CHECK(note.ToString().find("NOTIFICATION") != std::string::npos);
+    std::vector<uint8_t> shortNote(19, 0xFF);
+    shortNote[16] = 0;
+    shortNote[17] = 19;
+    shortNote[18] = BgpMessage::Notification;
+    CHECK(!BgpMessage::TryFromBytes(shortNote, out));
+
+    BgpMessage update;
+    update.type = BgpMessage::Update;
+    CHECK(update.ToString().find("UPDATE") != std::string::npos);
+    b = update.ToBytes();
+    CHECK(BgpMessage::TryFromBytes(b, out));
+    CHECK(out.type == BgpMessage::Update);
+
+    update.nlri.push_back(Ipv4Subnet(Ipv4("0.0.0.0"), 0));
+    update.nlri.push_back(Ipv4Subnet(Ipv4("192.0.2.1"), 32));
+    b = update.ToBytes();
+    CHECK(BgpMessage::TryFromBytes(b, out));
+    CHECK(out.nlri.size() == 2);
+
+    update.communities.clear();
+    for(uint32_t i = 0; i < 100; ++i)
+        update.communities.push_back((65001u << 16) | i);
+    b = update.ToBytes();
+    CHECK(BgpMessage::TryFromBytes(b, out));
+    CHECK(out.communities.size() == 100);
+
+    update.communities.clear();
+    update.asPath.assign(300, 65001);
+    b = update.ToBytes();
+    CHECK(BgpMessage::TryFromBytes(b, out));
+    CHECK(out.asPath.size() == 255);
+
+    std::vector<uint8_t> badPrefix(24, 0xFF);
+    badPrefix[16] = 0;
+    badPrefix[17] = 24;
+    badPrefix[18] = BgpMessage::Update;
+    badPrefix[19] = 0;
+    badPrefix[20] = 1;
+    badPrefix[21] = 33;
+    badPrefix[22] = 0;
+    badPrefix[23] = 0;
+    CHECK(!BgpMessage::TryFromBytes(badPrefix, out));
+
+    std::vector<uint8_t> badAttr(24, 0xFF);
+    badAttr[16] = 0;
+    badAttr[17] = 24;
+    badAttr[18] = BgpMessage::Update;
+    badAttr[19] = 0;
+    badAttr[20] = 0;
+    badAttr[21] = 0;
+    badAttr[22] = 1;
+    badAttr[23] = 0x40;
+    CHECK(!BgpMessage::TryFromBytes(badAttr, out));
+
+    std::vector<uint8_t> badLen = b;
+    badLen[16] = 0;
+    badLen[17] = 18;
+    CHECK(!BgpMessage::TryFromBytes(badLen, out));
+    badLen[16] = 0x10;
+    badLen[17] = 0x01;
+    CHECK(!BgpMessage::TryFromBytes(badLen, out));
+
+    std::vector<uint8_t> badType = b;
+    badType[18] = 99;
+    CHECK(!BgpMessage::TryFromBytes(badType, out));
+}
+
+static void TestBgp6()
+{
+    BgpMessage u;
+    u.type = BgpMessage::Update;
+    u.origin = 0;
+    u.asPath = { 65001 };
+    u.nextHop6 = Ipv6("2001:db8:12::1");
+    u.nlri6.push_back(Ipv6Subnet(Ipv6("2001:db8:1::1"), 64));
+    u.withdrawn6.push_back(Ipv6Subnet(Ipv6("2001:db8:9::1"), 64));
+    std::vector<uint8_t> b = u.ToBytes();
+    BgpMessage out;
+    CHECK(BgpMessage::TryFromBytes(b, out));
+    CHECK(out.nlri6.size() == 1);
+    CHECK(out.withdrawn6.size() == 1);
+    CHECK(out.nextHop6 == Ipv6("2001:db8:12::1"));
+    CHECK(out.nlri6[0] == Ipv6Subnet(Ipv6("2001:db8:1::1"), 64));
+
+    Router r;
+    Bgp6Path p;
+    p.prefix = Ipv6Subnet(Ipv6("2001:db8:2::1"), 64);
+    p.nextHop = Ipv6("2001:db8:12::2");
+    p.peer = Ipv4("10.0.12.2");
+    p.asPath = { 65002 };
+    p.ebgp = true;
+    r.BgpAddPath6(p);
+    CHECK(r.bgp6Rib.size() == 1);
+    CHECK(r.bgp6Rib[0].prefix == p.prefix);
+    r.BgpWithdraw6(p.peer, p.prefix);
+    CHECK(r.bgp6Rib.empty());
+    r.BgpAddPath6(p);
+    r.BgpWithdrawPeer6(p.peer);
+    CHECK(r.bgp6Rib.empty());
 }
 
 static void TestBgpSelection()
@@ -1545,6 +1866,42 @@ static void TestVrrpPacket()
     CHECK(out.addresses[0] == Ipv4("10.0.0.254"));
     b[6] ^= 0xFF;
     CHECK(!VrrpPacket::TryFromBytes(b, out));
+}
+
+static void TestVrrpExtra()
+{
+    VrrpPacket p;
+    p.vrid = 3;
+    p.priority = 120;
+    p.checksum = 0;
+    p.advertInterval = 2;
+    p.count = 2;
+    p.addresses = { Ipv4("10.0.0.254"), Ipv4("10.0.0.253") };
+    std::vector<uint8_t> b = p.ToBytes();
+    VrrpPacket out;
+    CHECK(VrrpPacket::TryFromBytes(b, out));
+    CHECK(out.addresses.size() == 2);
+    CHECK(out.advertInterval == 2);
+    CHECK(out == p);
+
+    VrrpPacket diff = p;
+    diff.priority = 1;
+    CHECK(!(diff == p));
+
+    std::vector<uint8_t> zeroCount = b;
+    zeroCount[3] = 0;
+    CHECK(!VrrpPacket::TryFromBytes(zeroCount, out));
+
+    std::vector<uint8_t> badVersion = b;
+    badVersion[0] = 0x11;
+    CHECK(!VrrpPacket::TryFromBytes(badVersion, out));
+
+    std::vector<uint8_t> badAuth = b;
+    badAuth[4] = 1;
+    CHECK(!VrrpPacket::TryFromBytes(badAuth, out));
+
+    std::vector<uint8_t> shortAddrs(b.begin(), b.begin() + 10);
+    CHECK(!VrrpPacket::TryFromBytes(shortAddrs, out));
 }
 
 static void TestLacpPacket()
@@ -2015,6 +2372,101 @@ static void TestOspfPacket()
     CHECK(!OspfPacket::TryFromBytes(std::vector<uint8_t>(23, 0), out));
 }
 
+static void TestOspfExtra()
+{
+    auto fixChecksum = [](std::vector<uint8_t> &b)
+    {
+        b[12] = 0;
+        b[13] = 0;
+        uint16_t c = OspfPacket::PacketChecksum(b);
+        b[12] = uint8_t(c >> 8);
+        b[13] = uint8_t(c);
+    };
+
+    OspfPacket h;
+    h.type = OspfPacket::Hello;
+    h.helloMask = Ipv4("255.255.255.0");
+    h.helloInterval = 10;
+    h.deadInterval = 40;
+    std::vector<uint8_t> hb = h.ToBytes();
+    OspfPacket out;
+    CHECK(OspfPacket::TryFromBytes(hb, out));
+
+    std::vector<uint8_t> bad = hb;
+    bad[0] = 1;
+    CHECK(!OspfPacket::TryFromBytes(bad, out));
+    bad = hb;
+    bad[14] = 3;
+    CHECK(!OspfPacket::TryFromBytes(bad, out));
+
+    bad = hb;
+    bad.resize(40);
+    bad[2] = 0;
+    bad[3] = 40;
+    fixChecksum(bad);
+    CHECK(!OspfPacket::TryFromBytes(bad, out));
+
+    OspfPacket dd;
+    dd.type = OspfPacket::DatabaseDescription;
+    std::vector<uint8_t> db = dd.ToBytes();
+    db.resize(31);
+    db[2] = 0;
+    db[3] = 31;
+    fixChecksum(db);
+    CHECK(!OspfPacket::TryFromBytes(db, out));
+
+    OspfPacket lsr;
+    lsr.type = OspfPacket::LinkStateRequest;
+    std::vector<uint8_t> lb = lsr.ToBytes();
+    lb.resize(25);
+    lb[2] = 0;
+    lb[3] = 25;
+    fixChecksum(lb);
+    CHECK(!OspfPacket::TryFromBytes(lb, out));
+
+    OspfLsa l;
+    l.header.type = OspfPacket::RouterLsa;
+    l.header.id = Ipv4("1.1.1.1");
+    l.header.advRouter = Ipv4("1.1.1.1");
+    l.links.push_back(OspfRouterLink{ Ipv4("2.2.2.2"), Ipv4("2.2.2.2"), 1, 1 });
+    std::vector<uint8_t> lb2 = OspfPacket::EncodeLsa(l);
+    std::size_t off = 0;
+    OspfLsa rd;
+    CHECK(OspfPacket::DecodeLsa(lb2, off, lb2.size(), rd));
+    lb2[18] = 0;
+    lb2[19] = 20;
+    off = 0;
+    CHECK(!OspfPacket::DecodeLsa(lb2, off, lb2.size(), rd));
+    lb2 = OspfPacket::EncodeLsa(l);
+    lb2[3] = 99;
+    off = 0;
+    CHECK(!OspfPacket::DecodeLsa(lb2, off, lb2.size(), rd));
+
+    OspfPacket lsu;
+    lsu.type = OspfPacket::LinkStateUpdate;
+    lsu.lsas.push_back(l);
+    std::vector<uint8_t> ub = lsu.ToBytes();
+    ub.resize(28);
+    ub[2] = 0;
+    ub[3] = 28;
+    ub[24] = 0;
+    ub[25] = 0;
+    ub[26] = 0;
+    ub[27] = 2;
+    fixChecksum(ub);
+    CHECK(!OspfPacket::TryFromBytes(ub, out));
+
+    OspfPacket ack;
+    ack.type = OspfPacket::LinkStateAck;
+    ack.acks.push_back(l.header);
+    std::vector<uint8_t> ab = ack.ToBytes();
+    ab.resize(30);
+    ab[2] = 0;
+    ab[3] = 30;
+    fixChecksum(ab);
+    CHECK(!OspfPacket::TryFromBytes(ab, out));
+}
+
 static std::string Md5Hex(const std::vector<uint8_t> &data)
 {
     std::array<uint8_t, 16> d = Md5(data);
@@ -2222,6 +2674,83 @@ static void TestOspf6Packet()
     badb[12] ^= 0xFF;
     CHECK(!Ospf6Packet::TryFromBytes(badb, uo));
     CHECK(!Ospf6Packet::TryFromBytes(std::vector<uint8_t>(15, 0), uo));
+}
+
+static void TestOspf6Extra()
+{
+    Ospf6Packet lsr;
+    lsr.type = Ospf6Packet::LinkStateRequest;
+    lsr.routerId = Ipv4("1.1.1.1");
+    lsr.requests.push_back(Ospf6LsrItem{ Ospf6Packet::RouterLsa,
+                                         Ipv4::Any(), Ipv4("2.2.2.2") });
+    std::vector<uint8_t> b = lsr.ToBytes();
+    Ospf6Packet out;
+    CHECK(Ospf6Packet::TryFromBytes(b, out));
+    CHECK(out.requests.size() == 1);
+    CHECK(out.requests[0].advRouter == Ipv4("2.2.2.2"));
+
+    Ospf6Packet ack;
+    ack.type = Ospf6Packet::LinkStateAck;
+    ack.routerId = Ipv4("1.1.1.1");
+    Ospf6LsaHeader h;
+    h.type = Ospf6Packet::RouterLsa;
+    h.advRouter = Ipv4("2.2.2.2");
+    ack.acks.push_back(h);
+    b = ack.ToBytes();
+    CHECK(Ospf6Packet::TryFromBytes(b, out));
+    CHECK(out.acks.size() == 1);
+
+    Ospf6Lsa r;
+    r.header.type = Ospf6Packet::RouterLsa;
+    r.header.advRouter = Ipv4("1.1.1.1");
+    r.links.push_back(Ospf6RouterLink{ 1, Ipv4("2.2.2.2"), 2, 1, 10 });
+    std::vector<uint8_t> rb = Ospf6Packet::EncodeLsa(r);
+    Ospf6Lsa rd;
+    std::size_t off = 0;
+    CHECK(Ospf6Packet::DecodeLsa(rb, off, rb.size(), rd));
+    CHECK(rd.header.type == Ospf6Packet::RouterLsa);
+
+    Ospf6Lsa maxAge = r;
+    maxAge.header.age = 3600;
+    rb = Ospf6Packet::EncodeLsa(maxAge);
+    off = 0;
+    CHECK(Ospf6Packet::DecodeLsa(rb, off, rb.size(), rd));
+    CHECK(rd.header.age == 3600);
+
+    rb = Ospf6Packet::EncodeLsa(r);
+    rb[14] ^= 1;
+    off = 0;
+    CHECK(!Ospf6Packet::DecodeLsa(rb, off, rb.size(), rd));
+
+    rb = Ospf6Packet::EncodeLsa(r);
+    rb[18] = 0;
+    rb[19] = 21;
+    off = 0;
+    CHECK(!Ospf6Packet::DecodeLsa(rb, off, rb.size(), rd));
+
+    Ospf6Lsa unknown;
+    unknown.header.type = 0x9999;
+    unknown.header.advRouter = Ipv4("1.1.1.1");
+    rb = Ospf6Packet::EncodeLsa(unknown);
+    off = 0;
+    CHECK(Ospf6Packet::DecodeLsa(rb, off, rb.size(), rd));
+    CHECK(rd.header.type == 0x9999);
+
+    Ospf6Packet bad;
+    bad.type = 9;
+    b = bad.ToBytes();
+    CHECK(!Ospf6Packet::TryFromBytes(b, out));
+    b = lsr.ToBytes();
+    b[0] = 2;
+    CHECK(!Ospf6Packet::TryFromBytes(b, out));
+    b = lsr.ToBytes();
+    b[2] = 0;
+    b[3] = 15;
+    CHECK(!Ospf6Packet::TryFromBytes(b, out));
+    b = lsr.ToBytes();
+    b[2] = 0xFF;
+    b[3] = 0xFF;
+    CHECK(!Ospf6Packet::TryFromBytes(b, out));
 }
 
 static void TestMd5()
@@ -2978,6 +3507,7 @@ int main()
     TestSubnet();
     TestMac();
     TestArp();
+    TestArpExtra();
     TestIpPacket();
     TestIcmp();
     TestEthernet();
@@ -3005,14 +3535,20 @@ int main()
     TestTcpSegment();
     TestDhcpMessage();
     TestDnsMessage();
+    TestDnsExtra();
     TestIpv6();
+    TestIpv6Extra();
     TestIpv6SubnetExtra();
     TestIpv6Packet();
+    TestIpv6PacketExtra();
     TestBgpMessage();
+    TestBgpExtra();
+    TestBgp6();
     TestBgpSelection();
     TestBgpPolicy();
     TestLldp();
     TestVrrpPacket();
+    TestVrrpExtra();
     TestLacpPacket();
     TestRouterAdvert();
     TestDhcpSnooping();
@@ -3023,7 +3559,9 @@ int main()
     TestHmacTsig();
     TestRipMessage();
     TestOspfPacket();
+    TestOspfExtra();
     TestOspf6Packet();
+    TestOspf6Extra();
     TestMd5();
     TestOspfMd5();
     TestSha();

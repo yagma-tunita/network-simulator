@@ -979,6 +979,7 @@ bgp-as     <router> <asn>                      # local AS
 bgp-router-id <router> <ip>                    # BGP router ID
 bgp-neighbor <router> <ip> <remote-as>         # configured BGP neighbor
 bgp-network <router> <prefix>                  # local advertised network
+bgp-network6 <router> <ipv6/prefix>            # local advertised IPv6 network
 bgp-aggregate <router> <prefix> [summary-only] | clear  # aggregate advertisement
 bgp-local-pref <router> <neighbor> <value>     # inbound local preference
 bgp-med    <router> <prefix> <value>           # outbound MED
@@ -1133,7 +1134,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (782 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (932 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -1415,7 +1416,7 @@ Implemented:
 - [x] IPv4/IPv6 ACLs with ordered in/out allow/deny rules; ACL/NAT persistence
 - [x] BGP wire codec, TCP peering, UPDATE-to-RIB, keepalive/hold timers,
       best-path selection, eBGP transit propagation, iBGP route reflection, and
-      route installation/withdrawal
+      route installation/withdrawal; MP-BGP IPv6 unicast NLRI (`bgp-network6`)
 - [x] BGP well-known communities, no-export/no-advertise propagation rules,
       route targets, extended-community filters, and aggregate-address
 - [x] TCP PMTU decrease with re-segmentation and basic upward re-probing

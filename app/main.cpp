@@ -175,7 +175,7 @@ static void RunInteractive(CommandContext &ctx)
             "new", "demo", "help", "quit", "exit", "acl6",
             "guide", "wizard", "doctor", "version",
             "ls", "ll", "show", "h", "q",
-            "bgp", "bgp-as", "bgp-router-id", "bgp-neighbor", "bgp-network", "bgp-aggregate", "bgp-local-pref", "bgp-med", "bgp-prepend", "bgp-filter", "bgp-as-filter", "bgp-community", "bgp-community-filter", "bgp-route-target", "bgp-route-target-filter", "bgp-max-prefix", "bgp-shutdown", "bgp-reflector", "bgp-rr-client", "bgp-path", "bgp-status",
+            "bgp", "bgp-as", "bgp-router-id", "bgp-neighbor", "bgp-network", "bgp-network6", "bgp-aggregate", "bgp-local-pref", "bgp-med", "bgp-prepend", "bgp-filter", "bgp-as-filter", "bgp-community", "bgp-community-filter", "bgp-route-target", "bgp-route-target-filter", "bgp-max-prefix", "bgp-shutdown", "bgp-reflector", "bgp-rr-client", "bgp-path", "bgp-status",
             "ping6", "set-ip6",
             "devices", "links", "ports", "routes", "routes6", "arp-table", "nd6-table", "mac-table",
             "traceroute", "traceroute6", "export", "udp-echo", "udp-send", "multicast-send", "igmp-join", "igmp-leave", "igmp-snooping", "igmp-status", "map", "generate",

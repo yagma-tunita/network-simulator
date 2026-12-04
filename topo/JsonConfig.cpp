@@ -763,6 +763,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         bool any = r->bgpEnabled || r->bgpLocalAs != 0 ||
                    !(r->bgpRouterId == Ipv4::Any()) ||
                    !r->bgpNeighbors.empty() || !r->bgpNetworks.empty() ||
+                   !r->bgp6Networks.empty() ||
                    !r->bgpLocalPrefIn.empty() || !r->bgpMedOut.empty() ||
                    !r->bgpExtCommunitiesOut.empty() || !r->bgpExtFilters.empty() ||
                    r->bgpReflector || !r->bgpRrClients.empty();
@@ -790,6 +791,14 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         out << "],\"networks\":[";
         bool nwf = true;
         for(const Ipv4Subnet &net : r->bgpNetworks)
+        {
+            if(!nwf) out << ",";
+            nwf = false;
+            out << Quote(net.ToString());
+        }
+        out << "],\"networks6\":[";
+        nwf = true;
+        for(const Ipv6Subnet &net : r->bgp6Networks)
         {
             if(!nwf) out << ",";
             nwf = false;
@@ -1765,6 +1774,12 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
                 for(const auto &n : networks->arr)
                     if(n.type == JVal::Str)
                         cmds.push_back("bgp-network " + router + " " + n.str);
+
+            const JVal *networks6 = b.Get("networks6");
+            if(networks6 && networks6->type == JVal::Arr)
+                for(const auto &n : networks6->arr)
+                    if(n.type == JVal::Str)
+                        cmds.push_back("bgp-network6 " + router + " " + n.str);
 
             const JVal *aggregates = b.Get("aggregates");
             if(aggregates && aggregates->type == JVal::Arr)

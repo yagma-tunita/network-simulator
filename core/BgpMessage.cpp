@@ -38,6 +38,34 @@ namespace
         return true;
     }
 
+    void AppendPrefix6(std::vector<uint8_t> &buf, const Ipv6Subnet &s)
+    {
+        AppendU8(buf, s.prefix);
+        std::size_t bytes = (std::size_t(s.prefix) + 7) / 8;
+        for(std::size_t i = 0; i < bytes; ++i)
+            buf.push_back(s.network.bytes[i]);
+    }
+
+    bool ReadPrefixes6(const std::vector<uint8_t> &body, std::size_t &off,
+                       std::size_t end, std::vector<Ipv6Subnet> &out)
+    {
+        while(off < end)
+        {
+            uint8_t prefix = body[off++];
+            if(prefix > 128)
+                return false;
+            std::size_t bytes = (std::size_t(prefix) + 7) / 8;
+            if(off + bytes > end)
+                return false;
+            Ipv6 value;
+            for(std::size_t i = 0; i < bytes; ++i)
+                value.bytes[i] = body[off + i];
+            off += bytes;
+            out.push_back(Ipv6Subnet(value, prefix));
+        }
+        return true;
+    }
+
     void AppendAttribute(std::vector<uint8_t> &attrs, uint8_t flags,
                          uint8_t code, const std::vector<uint8_t> &value)
     {
@@ -79,7 +107,7 @@ std::vector<uint8_t> BgpMessage::ToBytes() const
             AppendPrefix(withdrawnBytes, w);
 
         std::vector<uint8_t> attrs;
-        if(!nlri.empty())
+        if(!nlri.empty() || !nlri6.empty())
         {
             std::vector<uint8_t> originVal{ origin };
             AppendAttribute(attrs, 0x40, 1, originVal);
@@ -92,9 +120,12 @@ std::vector<uint8_t> BgpMessage::ToBytes() const
                 AppendU16(path, asPath[i]);
             AppendAttribute(attrs, 0x40, 2, path);
 
-            std::vector<uint8_t> nh;
-            AppendIpv4(nh, nextHop);
-            AppendAttribute(attrs, 0x40, 3, nh);
+            if(!nlri.empty())
+            {
+                std::vector<uint8_t> nh;
+                AppendIpv4(nh, nextHop);
+                AppendAttribute(attrs, 0x40, 3, nh);
+            }
 
             if(hasLocalPref)
             {
@@ -137,6 +168,29 @@ std::vector<uint8_t> BgpMessage::ToBytes() const
                 for(uint32_t c : clusterList)
                     AppendU32(clusters, c);
                 AppendAttribute(attrs, 0x80, 10, clusters);
+            }
+
+            if(!withdrawn6.empty())
+            {
+                std::vector<uint8_t> v;
+                AppendU16(v, 2);
+                AppendU8(v, 1);
+                for(const Ipv6Subnet &w : withdrawn6)
+                    AppendPrefix6(v, w);
+                AppendAttribute(attrs, 0x80, 15, v);
+            }
+            if(!nlri6.empty())
+            {
+                std::vector<uint8_t> v;
+                AppendU16(v, 2);
+                AppendU8(v, 1);
+                AppendU8(v, 16);
+                for(uint8_t b : nextHop6.bytes)
+                    AppendU8(v, b);
+                AppendU8(v, 0);
+                for(const Ipv6Subnet &n : nlri6)
+                    AppendPrefix6(v, n);
+                AppendAttribute(attrs, 0x80, 14, v);
             }
         }
 
@@ -303,6 +357,32 @@ bool BgpMessage::TryFromBytes(const std::vector<uint8_t> &buf, BgpMessage &out)
             for(std::size_t p = off; p < vend; p += 4)
                 out.clusterList.push_back(ReadU32(buf, p));
         }
+        else if(code == 14)
+        {
+            if(vend - off < 5)
+                return false;
+            if(ReadU16(buf, off) != 2 || ReadU8(buf, off + 2) != 1)
+                return false;
+            uint8_t nhLen = ReadU8(buf, off + 3);
+            std::size_t p = off + 4;
+            if((nhLen != 16 && nhLen != 32) || p + nhLen + 1 > vend)
+                return false;
+            for(std::size_t i = 0; i < 16; ++i)
+                out.nextHop6.bytes[i] = buf[p + i];
+            p += nhLen + 1;
+            if(!ReadPrefixes6(buf, p, vend, out.nlri6))
+                return false;
+        }
+        else if(code == 15)
+        {
+            if(vend - off < 3)
+                return false;
+            if(ReadU16(buf, off) != 2 || ReadU8(buf, off + 2) != 1)
+                return false;
+            std::size_t p = off + 3;
+            if(!ReadPrefixes6(buf, p, vend, out.withdrawn6))
+                return false;
+        }
         off = vend;
     }
 
@@ -317,6 +397,8 @@ bool BgpMessage::operator==(const BgpMessage &o) const
         && holdTime == o.holdTime && bgpId == o.bgpId
         && errorCode == o.errorCode && errorSubcode == o.errorSubcode
         && data == o.data && withdrawn == o.withdrawn && nlri == o.nlri
+        && withdrawn6 == o.withdrawn6 && nlri6 == o.nlri6
+        && nextHop6 == o.nextHop6
         && origin == o.origin && asPath == o.asPath
         && nextHop == o.nextHop && hasLocalPref == o.hasLocalPref
         && localPref == o.localPref && hasMed == o.hasMed && med == o.med
@@ -334,7 +416,9 @@ std::string BgpMessage::ToString() const
         case Open: return "BGP OPEN as=" + std::to_string(myAs)
                         + " id=" + bgpId.ToString();
         case Update: return "BGP UPDATE nlri=" + std::to_string(nlri.size())
-                         + " withdrawn=" + std::to_string(withdrawn.size());
+                         + "/" + std::to_string(nlri6.size())
+                         + " withdrawn=" + std::to_string(withdrawn.size())
+                         + "/" + std::to_string(withdrawn6.size());
         case Notification: return "BGP NOTIFICATION code="
                                + std::to_string(errorCode) + "/"
                                + std::to_string(errorSubcode);

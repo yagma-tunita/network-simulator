@@ -2842,9 +2842,25 @@ Conventions:
   verification.
 - Started the coverage sprint: added IPv6 subnet edge-case tests and expanded
   guide/lab regression coverage.
-- Tests: 782 unit checks, 173 scenarios plus the Lua labs; Linux 217 and Windows
+- Tests: 923 unit checks, 173 scenarios plus the Lua labs; Linux 217 and Windows
   195 checks pass; coverage 58.2% project-only; fuzz 200k clean; soak green;
-  perf 11.6M events/s.
+  perf 11.3M events/s.
+
+---
+
+## Phase 171 — MP-BGP IPv6 unicast (2026-12-02)
+
+- Extended `BgpMessage` with MP_REACH_NLRI/MP_UNREACH_NLRI (AFI 2/SAFI 1),
+  IPv6 next hops, IPv6 withdrawn/NLRI prefixes, and round-trip codec tests.
+- Added `Bgp6Path`/`Bgp6Selected`, IPv6 RIB selection, route6 installation and
+  withdrawal, and IPv6 advertisement/withdrawal over existing BGP sessions.
+- Added `bgp-network6 <router> <ipv6/prefix>` and IPv6 RIB reporting in
+  `bgp-status` (`networks6`, `rib6`).
+- Persisted `bgp6Networks` in `.yn` scenes.
+- Added the `bgp6` scenario (two routers, IPv6 LANs, save/load, ping6).
+- Tests: 932 unit checks, 174 scenarios plus the Lua labs; Linux 218 and Windows
+  196 checks pass; coverage 58.0% project-only; fuzz 200k clean; soak green;
+  perf 12.2M events/s.
 
 ---
 

@@ -2,6 +2,8 @@
 
 #include "Ipv4.hpp"
 #include "Ipv4Subnet.hpp"
+#include "Ipv6.hpp"
+#include "Ipv6Subnet.hpp"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -29,6 +31,9 @@ struct BgpMessage
 
     std::vector<Ipv4Subnet> withdrawn;
     std::vector<Ipv4Subnet> nlri;
+    std::vector<Ipv6Subnet> withdrawn6;
+    std::vector<Ipv6Subnet> nlri6;
+    Ipv6 nextHop6;
     uint8_t origin = 0;
     std::vector<uint16_t> asPath;
     Ipv4 nextHop;

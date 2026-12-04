@@ -110,6 +110,11 @@ void Router::BgpStop()
     routeTable.erase(std::remove_if(routeTable.begin(), routeTable.end(),
                      [](const Route &r) { return r.bgp; }),
                      routeTable.end());
+    route6.erase(std::remove_if(route6.begin(), route6.end(),
+                 [](const Ipv6Route &r) { return r.bgp6; }),
+                 route6.end());
+    bgp6Paths.clear();
+    bgp6Rib.clear();
     MarkRoutesDirty();
 }
 
@@ -424,6 +429,75 @@ void Router::BgpRefreshSession(BgpSession &s)
             BgpSend(s, w);
         }
     s.sentPrefixes = now;
+
+    Port *localPort = nullptr;
+    for(Port *p : portList)
+        if(p->hasIp && p->ip == s.conn.localIp)
+        {
+            localPort = p;
+            break;
+        }
+    if(!localPort || !localPort->hasIp6)
+        return;
+    Ipv6 local6 = localPort->ip6;
+
+    struct Adv6
+    {
+        Bgp6Path path;
+        bool local = false;
+    };
+    std::map<Ipv6Subnet, Adv6> desired6;
+    for(const Bgp6Selected &sel : bgp6Rib)
+    {
+        if(sel.peer == s.peerIp)
+            continue;
+        if(std::find(sel.asPath.begin(), sel.asPath.end(), bgpLocalAs) !=
+           sel.asPath.end())
+            continue;
+        Adv6 a;
+        a.path.prefix = sel.prefix;
+        a.path.nextHop = sel.nextHop;
+        a.path.peer = sel.peer;
+        a.path.asPath = sel.asPath;
+        a.path.ebgp = sel.ebgp;
+        desired6[sel.prefix] = a;
+    }
+    for(const Ipv6Subnet &prefix : bgp6Networks)
+    {
+        Adv6 a;
+        a.local = true;
+        a.path.prefix = prefix;
+        a.path.asPath = { bgpLocalAs };
+        desired6[prefix] = a;
+    }
+
+    std::set<Ipv6Subnet> now6;
+    for(const auto &kv : desired6)
+    {
+        const Adv6 &a = kv.second;
+        BgpMessage u;
+        u.type = BgpMessage::Update;
+        u.origin = 0;
+        if(ebgp)
+            u.asPath.push_back(bgpLocalAs);
+        if(!a.local)
+            u.asPath.insert(u.asPath.end(), a.path.asPath.begin(),
+                            a.path.asPath.end());
+        u.nextHop6 = local6;
+        u.nlri6.push_back(a.path.prefix);
+        BgpSend(s, u);
+        now6.insert(a.path.prefix);
+    }
+
+    for(const Ipv6Subnet &prefix : s.sentPrefixes6)
+        if(now6.find(prefix) == now6.end())
+        {
+            BgpMessage w;
+            w.type = BgpMessage::Update;
+            w.withdrawn6.push_back(prefix);
+            BgpSend(s, w);
+        }
+    s.sentPrefixes6 = now6;
 }
 
 void Router::BgpOnConnected(BgpSession &s)
@@ -594,6 +668,28 @@ void Router::BgpHandle(BgpSession &s, const BgpMessage &msg)
                 p.clusterList = msg.clusterList;
             }
             BgpAddPath(p);
+        }
+        for(const Ipv6Subnet &prefix : msg.withdrawn6)
+            BgpWithdraw6(s.peerIp, prefix);
+        for(const Ipv6Subnet &prefix : msg.nlri6)
+        {
+            if(std::find(msg.asPath.begin(), msg.asPath.end(), bgpLocalAs) !=
+               msg.asPath.end())
+                continue;
+            Bgp6Path p;
+            p.prefix = prefix;
+            p.peer = s.peerIp;
+            p.nextHop = msg.nextHop6;
+            p.asPath = msg.asPath;
+            p.receivedLocalPref = msg.hasLocalPref ? msg.localPref : 100;
+            auto pit = bgpLocalPrefIn.find(s.peerIp);
+            p.localPref = pit != bgpLocalPrefIn.end()
+                ? pit->second : p.receivedLocalPref;
+            p.med = msg.hasMed ? msg.med : 0;
+            p.origin = msg.origin;
+            p.routerId = s.peerIp;
+            p.ebgp = s.remoteAs != bgpLocalAs;
+            BgpAddPath6(p);
         }
         return;
     }

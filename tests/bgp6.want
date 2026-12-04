@@ -1,0 +1,2 @@
+loaded 33 commands from tests/bgp6_saved.yn
+ping6 reply from 2001:db8:2::2 seq=1

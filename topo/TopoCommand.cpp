@@ -3609,6 +3609,18 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::invalid_argument("'" + t[1] + "' is not a router");
         r->bgpNetworks.push_back(Ipv4Subnet(t[2]));
     }
+    else if (cmd == "bgp-network6")
+    {
+        if (t.size() != 3)
+            throw std::invalid_argument("bgp-network6 <router> <ipv6/prefix>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        Ipv6Subnet dst;
+        if (!Ipv6Subnet::TryParse(t[2], dst))
+            throw std::invalid_argument("invalid IPv6 prefix");
+        r->bgp6Networks.push_back(dst);
+    }
     else if (cmd == "bgp-aggregate")
     {
         if (t.size() == 3 && t[2] == "clear")
@@ -3911,7 +3923,9 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                   << " neighbors=" << r->bgpNeighbors.size()
                   << " networks=" << r->bgpNetworks.size()
                   << " paths=" << r->bgpPaths.size()
-                  << " rib=" << r->bgpRib.size() << "\n";
+                  << " rib=" << r->bgpRib.size()
+                  << " networks6=" << r->bgp6Networks.size()
+                  << " rib6=" << r->bgp6Rib.size() << "\n";
         for (const auto &kv : r->bgpNeighbors)
             std::cout << "  neighbor " << kv.first.ToString()
                       << " as=" << kv.second << "\n";
@@ -3934,6 +3948,17 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         for (const BgpSelected &s : r->bgpRib)
         {
             std::cout << "  rib " << s.prefix.ToString() << " via "
+                      << s.peer.ToString() << " aspath=";
+            for (std::size_t i = 0; i < s.asPath.size(); ++i)
+            {
+                if (i) std::cout << " ";
+                std::cout << s.asPath[i];
+            }
+            std::cout << "\n";
+        }
+        for (const Bgp6Selected &s : r->bgp6Rib)
+        {
+            std::cout << "  rib6 " << s.prefix.ToString() << " via "
                       << s.peer.ToString() << " aspath=";
             for (std::size_t i = 0; i < s.asPath.size(); ++i)
             {

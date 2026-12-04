@@ -231,6 +231,7 @@ bgp-as     <router> <asn>
 bgp-router-id <router> <ip>
 bgp-neighbor <router> <ip> <remote-as>
 bgp-network <router> <prefix>
+bgp-network6 <router> <ipv6/prefix>
 bgp-aggregate <router> <prefix> [summary-only] | clear
 bgp-reflector <router> on|off
 bgp-rr-client <router> <neighbor> on|off
@@ -259,7 +260,9 @@ it from downstream peers. iBGP scaling uses `bgp-reflector <router> on` plus
 `bgp-rr-client` to designate clients; reflected routes carry ORIGINATOR_ID and
 CLUSTER_LIST and are not reflected back to the source or between non-clients.
 `bgp-aggregate R1 10.10.0.0/23 summary-only` advertises one aggregate and
-suppresses the contributing specifics.
+suppresses the contributing specifics. `bgp-network6 R1 2001:db8:1::/64`
+advertises IPv6 unicast NLRI over the same BGP session; `bgp-status` reports
+the IPv6 RIB as `rib6`.
 Well-known communities (`internet`, `no-export`, `no-advertise`,
 `no-export-subconfed`) control propagation; `bgp-route-target` attaches an
 extended route target and `bgp-route-target-filter` matches it inbound.
