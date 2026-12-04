@@ -346,6 +346,8 @@ bool SnmpMessage::ParseOid(const std::string &text, std::vector<uint32_t> &oid)
             break;
         pos = dot + 1;
     }
+    if(!text.empty() && text.back() == '.')
+        return false;
     return oid.size() >= 2;
 }
 

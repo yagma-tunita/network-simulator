@@ -447,7 +447,7 @@ namespace
             { "trace", "trace on|off" },
             { "new", "new" },
             { "demo", "demo" },
-            { "guide", "guide [two-host|switch|ospf6|bgp|list]" },
+            { "guide", "guide [two-host|switch|vlan|ospf6|bgp|nat|vrrp|list]" },
             { "doctor", "doctor" },
             { "version", "version" },
             { "quit", "quit | exit" }
@@ -697,8 +697,11 @@ namespace
             "guides:\n"
             "  guide two-host   two PCs, direct link, ping demo\n"
             "  guide switch     two PCs behind a switch\n"
+            "  guide vlan       VLAN isolation on one switch\n"
             "  guide ospf6      two PCs, two routers, IPv6 OSPFv3\n"
             "  guide bgp        two PCs, two routers, eBGP\n"
+            "  guide nat        two PCs, two routers, source NAT\n"
+            "  guide vrrp       first-hop redundancy with VRRP failover\n"
             "Run 'guide <name>' to build one; it resets the current scene.\n";
     }
 
@@ -737,6 +740,32 @@ namespace
                 "connect PC1:0 SW1:0",
                 "connect PC2:0 SW1:1",
                 "ping PC1 10.0.0.2",
+                "run 50"
+            });
+        }
+        else if(name == "vlan")
+        {
+            RunGuideLines(ctx, {
+                "new",
+                "add-device PC1 end",
+                "add-device PC2 end",
+                "add-device PC3 end",
+                "add-device SW1 switch",
+                "add-port PC1 aa:aa:aa:aa:aa:01 10.0.0.1/24",
+                "add-port PC2 aa:aa:aa:aa:aa:02 10.0.0.2/24",
+                "add-port PC3 aa:aa:aa:aa:aa:03 10.0.0.3/24",
+                "add-port SW1 11:11:11:11:11:01",
+                "add-port SW1 11:11:11:11:11:02",
+                "add-port SW1 11:11:11:11:11:03",
+                "connect PC1:0 SW1:0",
+                "connect PC2:0 SW1:1",
+                "connect PC3:0 SW1:2",
+                "set-vlan SW1:0 10",
+                "set-vlan SW1:1 10",
+                "set-vlan SW1:2 20",
+                "ping PC1 10.0.0.2",
+                "run 50",
+                "ping PC1 10.0.0.3",
                 "run 50"
             });
         }
@@ -806,6 +835,66 @@ namespace
                 "run 500",
                 "ping PC1 10.0.2.1",
                 "run 500"
+            });
+        }
+        else if(name == "nat")
+        {
+            RunGuideLines(ctx, {
+                "new",
+                "add-device PC1 end",
+                "add-device PC2 end",
+                "add-device R1 router",
+                "add-device R2 router",
+                "add-port PC1 aa:aa:aa:aa:aa:01 192.168.1.1/24",
+                "add-port R1 aa:00:00:00:00:01 192.168.1.254/24",
+                "add-port R1 aa:00:00:00:00:02 10.0.12.1/24",
+                "add-port R2 aa:00:00:00:00:03 10.0.12.2/24",
+                "add-port R2 aa:00:00:00:00:04 10.0.2.254/24",
+                "add-port PC2 aa:aa:aa:aa:aa:02 10.0.2.1/24",
+                "connect PC1:0 R1:0",
+                "connect R1:1 R2:0",
+                "connect R2:1 PC2:0",
+                "set-gateway PC1 192.168.1.254",
+                "set-gateway PC2 10.0.2.254",
+                "add-route R1 10.0.2.0/24 10.0.12.2",
+                "nat R1 on R1:0 R1:1",
+                "ping PC1 10.0.2.1",
+                "run 500",
+                "nat-table R1"
+            });
+        }
+        else if(name == "vrrp")
+        {
+            RunGuideLines(ctx, {
+                "new",
+                "add-device PC1 end",
+                "add-device R1 router",
+                "add-device R2 router",
+                "add-device SW1 switch",
+                "add-port PC1 aa:aa:aa:aa:aa:01 192.168.1.100/24",
+                "add-port R1 aa:00:00:00:00:01 192.168.1.1/24",
+                "add-port R2 aa:00:00:00:00:02 192.168.1.2/24",
+                "add-port SW1 11:11:11:11:11:01",
+                "add-port SW1 11:11:11:11:11:02",
+                "add-port SW1 11:11:11:11:11:03",
+                "connect PC1:0 SW1:0",
+                "connect R1:0 SW1:1",
+                "connect R2:0 SW1:2",
+                "set-gateway PC1 192.168.1.254",
+                "vrrp R1 R1:0 1 192.168.1.254 150",
+                "vrrp R2 R2:0 1 192.168.1.254 100",
+                "run 50",
+                "vrrp-status R1",
+                "ping PC1 192.168.1.254",
+                "run 100",
+                "set-link R1:0 down",
+                "run 100",
+                "ping PC1 192.168.1.254",
+                "run 100",
+                "set-link R1:0 up",
+                "run 100",
+                "ping PC1 192.168.1.254",
+                "run 100"
             });
         }
         else
@@ -1230,7 +1319,7 @@ void PrintHelp()
         "  load       <file.yn>                         # build scene from .yn\n"
         "  new        reset the scene (clears topology and engine)\n"
         "  demo       build a sample 2-host + switch scene and ping\n"
-        "  guide      build a guided lab: two-host, switch, ospf6, bgp\n"
+        "  guide      build a guided lab: two-host, switch, vlan, ospf6, bgp, nat, vrrp\n"
         "  doctor     quick health check and suggestions\n"
         "  version    print the running version\n"
         "  run [d] | wait [d] | step [n] | trace on|off | lookup <device> <ip> | bench [n] | quit | help\n"

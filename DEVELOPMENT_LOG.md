@@ -2829,15 +2829,22 @@ Conventions:
   each builds a ready-to-run lab and prints the next-step hint.
 - Added `doctor` health checks (missing addresses, unconnected ports, OSPFv3
   with no neighbors, BGP with no peers) and `version`/`show version`.
-- Added Lua lab helpers (`lab.two_hosts`, `lab.switch_lan`, `lab.ospf6`,
-  `lab.bgp`, `lab.reset`, `lab.list`) and direct APIs for IPv6 addresses,
-  gateways, static IPv6 routes, and OSPFv3.
+- Added Lua lab helpers (`lab.two_hosts`, `lab.switch_lan`, `lab.vlan`,
+  `lab.ospf6`, `lab.bgp`, `lab.nat`, `lab.vrrp`, `lab.reset`, `lab.list`) and
+  direct APIs for IPv6 addresses, gateways, static IPv6 routes, and OSPFv3.
 - Added command-specific examples to `help <command>`.
-- Added CLI regression checks for aliases, typo suggestions, and guides; added
-  `tests/lua_lab.lua` and `tests/lua_lab_bgp.lua`.
-- Tests: 658 unit checks, 173 scenarios plus the Lua labs; Linux 213 and Windows
-  192 checks pass; coverage 58.0% project-only; fuzz 200k clean; soak green;
-  perf 12.0M events/s.
+- Added CLI regression checks for aliases, typo suggestions, guides, help
+  topics, and error hints; added `tests/lua_lab.lua`,
+  `tests/lua_lab_bgp.lua`, `tests/lua_lab_nat.lua`,
+  `tests/lua_lab_vlan.lua`, and `tests/lua_lab_vrrp.lua`.
+- Added `packaging/verify-release.sh`, `packaging/verify-release.ps1`, and
+  `docs/RELEASE.md` for checksum, archive-content, and release-checklist
+  verification.
+- Started the coverage sprint: added IPv6 subnet edge-case tests and expanded
+  guide/lab regression coverage.
+- Tests: 782 unit checks, 173 scenarios plus the Lua labs; Linux 217 and Windows
+  195 checks pass; coverage 58.2% project-only; fuzz 200k clean; soak green;
+  perf 11.6M events/s.
 
 ---
 

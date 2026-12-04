@@ -248,7 +248,7 @@ map | generate tree <depth> <fanout>
 state
 pcap       <file> | pcap off
 save       <file.yn> | load <file.yn>
-new | demo | guide [two-host|switch|ospf6|bgp|list] | doctor | version | bench [n] | quit | help
+new | demo | guide [two-host|switch|vlan|ospf6|bgp|nat|vrrp|list] | doctor | version | bench [n] | quit | help
 ```
 
 BGP peers exchange UPDATEs and re-advertise the selected eBGP best path to other
@@ -350,7 +350,7 @@ Use `exec(line)` for commands not yet covered by the direct API.
 `tests/lua_api.lua` is a minimal example.
 
 Quick lab helpers are also available: `lab.two_hosts()`, `lab.switch_lan()`,
-`lab.ospf6()`, `lab.bgp()`, `lab.reset()`, and `lab.list()`. They build ready-to-run nodes
+`lab.ospf6()`, `lab.bgp()`, `lab.nat()`, `lab.vlan()`, `lab.vrrp()`, `lab.reset()`, and `lab.list()`. They build ready-to-run nodes
 and return the created names; see `tests/lua_lab.lua`.
 
 `traceroute <dev> <ip>` sends probes with increasing TTL and prints each hop, so

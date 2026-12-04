@@ -780,6 +780,9 @@ powershell -File packaging\build-win.ps1   # Windows beta ZIP + checksums
   `dist/SHA256SUMS-win64.txt`.
 - `.github/workflows/release.yml` builds all three platforms for `v*` tags and
   publishes a prerelease with checksums and `RELEASE_NOTES.md`.
+- `packaging/verify-release.sh` verifies checksums and Linux/macOS archive
+  contents; `packaging/verify-release.ps1` does the same for Windows;
+  `docs/RELEASE.md` has the complete checklist.
 - `packaging/sign.ps1 -Pfx cert.pfx -Password ...` code-signs `netsim.exe` with
   `signtool` (bring your certificate; timestamped SHA-256).
 
@@ -806,7 +809,7 @@ scripting); `--no-lua` disables them entirely. A man page is in `docs/netsim.1`
 (`make install` installs the binary and the man page).
 
 `new` resets the scene; `demo` builds a sample 2-host + switch scene and pings it,
-so a first run shows a result immediately. `guide two-host|switch|ospf6|bgp`
+so a first run shows a result immediately. `guide two-host|switch|vlan|ospf6|bgp|nat|vrrp`
 builds a ready-to-run lab (use `guide list`). `doctor` prints a quick health
 check and `version` prints the running version. On Windows the same CLI is
 `netsim.exe`. Editing commands (`remove-device`, `remove-port`, `disconnect`,
@@ -1097,8 +1100,8 @@ exec("ping6 PC1 2001:db8:2::2")
 run(500)
 ```
 
-`lab.two_hosts`, `lab.switch_lan`, `lab.ospf6`, and `lab.bgp` build
-ready-to-run scenes; `lab.reset()` clears the current scene.
+`lab.two_hosts`, `lab.switch_lan`, `lab.vlan`, `lab.ospf6`, `lab.bgp`, `lab.nat`, and `lab.vrrp`
+build ready-to-run scenes; `lab.reset()` clears the current scene.
 
 Lua adds loops, variables, tables, and conditionals on top of the topology,
 which is what makes large or parameterized scenarios practical.
@@ -1130,7 +1133,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (658 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (782 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -1227,6 +1230,7 @@ g++ -std=c++17 -Wall -Wextra -Icore -Idevice -Iengine \
 - `examples/` — runnable scenes and scripts (`01_two_hosts.txt`, `03_router.txt`,
   `04_stp.txt`, `05_lua.lua`, `06_scene.yn`, ...).
 - `docs/QUICKSTART.md` — first-run walkthrough.
+- `docs/RELEASE.md` — beta release checklist and packaging verification.
 - `docs/USER_GUIDE.md` — an operator-oriented walkthrough.
 - `CONTRIBUTING.md` and `SECURITY.md` — how to build/contribute and the sandbox.
 - License: GNU GPL v3.0 or later (`LICENSE`, `COPYRIGHT`, `SOURCE-CODE.md`).

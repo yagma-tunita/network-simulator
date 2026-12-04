@@ -161,6 +161,15 @@ else
     status=1
 fi
 
+out=$(printf 'guide vlan\nquit\n' | ./netsim 2>&1)
+if printf '%s' "$out" | grep -q 'ping reply from 10.0.0.2' && \
+   printf '%s' "$out" | grep -q 'ping timeout from 10.0.0.3'; then
+    echo "PASS  cli guide-vlan"
+else
+    echo "FAIL  cli guide-vlan"
+    status=1
+fi
+
 out=$(printf 'show version\nquit\n' | ./netsim 2>&1)
 if printf '%s' "$out" | grep -q '0.1.0'; then
     echo "PASS  cli version"

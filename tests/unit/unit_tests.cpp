@@ -331,6 +331,35 @@ static void TestEthernet()
     CHECK(!EthernetFrame::TryFromBytes(std::vector<uint8_t>(13, 0), r));
     std::vector<uint8_t> shortTagged(tagged.begin(), tagged.begin() + 17);
     CHECK(!EthernetFrame::TryFromBytes(shortTagged, rt));
+
+    CHECK(!f.IsBroadcast());
+    EthernetFrame bcast(Mac::Broadcast(), s, EthernetFrame::kARP, {});
+    CHECK(bcast.IsBroadcast());
+    CHECK(f.ToString().find("bytes") != std::string::npos);
+    CHECK(t.ToString().find("vlan=100") != std::string::npos);
+
+    CHECK(!EthernetFrame::TryFromBytes(nullptr, 0, r));
+    std::vector<uint8_t> tag16(tagged.begin(), tagged.begin() + 16);
+    CHECK(!EthernetFrame::TryFromBytes(tag16, rt));
+    std::vector<uint8_t> tag18(tagged.begin(), tagged.begin() + 18);
+    CHECK(EthernetFrame::TryFromBytes(tag18, rt));
+    CHECK(rt.payload.empty());
+
+    EthernetFrame masked = f.WithVlan(0x1FFF, 9, false);
+    CHECK(masked.vlanId == 0x0FFF);
+    CHECK(masked.vlanPcp == 1);
+    CHECK(!masked.vlanDei);
+    EthernetFrame stripped = masked.WithoutVlan();
+    CHECK(stripped.vlanId == 0);
+    CHECK(stripped.vlanPcp == 0);
+    CHECK(!stripped.vlanDei);
+
+    EthernetFrame different = f;
+    different.type = EthernetFrame::kARP;
+    CHECK(!(different == f));
+    different = f;
+    different.hasVlanTag = true;
+    CHECK(!(different == f));
 }
 
 static void TestStpBpdu()
@@ -713,6 +742,24 @@ static void TestUxCommands()
 
     out = Capture([&]() { RunScriptLine(ctx, "help ospf6"); });
     CHECK(out.find("usage: ospf6") != std::string::npos);
+
+    out = Capture([&]() { RunScriptLine(ctx, "guide vlan"); });
+    CHECK(t.devices.size() == 4);
+    CHECK(out.find("ping timeout") != std::string::npos);
+
+    out = Capture([&]() {
+        RunScriptLine(ctx, "new");
+        RunScriptLine(ctx, "guide nat");
+    });
+    CHECK(t.devices.size() == 4);
+    CHECK(out.find("nat R1") != std::string::npos);
+
+    out = Capture([&]() {
+        RunScriptLine(ctx, "new");
+        RunScriptLine(ctx, "guide vrrp");
+    });
+    CHECK(t.devices.size() == 4);
+    CHECK(out.find("vrrp R1") != std::string::npos);
 
     bool threw = false;
     try
@@ -1196,6 +1243,57 @@ static void TestRipMessage()
     CHECK(out.entries[0].metric == 16);
 }
 
+static void TestIpv6SubnetExtra()
+{
+    Ipv6Subnet sn(Ipv6("2001:db8:abcd::1"), 48);
+    CHECK(sn.ToString() == "2001:db8:abcd::/48");
+    CHECK(sn.Contains(Ipv6("2001:db8:abcd::ffff")));
+    CHECK(!sn.Contains(Ipv6("2001:db8:abce::1")));
+    CHECK(sn.Mask() == Ipv6("ffff:ffff:ffff::"));
+
+    Ipv6Subnet zero(Ipv6("2001:db8::1"), 0);
+    CHECK(zero.Mask().IsAny());
+    CHECK(zero.Contains(Ipv6("2001:db8::2")));
+    CHECK(zero.Contains(Ipv6("3001::1")));
+
+    Ipv6Subnet full(Ipv6("2001:db8::1"), 128);
+    CHECK(full.Contains(Ipv6("2001:db8::1")));
+    CHECK(!full.Contains(Ipv6("2001:db8::2")));
+    for(uint8_t b : full.Mask().bytes)
+        CHECK(b == 0xFF);
+
+    Ipv6Subnet sixty(Ipv6("2001:db8:1::1"), 60);
+    CHECK(sixty.Contains(Ipv6("2001:db8:1::f")));
+    CHECK(!sixty.Contains(Ipv6("2001:db8:1:10::1")));
+
+    Ipv6Subnet a(Ipv6("2001:db8::1"), 48);
+    Ipv6Subnet b(Ipv6("2001:db8::1"), 49);
+    Ipv6Subnet c(Ipv6("2001:db9::1"), 48);
+    CHECK(a == Ipv6Subnet(Ipv6("2001:db8::2"), 48));
+    CHECK(a < b);
+    CHECK(a < c);
+    CHECK(!(b < a));
+
+    Ipv6Subnet parsed;
+    CHECK(Ipv6Subnet::TryParse("2001:db8::1", parsed));
+    CHECK(parsed.prefix == 128);
+    CHECK(!Ipv6Subnet::TryParse("2001:db8::1/", parsed));
+    CHECK(!Ipv6Subnet::TryParse("2001:db8::1/1234", parsed));
+    CHECK(!Ipv6Subnet::TryParse("2001:db8::1/6x", parsed));
+    CHECK(!Ipv6Subnet::TryParse("bad", parsed));
+
+    bool threw = false;
+    try
+    {
+        Ipv6Subnet invalid(Ipv6("2001:db8::1"), 129);
+    }
+    catch(const std::invalid_argument &)
+    {
+        threw = true;
+    }
+    CHECK(threw);
+}
+
 static void TestIpv6()
 {
     Ipv6 v;
@@ -1589,6 +1687,72 @@ static void TestSnmpMessage()
     CHECK(!SnmpMessage::ParseOid("1.3.x", req.oid));
 }
 
+static void TestSnmpExtra()
+{
+    SnmpMessage m;
+    m.community = std::string(200, 'a');
+    m.pduType = SnmpMessage::kGetResponse;
+    m.requestId = -123;
+    m.errorStatus = -1;
+    m.errorIndex = 7;
+    m.valueType = SnmpMessage::kOctetString;
+    m.stringValue = std::string(200, 'b');
+    CHECK(SnmpMessage::ParseOid("2.100.3", m.oid));
+    std::vector<uint8_t> b = m.ToBytes();
+    SnmpMessage out;
+    CHECK(SnmpMessage::TryFromBytes(b, out));
+    CHECK(out.community.size() == 200);
+    CHECK(out.stringValue.size() == 200);
+    CHECK(out.requestId == -123);
+    CHECK(SnmpMessage::OidString(out.oid) == "2.100.3");
+
+    m.valueType = SnmpMessage::kInteger;
+    m.intValue = -123456;
+    b = m.ToBytes();
+    CHECK(SnmpMessage::TryFromBytes(b, out));
+    CHECK(out.intValue == -123456);
+
+    std::vector<uint32_t> oid;
+    CHECK(SnmpMessage::ParseOid("0.1.2", oid));
+    m.oid = oid;
+    b = m.ToBytes();
+    CHECK(SnmpMessage::TryFromBytes(b, out));
+    CHECK(SnmpMessage::OidString(out.oid) == "0.1.2");
+
+    CHECK(SnmpMessage::ParseOid("1.2.3", oid));
+    m.oid = oid;
+    b = m.ToBytes();
+    CHECK(SnmpMessage::TryFromBytes(b, out));
+    CHECK(SnmpMessage::OidString(out.oid) == "1.2.3");
+
+    CHECK(!SnmpMessage::ParseOid("", oid));
+    CHECK(!SnmpMessage::ParseOid("1", oid));
+    CHECK(!SnmpMessage::ParseOid("1..2", oid));
+    CHECK(!SnmpMessage::ParseOid("1.2.", oid));
+    CHECK(!SnmpMessage::ParseOid("1.3.x", oid));
+    CHECK(!SnmpMessage::ParseOid("1.4294967296.1", oid));
+    CHECK(SnmpMessage::OidString({}).empty());
+
+    SnmpMessage invalid = m;
+    invalid.valueType = 0x7F;
+    b = invalid.ToBytes();
+    CHECK(SnmpMessage::TryFromBytes(b, out));
+    CHECK(out.valueType == SnmpMessage::kNull);
+    CHECK(!SnmpMessage::TryFromBytes({}, out));
+    CHECK(!SnmpMessage::TryFromBytes(std::vector<uint8_t>(4, 0), out));
+
+    b = m.ToBytes();
+    for(std::size_t cut = 1; cut < b.size(); cut += 7)
+    {
+        std::vector<uint8_t> bad(b.begin(), b.begin() + std::ptrdiff_t(cut));
+        CHECK(!SnmpMessage::TryFromBytes(bad, out));
+    }
+
+    SnmpMessage diff = m;
+    diff.oid = { 1, 3, 6 };
+    CHECK(!(m == diff));
+}
+
 static void TestDhcp6Message()
 {
     Dhcp6Message m;
@@ -1627,6 +1791,17 @@ static void TestHmacTsig()
           "750c783e6ab0b503eaa86e310a5db738");
     CHECK(hex(HmacSha256(key, data)) ==
           "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+    CHECK(hex(HmacSha1(key, data)) ==
+          "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79");
+
+    std::vector<uint8_t> longKey(131, 0xAA);
+    std::string longText = "Test Using Larger Than Block-Size Key - Hash Key First";
+    std::vector<uint8_t> longData(longText.begin(), longText.end());
+    CHECK(hex(HmacSha256(longKey, longData)) ==
+          "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
+
+    std::vector<uint8_t> empty;
+    CHECK(HmacMd5(empty, empty).size() == 16);
 
     DnsMessage q;
     q.id = 42;
@@ -2831,6 +3006,7 @@ int main()
     TestDhcpMessage();
     TestDnsMessage();
     TestIpv6();
+    TestIpv6SubnetExtra();
     TestIpv6Packet();
     TestBgpMessage();
     TestBgpSelection();
@@ -2842,6 +3018,7 @@ int main()
     TestDhcpSnooping();
     TestIgmpMessage();
     TestSnmpMessage();
+    TestSnmpExtra();
     TestDhcp6Message();
     TestHmacTsig();
     TestRipMessage();

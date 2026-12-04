@@ -401,3 +401,4 @@ Initial product build.
 - CLI comfort: command aliases, show shortcuts, help-prefix matching, typo suggestions, guide/wizard labs, and Lua lab helpers/direct IPv6 OSPFv3 APIs.
 - UX/labs: guide/wizard templates, doctor, ersion, aliases, help examples, typo hints, and Lua lab.* helpers.
 - Release engineering: Linux/macOS/Windows beta packaging scripts, SHA-256 checksums, docs/QUICKSTART.md, RELEASE_NOTES.md, and tag-driven prerelease CI.
+- Release verification: packaging/verify-release.sh and docs/RELEASE.md checklist.

@@ -28,7 +28,7 @@ namespace
     const char *kLabPrelude = R"LUA(
 lab = {}
 function lab.list()
-  log("lab guides: two_hosts, switch_lan, ospf6, bgp")
+  log("lab guides: two_hosts, switch_lan, vlan, ospf6, bgp, nat, vrrp")
 end
 function lab.reset()
   exec("new")
@@ -56,6 +56,25 @@ function lab.switch_lan(ip1, ip2)
   topo.connect("PC1:0", "SW1:0")
   topo.connect("PC2:0", "SW1:1")
   return { a = "PC1", b = "PC2", switch = "SW1" }
+end
+function lab.vlan()
+  topo.add_device("PC1", "end")
+  topo.add_device("PC2", "end")
+  topo.add_device("PC3", "end")
+  topo.add_device("SW1", "switch")
+  topo.add_port("PC1", "aa:aa:aa:aa:aa:01", "10.0.0.1/24")
+  topo.add_port("PC2", "aa:aa:aa:aa:aa:02", "10.0.0.2/24")
+  topo.add_port("PC3", "aa:aa:aa:aa:aa:03", "10.0.0.3/24")
+  topo.add_port("SW1", "11:11:11:11:11:01")
+  topo.add_port("SW1", "11:11:11:11:11:02")
+  topo.add_port("SW1", "11:11:11:11:11:03")
+  topo.connect("PC1:0", "SW1:0")
+  topo.connect("PC2:0", "SW1:1")
+  topo.connect("PC3:0", "SW1:2")
+  exec("set-vlan SW1:0 10")
+  exec("set-vlan SW1:1 10")
+  exec("set-vlan SW1:2 20")
+  return { a = "PC1", b = "PC2", c = "PC3", switch = "SW1" }
 end
 function lab.ospf6()
   topo.add_device("PC1", "end")
@@ -112,6 +131,45 @@ function lab.bgp()
   exec("bgp-network R2 10.0.2.0/24")
   exec("bgp R2 on")
   return { a = "PC1", b = "PC2", r1 = "R1", r2 = "R2" }
+end
+function lab.nat()
+  topo.add_device("PC1", "end")
+  topo.add_device("PC2", "end")
+  topo.add_device("R1", "router")
+  topo.add_device("R2", "router")
+  topo.add_port("PC1", "aa:aa:aa:aa:aa:01", "192.168.1.1/24")
+  topo.add_port("R1", "aa:00:00:00:00:01", "192.168.1.254/24")
+  topo.add_port("R1", "aa:00:00:00:00:02", "10.0.12.1/24")
+  topo.add_port("R2", "aa:00:00:00:00:03", "10.0.12.2/24")
+  topo.add_port("R2", "aa:00:00:00:00:04", "10.0.2.254/24")
+  topo.add_port("PC2", "aa:aa:aa:aa:aa:02", "10.0.2.1/24")
+  topo.connect("PC1:0", "R1:0")
+  topo.connect("R1:1", "R2:0")
+  topo.connect("R2:1", "PC2:0")
+  topo.set_gateway("PC1", "192.168.1.254")
+  topo.set_gateway("PC2", "10.0.2.254")
+  topo.add_route("R1", "10.0.2.0/24", "10.0.12.2")
+  exec("nat R1 on R1:0 R1:1")
+  return { a = "PC1", b = "PC2", r1 = "R1", r2 = "R2" }
+end
+function lab.vrrp()
+  topo.add_device("PC1", "end")
+  topo.add_device("R1", "router")
+  topo.add_device("R2", "router")
+  topo.add_device("SW1", "switch")
+  topo.add_port("PC1", "aa:aa:aa:aa:aa:01", "192.168.1.100/24")
+  topo.add_port("R1", "aa:00:00:00:00:01", "192.168.1.1/24")
+  topo.add_port("R2", "aa:00:00:00:00:02", "192.168.1.2/24")
+  topo.add_port("SW1", "11:11:11:11:11:01")
+  topo.add_port("SW1", "11:11:11:11:11:02")
+  topo.add_port("SW1", "11:11:11:11:11:03")
+  topo.connect("PC1:0", "SW1:0")
+  topo.connect("R1:0", "SW1:1")
+  topo.connect("R2:0", "SW1:2")
+  topo.set_gateway("PC1", "192.168.1.254")
+  exec("vrrp R1 R1:0 1 192.168.1.254 150")
+  exec("vrrp R2 R2:0 1 192.168.1.254 100")
+  return { a = "PC1", r1 = "R1", r2 = "R2", vip = "192.168.1.254" }
 end
 )LUA";
 

@@ -1,0 +1,6 @@
+lab.vlan()
+exec("ping PC1 10.0.0.2")
+run(50)
+exec("ping PC1 10.0.0.3")
+run(50)
+log("lua vlan lab done")
