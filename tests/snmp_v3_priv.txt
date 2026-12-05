@@ -1,0 +1,19 @@
+add-device PC1 end
+add-device R1 router
+add-port PC1 aa:aa:aa:aa:cd:01 10.0.0.10/24
+add-port R1 aa:00:00:00:00:05 10.0.0.1/24
+connect PC1:0 R1:0
+snmp-v3 R1 on admin md5 secret123 priv
+snmp-get3 PC1 10.0.0.1 admin md5 secret123 1.3.6.1.2.1.1.5.0 priv
+run 100
+snmp-set3p PC1 10.0.0.1 admin md5 secret123 1.3.6.1.2.1.1.5.0 privcore
+run 100
+snmp-get3 PC1 10.0.0.1 admin md5 secret123 1.3.6.1.2.1.1.5.0 priv
+run 100
+snmp-v3-status R1
+save tests/netsim_snmp_v3_priv_saved.yn
+new
+load tests/netsim_snmp_v3_priv_saved.yn
+snmp-get3 PC1 10.0.0.1 admin md5 secret123 1.3.6.1.2.1.1.5.0 priv
+run 100
+snmp-v3-status R1

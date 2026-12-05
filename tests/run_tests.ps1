@@ -80,13 +80,20 @@ Remove-Item (Join-Path $root 'tests\netsim_bgp_rt_saved.yn') -Force -ErrorAction
 Remove-Item (Join-Path $root 'tests\netsim_pbr_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\netsim_igmp_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\netsim_snmp_saved.yn') -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $root 'tests\netsim_snmp_v2_saved.yn') -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $root 'tests\netsim_snmp_v3_saved.yn') -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $root 'tests\netsim_snmp_v3_priv_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\netsim_qos_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\netsim_qospol_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\netsim_qosrem_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\netsim_dhcp6_saved.yn') -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $root 'tests\netsim_dhcp6pd_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\netsim_bgp_agg_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\netsim_mroute_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\netsim_vrf_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\ospf6_saved.yn') -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $root 'tests\netsim_ospf6_ipsec_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\bgp6_saved.yn') -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $root 'tests\netsim_mroute6_saved.yn') -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $root 'tests\netsim_pim_sm_saved.yn') -Force -ErrorAction SilentlyContinue
 exit $status

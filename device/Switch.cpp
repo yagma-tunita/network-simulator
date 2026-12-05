@@ -3,6 +3,8 @@
 #include "StpBpdu.hpp"
 #include "../core/ARP.hpp"
 #include "../core/IpPacket.hpp"
+#include "../core/Ipv6Packet.hpp"
+#include "../core/Icmpv6Message.hpp"
 #include "../core/Aging.hpp"
 #include "../engine/Clock.hpp"
 #include "../engine/Scheduler.hpp"
@@ -228,6 +230,38 @@ void Switch::OnFrame(Port *port, FramePtr frame)
             }
             auto it = igmpMembers.find({ vid, ip.dstIp });
             if(it != igmpMembers.end() && !it->second.empty())
+            {
+                for(Port *p : it->second)
+                    if(p != port)
+                        Emit(p, vid, frame);
+                return;
+            }
+        }
+    }
+
+    if(mldSnooping && frame->type == EthernetFrame::kIPv6)
+    {
+        Ipv6Packet ip;
+        if(Ipv6Packet::TryFromBytes(frame->payload, ip) &&
+           ip.dstIp.bytes[0] == 0xFF)
+        {
+            if(ip.nextHeader == Icmpv6Message::kNextHeader)
+            {
+                Icmpv6Message m;
+                if(Icmpv6Message::TryFromBytes(ip.payload, ip.srcIp,
+                                               ip.dstIp, m) &&
+                   (m.type == 130 || m.type == 131 || m.type == 132 ||
+                    m.type == 143))
+                {
+                    HandleMld(port, ip);
+                    for(Port *p : portList)
+                        if(p != port)
+                            Emit(p, vid, frame);
+                    return;
+                }
+            }
+            auto it = mldMembers.find(ip.dstIp);
+            if(it != mldMembers.end() && !it->second.empty())
             {
                 for(Port *p : it->second)
                     if(p != port)

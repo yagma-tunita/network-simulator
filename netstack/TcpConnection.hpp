@@ -42,6 +42,16 @@ struct TcpConnection
     uint64_t pmtuNextProbe = 0;
     uint64_t pmtuProbeInterval = 60;
     std::function<uint16_t()> queryPathMtu;
+    bool plpmtudEnabled = false;
+    bool plpmtudProbeInFlight = false;
+    uint16_t plpmtudProbeMtu = 0;
+    uint16_t plpmtudProbeMss = 0;
+    uint16_t plpmtudLow = 0;
+    uint16_t plpmtudHigh = 0;
+    uint32_t plpmtudProbeSeq = 0;
+    uint32_t plpmtudProbeEnd = 0;
+    uint64_t plpmtudNextProbe = 0;
+    uint64_t plpmtudInterval = 1;
     uint16_t SegmentMss() const;
     uint8_t peerWscale = 0;
     uint8_t rcvWscale = 7;

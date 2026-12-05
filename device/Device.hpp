@@ -8,6 +8,9 @@
 struct Port;
 struct Clock;
 struct Scheduler;
+struct IpPacket;
+struct UdpDatagram;
+struct SnmpMessage;
 
 struct Device
 {
@@ -28,6 +31,17 @@ struct Device
     bool snmpEnabled = false;
     std::string snmpCommunity;
     std::string snmpName;
+    std::string snmpContact;
+    std::string snmpLocation;
+    bool snmpV3Enabled = false;
+    std::string snmpV3User;
+    std::string snmpV3Auth;
+    std::string snmpV3Pass;
+    bool snmpV3Priv = false;
+    uint64_t snmpV3Salt = 1;
+    std::vector<uint8_t> snmpV3EngineId;
+    int32_t snmpV3Boots = 1;
+    uint64_t snmpV3Start = 0;
 
     Device() = default;
     Device(const Device &) = delete;
@@ -41,6 +55,9 @@ struct Device
     void SendLldp(Port *port);
     bool HandleLldp(Port *port, FramePtr frame);
     bool HandleSnmp(Port *port, FramePtr frame);
+    bool HandleSnmpV3(Port *port, FramePtr frame, const IpPacket &ip,
+                      const UdpDatagram &udp);
+    void SnmpProcessPdu(const SnmpMessage &req, SnmpMessage &resp);
 
     virtual void OnLinkUp(Port *) {}
     virtual void OnLinkDown(Port *) {}

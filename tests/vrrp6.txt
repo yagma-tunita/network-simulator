@@ -1,0 +1,31 @@
+add-device PC1 end
+add-device R1 router
+add-device R2 router
+add-device SW1 switch
+add-port PC1 aa:aa:aa:aa:aa:01
+add-port R1 aa:00:00:00:00:01
+add-port R2 aa:00:00:00:00:02
+add-port SW1 11:11:11:11:11:01
+add-port SW1 11:11:11:11:11:02
+add-port SW1 11:11:11:11:11:03
+connect PC1:0 SW1:0
+connect R1:0 SW1:1
+connect R2:0 SW1:2
+set-ip6 PC1:0 2001:db8:1::100/64
+set-ip6 R1:0 2001:db8:1::1/64
+set-ip6 R2:0 2001:db8:1::2/64
+set-gateway6 PC1 2001:db8:1::254
+vrrp6 R1 R1:0 1 2001:db8:1::254 150
+vrrp6 R2 R2:0 1 2001:db8:1::254 100
+run 50
+vrrp6-status R1
+ping6 PC1 2001:db8:1::254
+run 100
+set-link R1:0 down
+run 100
+ping6 PC1 2001:db8:1::254
+run 100
+set-link R1:0 up
+run 100
+ping6 PC1 2001:db8:1::254
+run 100

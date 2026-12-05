@@ -15,6 +15,7 @@ struct IpPacket
     static constexpr uint8_t kTcp = 6;
     static constexpr uint8_t kUdp = 17;
     static constexpr uint8_t kOspf = 89;
+static constexpr uint8_t kPim = 103;
     static constexpr uint8_t kVrrp = 112;
 
     uint8_t ttl = kDefaultTtl;

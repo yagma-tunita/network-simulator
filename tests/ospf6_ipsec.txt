@@ -1,0 +1,37 @@
+add-device PC1 end
+add-device PC2 end
+add-device R1 router
+add-device R2 router
+add-port PC1 aa:aa:aa:aa:dd:01
+add-port R1 aa:00:00:00:00:11
+add-port R1 aa:00:00:00:00:12
+add-port R2 aa:00:00:00:00:13
+add-port R2 aa:00:00:00:00:14
+add-port PC2 aa:aa:aa:aa:dd:02
+connect PC1:0 R1:0
+connect R1:1 R2:0
+connect R2:1 PC2:0
+set-ip6 PC1:0 2001:db8:501::1/64
+set-ip6 R1:0 2001:db8:501::254/64
+set-ip6 R1:1 2001:db8:512::1/64
+set-ip6 R2:0 2001:db8:512::2/64
+set-ip6 R2:1 2001:db8:502::254/64
+set-ip6 PC2:0 2001:db8:502::2/64
+set-gateway6 PC1 2001:db8:501::254
+set-gateway6 PC2 2001:db8:502::254
+ospf6-router-id R1 1.1.1.1
+ospf6-router-id R2 2.2.2.2
+ospf6-auth R1 R1:1 md5 secret123 100
+ospf6-auth R2 R2:0 md5 secret123 100
+ospf6 R1 on
+ospf6 R2 on
+run 200
+ospf6-status R1
+ping6 PC1 2001:db8:502::2
+run 500
+save tests/netsim_ospf6_ipsec_saved.yn
+new
+load tests/netsim_ospf6_ipsec_saved.yn
+run 200
+ping6 PC1 2001:db8:502::2
+run 500

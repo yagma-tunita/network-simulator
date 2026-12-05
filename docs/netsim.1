@@ -31,11 +31,13 @@ open/close, timestamps, delayed ACK/Nagle, SACK/DSACK recovery, SYN backlog and
 cookies, Reno/CUBIC-style congestion control, TLP/PRR/RACK recovery, optional
 pacing, collision-checked ephemeral ports, ECN marking, MTU-aware TCP MSS,
 path-MTU discovery with DF and ICMP Fragmentation Needed, data re-segmentation,
-basic upward PMTU re-probing, IPv4 fragmentation/reassembly, and \fBtcp-status\fR diagnostics; the deprecated
+optional PLPMTUD binary-search probing (\fBtcp-plpmtud\fR),
+IPv4 fragmentation/reassembly, and \fBtcp-status\fR diagnostics; the deprecated
 \fBtcp-lite-*\fR legacy lightweight transport (not TCP); a DHCP server/client
 (\fBdhcp-server\fR/\fBdhcp-client\fR/\fBdhcp-relay\fR) with lease renewal,
 rebind, expiry/reclaim, \fBdhcp-lease-time\fR and \fBdhcp-release\fR; a DHCPv6
-IA_NA server/client (\fBdhcp6-server\fR/\fBdhcp6-client\fR/\fBdhcp6-status\fR);
+IA_NA server/client (\fBdhcp6-server\fR/\fBdhcp6-client\fR/\fBdhcp6-status\fR)
+and IA_PD prefix delegation (\fBdhcp6-pd-server\fR/\fBdhcp6-pd-client\fR);
 a DNS
 server and resolver
 (\fBdns-server\fR/\fBdns-record\fR/\fBdns-cname\fR/\fBdns-query\fR) with
@@ -60,7 +62,8 @@ with Type 4 ASBR reachability, stub/NSSA areas with Type 7 translation,
 backbone virtual links, and AS-External/default/redistributed routes
 (\fBospf6\fR/\fBospf6-status\fR/\fBospf6-area\fR/
 \fBospf6-area-type\fR/\fBospf6-virtual-link\fR/\fBospf6-cost\fR/
-\fBospf6-passive\fR/\fBospf6-external\fR).
+\fBospf6-passive\fR/\fBospf6-external\fR/\fBospf6-auth\fR) with IPsec AH
+authentication (MD5/SHA-1/SHA-256).
 BGP configuration and TCP peer sessions use \fBbgp\fR/\fBbgp-as\fR/
 \fBbgp-neighbor\fR/\fBbgp-network\fR/\fBbgp-network6\fR/\fBbgp-status\fR; selected eBGP best paths
 are propagated to other eBGP peers, and iBGP route reflection uses
@@ -71,7 +74,8 @@ targets use \fBbgp-community\fR/\fBbgp-route-target\fR; aggregates use
 policy-based routing (\fBpbr\fR/\fBpbr-status\fR), VRF
 (\fBvrf\fR/\fBvrf-route\fR/\fBvrf-status\fR),
 \fBspan\fR ingress port mirroring, LLDP discovery (\fBlldp\fR/\fBlldp-table\fR),
-VRRP first-hop redundancy (\fBvrrp\fR/\fBvrrp-status\fR),
+VRRP first-hop redundancy (\fBvrrp\fR/\fBvrrp-status\fR) and VRRPv3 IPv6
+redundancy (\fBvrrp6\fR/\fBvrrp6-status\fR),
 switch port security and storm control
 (\fBport-security\fR/\fBstorm-control\fR/\fBport-security-status\fR),
 DHCP snooping and ARP inspection
@@ -81,9 +85,15 @@ STP edge hardening (\fBset-stp-portfast\fR/\fBset-stp-bpdu-guard\fR),
 IPv6 router advertisements and SLAAC (\fBra\fR/\fBra-status\fR/\fBslaac\fR),
 IPv4 multicast groups and IGMP snooping
 (\fBigmp-join\fR/\fBmulticast-send\fR/\fBigmp-snooping\fR/static \fBmroute\fR),
+IPv6 multicast and MLD snooping
+(\fBjoin-group6\fR/\fBmulticast6-send\fR/\fBmld-snooping\fR/static \fBmroute6\fR),
+PIM-SM IPv4 shared trees with static RP
+(\fBpim\fR/\fBpim-status\fR),
 QoS DSCP marking, remark maps, policing, shaping, and priority queues
 (\fBqos-mark\fR/\fBqos-remark\fR/\fBqos-police\fR/\fBqos-shape\fR/\fBqos-priority\fR/\fBqos-status\fR),
-SNMPv2c GET agent (\fBsnmp\fR/\fBsnmp-get\fR),
+SNMPv2c agent
+(\fBsnmp\fR/\fBsnmp-get\fR/\fBsnmp-set\fR/\fBsnmp-trap\fR) and SNMPv3 USM
+(\fBsnmp-v3\fR/\fBsnmp-get3\fR/\fBsnmp-set3\fR/\fBsnmp-set3p\fR with AES-128-CFB authPriv),
 an ASCII
 \fBmap\fR, \fBhelp <command>\fR, and \fBgenerate tree\fR are also available.
 .SH OPTIONS
@@ -120,7 +130,7 @@ Run a scene or script file.
 .SH FILES
 .TP
 .I *.yn
-Scene file (JSON) with devices, ports, IPv4/IPv6 addresses, links, STP/routing/gateway/ACL/NAT/SPAN/LLDP/SNMP/RA/SLAAC/VRRP/LACP/DHCP/DHCPv6/IGMP/PBR/VRF/QoS/security/BGP settings, and an
+Scene file (JSON) with devices, ports, IPv4/IPv6 addresses, links, STP/routing/gateway/ACL/NAT/SPAN/LLDP/SNMP/RA/SLAAC/VRRP/LACP/DHCP/DHCPv6/IGMP/MLD/PBR/VRF/QoS/security/BGP settings, and an
 optional layout array (ignored by the CLI).
 .TP
 .I *.txt

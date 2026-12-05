@@ -62,7 +62,22 @@ struct EndDevice : Device
     bool snmpPending = false;
     uint32_t snmpRequestId = 1;
     std::string snmpPendingOid;
+    bool snmpV3Pending = false;
+    uint8_t snmpV3State = 0;
+    uint32_t snmpV3Xid = 1;
+    Ipv4 snmpV3Agent;
+    std::string snmpV3User;
+    std::string snmpV3Auth;
+    std::string snmpV3Pass;
+    std::string snmpV3Oid;
+    std::string snmpV3Value;
+    bool snmpV3IsSet = false;
+    bool snmpV3Priv = false;
+    uint64_t snmpV3Salt = 1;
+    std::vector<uint8_t> snmpV3EngineId;
     std::set<Ipv4> multicastGroups;
+    std::set<Ipv6> mld6Groups;
+    uint32_t multicast6Received = 0;
 
     bool dhcp6ServerEnabled = false;
     Ipv6 dhcp6PoolStart;
@@ -78,6 +93,18 @@ struct EndDevice : Device
     Ipv6 dhcp6Offered;
     Ipv6 dhcp6ServerAddr;
     Mac dhcp6ServerMac;
+
+    bool dhcp6PdServerEnabled = false;
+    Ipv6 dhcp6PdPoolStart;
+    uint8_t dhcp6PdLength = 56;
+    uint16_t dhcp6PdCount = 254;
+    std::map<std::string, Ipv6> dhcp6PdBindings;
+    bool dhcp6PdClientPending = false;
+    uint8_t dhcp6PdClientState = 0;
+    Ipv6 dhcp6PdPrefix;
+    uint8_t dhcp6PdPrefixLen = 0;
+    Ipv6 dhcp6PdServerAddr;
+    Mac dhcp6PdServerMac;
 
     bool tcpEchoEnabled = false;
     uint16_t tcpEchoPort = 0;
@@ -142,6 +169,7 @@ struct EndDevice : Device
     bool tcpPrr = true;
     bool tcpRack = true;
     bool tcpPacing = false;
+    bool tcpPlpmtud = false;
     uint64_t tcpAccepted = 0;
     uint64_t tcpDropped = 0;
     uint64_t tcpResetsSent = 0;
@@ -388,10 +416,28 @@ struct EndDevice : Device
                  uint8_t dscp = 0);
     void SnmpGet(Ipv4 targetIp, const std::string &community,
                  const std::string &oid);
+    void SnmpTrap(Ipv4 managerIp, const std::string &community,
+                  const std::string &trapOid);
+    void SnmpSet(Ipv4 targetIp, const std::string &community,
+                 const std::string &oid, const std::string &value);
+    void SnmpGet3(Ipv4 targetIp, const std::string &user,
+                  const std::string &auth, const std::string &pass,
+                  const std::string &oid, bool priv = false);
+    void SnmpSet3(Ipv4 targetIp, const std::string &user,
+                  const std::string &auth, const std::string &pass,
+                  const std::string &oid, const std::string &value,
+                  bool priv = false);
+    void SnmpV3Send(bool discovery);
+    void HandleSnmpV3Reply(const std::vector<uint8_t> &payload);
     void IgmpJoin(Ipv4 group);
     void IgmpLeave(Ipv4 group);
     void SendMulticast(Ipv4 group, uint16_t dstPort, const std::string &payload);
     void SendIgmp(uint8_t type, Ipv4 group);
+    void MldJoin(const Ipv6 &group, Port *port = nullptr);
+    void MldLeave(const Ipv6 &group);
+    void SendMld(uint8_t type, const Ipv6 &group, Port *egress);
+    void SendMulticast6(const Ipv6 &group, uint16_t dstPort,
+                        const std::string &payload, Port *egress);
     void SetUdpEcho(bool on, uint16_t port = 7);
     void SetTcpEcho(bool on, uint16_t port = 0);
     void TcpEchoClient(Ipv4 targetIp, uint16_t dstPort, const std::string &text);
@@ -406,6 +452,7 @@ struct EndDevice : Device
     void SetTcpPrr(bool on) { tcpPrr = on; }
     void SetTcpRack(bool on) { tcpRack = on; }
     void SetTcpPacing(bool on) { tcpPacing = on; }
+    void SetTcpPlpmtud(bool on) { tcpPlpmtud = on; }
     void TcpConnect(Ipv4 targetIp, uint16_t dstPort, const std::string &text);
     void TcpSend(const std::string &text);
     TcpConnection &NewTcpConnection();
@@ -565,6 +612,8 @@ struct EndDevice : Device
     void HandleIp(Port *port, FramePtr frame);
     void HandleIpv6(Port *port, FramePtr frame);
     void Dhcp6Client(Port *port);
+    void Dhcp6PdClient(Port *port);
+    std::string Dhcp6PdStatus() const;
     void HandleDhcp6(Port *port, const Ipv6Packet &pkt,
                      const UdpDatagram &udp, const Mac &srcMac);
     void SendDhcp6(Port *port, const Ipv6 &dst, const Mac &dstMac,

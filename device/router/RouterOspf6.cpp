@@ -1,6 +1,7 @@
 #include "../Router.hpp"
 #include "../Port.hpp"
 #include "../../core/Ipv6Packet.hpp"
+#include "../../core/IpsecAh.hpp"
 #include "../../core/Ospf6Packet.hpp"
 #include "../../engine/Clock.hpp"
 #include "../../engine/Event.hpp"
@@ -321,10 +322,12 @@ void Router::Ospf6SendVirtual(Ospf6Interface &ifc, const Ospf6Packet &pkt)
     if(!egress || !egress->hasIp6)
         return;
 
-    Ipv6Packet ip(egress->ip6, ifc.vlinkRemoteIp, 89,
-                  pkt.ToBytes(egress->ip6, ifc.vlinkRemoteIp));
+    uint8_t nextHeader = 89;
+    std::vector<uint8_t> payload = Ospf6WrapAuth(
+        egress, ifc.vlinkRemoteIp,
+        pkt.ToBytes(egress->ip6, ifc.vlinkRemoteIp), nextHeader);
+    Ipv6Packet ip(egress->ip6, ifc.vlinkRemoteIp, nextHeader, payload);
     ip.hopLimit = 64;
-
     auto cit = nd6Cache.find(nextHop);
     if(cit != nd6Cache.end())
     {
@@ -349,11 +352,36 @@ void Router::Ospf6SendPacket(Port *egress, const Ospf6Packet &pkt)
 {
     if(!egress || !egress->hasIp6)
         return;
-    std::vector<uint8_t> payload = pkt.ToBytes(egress->ip6, Ospf6AllSpf());
-    Ipv6Packet ip(egress->ip6, Ospf6AllSpf(), 89, payload);
+    Ipv6 dst = Ospf6AllSpf();
+    uint8_t nextHeader = 89;
+    std::vector<uint8_t> payload = Ospf6WrapAuth(
+        egress, dst, pkt.ToBytes(egress->ip6, dst), nextHeader);
+    Ipv6Packet ip(egress->ip6, dst, nextHeader, payload);
     ip.hopLimit = 1;
     egress->Send(std::make_shared<const EthernetFrame>(
         Ospf6AllSpfMac(), egress->mac, EthernetFrame::kIPv6, ip.ToBytes()));
+}
+
+std::vector<uint8_t> Router::Ospf6WrapAuth(
+    Port *egress, const Ipv6 &dst, const std::vector<uint8_t> &payload,
+    uint8_t &nextHeader)
+{
+    nextHeader = 89;
+    auto it = ospf6AuthCfg.find(egress);
+    if(it == ospf6AuthCfg.end() || it->second.alg.empty() ||
+       it->second.alg == "none")
+        return payload;
+
+    IpsecAh ah;
+    ah.nextHeader = 89;
+    ah.spi = it->second.spi;
+    uint32_t &seq = ospf6AuthSeq[egress];
+    if(seq == 0)
+        seq = 1;
+    ah.seq = seq++;
+    ah.payload = payload;
+    nextHeader = IpsecAh::kNextHeader;
+    return ah.ToBytes(egress->ip6, dst, it->second.alg, it->second.key);
 }
 
 void Router::HandleOspf6(Port *ingress, const Ipv6Packet &pkt,

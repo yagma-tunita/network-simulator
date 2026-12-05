@@ -10,6 +10,7 @@
 #include "../core/UdpDatagram.hpp"
 #include "../core/IgmpMessage.hpp"
 #include "../core/SnmpMessage.hpp"
+#include "../core/SnmpV3Message.hpp"
 #include "../core/Dhcp6Message.hpp"
 #include "../core/TcpSegment.hpp"
 #include "../engine/Clock.hpp"
@@ -31,6 +32,20 @@ namespace
                    uint8_t((group.value >> 16) & 0x7F),
                    uint8_t((group.value >> 8) & 0xFF),
                    uint8_t(group.value & 0xFF));
+    }
+
+    std::vector<uint8_t> SaltBytes(uint64_t v)
+    {
+        std::vector<uint8_t> out(8);
+        for(int i = 0; i < 8; ++i)
+            out[i] = uint8_t(v >> (56 - 8 * i));
+        return out;
+    }
+
+    Mac Ipv6MulticastMac(const Ipv6 &group)
+    {
+        return Mac(0x33, 0x33, group.bytes[12], group.bytes[13],
+                   group.bytes[14], group.bytes[15]);
     }
 
     Ipv6 Ipv6Next(Ipv6 addr)
@@ -110,6 +125,61 @@ namespace
             off += len;
         }
         return false;
+    }
+
+    std::vector<uint8_t> BuildIaPd(const Ipv6 *prefix, uint8_t plen,
+                                    uint32_t preferred, uint32_t valid)
+    {
+        std::vector<uint8_t> out;
+        AppendU32Bytes(out, 1);
+        AppendU32Bytes(out, 0);
+        AppendU32Bytes(out, 0);
+        if(prefix)
+        {
+            AppendU16Bytes(out, 26);
+            AppendU16Bytes(out, 25);
+            AppendU32Bytes(out, preferred);
+            AppendU32Bytes(out, valid);
+            out.push_back(plen);
+            for(uint8_t b : prefix->bytes)
+                out.push_back(b);
+        }
+        return out;
+    }
+
+    bool ParseIaPd(const std::vector<uint8_t> &data,
+                   Ipv6 &prefix, uint8_t &plen)
+    {
+        if(data.size() < 12)
+            return false;
+        std::size_t off = 12;
+        while(off + 4 <= data.size())
+        {
+            uint16_t code = (uint16_t(data[off]) << 8) | data[off + 1];
+            uint16_t len = (uint16_t(data[off + 2]) << 8) | data[off + 3];
+            off += 4;
+            if(off + len > data.size())
+                return false;
+            if(code == 26 && len >= 25)
+            {
+                plen = data[off + 8];
+                for(std::size_t i = 0; i < 16; ++i)
+                    prefix.bytes[i] = data[off + 9 + i];
+                return true;
+            }
+            off += len;
+        }
+        return false;
+    }
+
+    Ipv6 PrefixAt(const Ipv6 &base, uint16_t index, uint8_t len)
+    {
+        Ipv6 out = base;
+        int bytes = (len + 7) / 8;
+        if(bytes >= 1 && bytes <= 16)
+            out.bytes[bytes - 1] =
+                uint8_t(out.bytes[bytes - 1] + index);
+        return out;
     }
 
     struct PingTimeoutEvent : Event
@@ -423,6 +493,12 @@ void EndDevice::HandleIpv6(Port *port, FramePtr frame)
         return;
     if(!(pkt.dstIp == port->ip6) && pkt.dstIp.bytes[0] != 0xFF)
         return;
+    if(pkt.dstIp.bytes[0] == 0xFF && pkt.nextHeader == IpPacket::kUdp &&
+       mld6Groups.count(pkt.dstIp))
+    {
+        ++multicast6Received;
+        return;
+    }
     if(pkt.nextHeader == IpPacket::kUdp)
     {
         UdpDatagram udp;
@@ -467,6 +543,22 @@ void EndDevice::HandleIpv6(Port *port, FramePtr frame)
 
     if(!port->hasIp6)
         return;
+
+    if(msg.type == 130)
+    {
+        Ipv6 query;
+        bool general = true;
+        for(std::size_t i = 0; i < 16 && i < msg.payload.size(); ++i)
+        {
+            query.bytes[i] = msg.payload[i];
+            if(query.bytes[i])
+                general = false;
+        }
+        for(const Ipv6 &g : mld6Groups)
+            if(general || g == query)
+                SendMld(131, g, port);
+        return;
+    }
 
     if(msg.type == Icmpv6Message::kNeighborSolicit)
     {
@@ -645,6 +737,12 @@ void EndDevice::HandleIp(Port *port, FramePtr frame)
                           << " = " << value << "\n";
             }
             snmpPending = false;
+            return;
+        }
+
+        if (snmpV3Pending && d.dstPort == 40003)
+        {
+            HandleSnmpV3Reply(d.payload);
             return;
         }
 
@@ -931,6 +1029,7 @@ TcpConnection &EndDevice::NewTcpConnection()
     c.prrEnabled = tcpPrr;
     c.rackEnabled = tcpRack;
     c.pacingEnabled = tcpPacing;
+    c.plpmtudEnabled = tcpPlpmtud;
     c.out = [this, cp](const TcpSegment &s) { SendTcpSegment(*cp, s); };
     c.queryPathMtu = [this, cp]() -> uint16_t {
         Port *egress = nullptr;
@@ -983,8 +1082,8 @@ uint16_t EndDevice::TcpMssLimit(Port *port) const
         limit = uint32_t(port->link->mtu) - 40;
         if(limit < 536)
             limit = 536;
-        if(limit > 1460)
-            limit = 1460;
+        if(limit > 8960)
+            limit = 8960;
     }
     return uint16_t(limit);
 }
@@ -2075,6 +2174,83 @@ void EndDevice::SendIgmp(uint8_t type, Ipv4 group)
         MulticastMac(group), egress->mac, EthernetFrame::kIPv4, pkt.ToBytes()));
 }
 
+void EndDevice::MldJoin(const Ipv6 &group, Port *port)
+{
+    mld6Groups.insert(group);
+    Port *egress = port;
+    if(!egress || !egress->hasIp6)
+    {
+        egress = nullptr;
+        for(Port *p : portList)
+            if(p->hasIp6)
+            {
+                egress = p;
+                break;
+            }
+    }
+    SendMld(131, group, egress);
+}
+
+void EndDevice::MldLeave(const Ipv6 &group)
+{
+    if(mld6Groups.erase(group) == 0)
+        return;
+    Port *egress = nullptr;
+    for(Port *p : portList)
+        if(p->hasIp6)
+        {
+            egress = p;
+            break;
+        }
+    SendMld(132, group, egress);
+}
+
+void EndDevice::SendMld(uint8_t type, const Ipv6 &group, Port *egress)
+{
+    if(!egress || !egress->hasIp6)
+        return;
+
+    Icmpv6Message msg;
+    msg.type = type;
+    msg.code = 0;
+    msg.id = 0;
+    msg.seq = 0;
+    msg.payload.assign(group.bytes.begin(), group.bytes.end());
+    Ipv6Packet pkt(egress->ip6, group, Icmpv6Message::kNextHeader,
+                   msg.ToBytes(egress->ip6, group));
+    pkt.hopLimit = 1;
+    egress->Send(std::make_shared<const EthernetFrame>(
+        Ipv6MulticastMac(group), egress->mac, EthernetFrame::kIPv6,
+        pkt.ToBytes()));
+}
+
+void EndDevice::SendMulticast6(const Ipv6 &group, uint16_t dstPort,
+                               const std::string &payload, Port *egress)
+{
+    if(!egress || !egress->hasIp6)
+    {
+        egress = nullptr;
+        for(Port *p : portList)
+            if(p->hasIp6)
+            {
+                egress = p;
+                break;
+            }
+    }
+    if(!egress)
+        return;
+
+    UdpDatagram d;
+    d.srcPort = 40000;
+    d.dstPort = dstPort;
+    d.payload.assign(payload.begin(), payload.end());
+    Ipv6Packet pkt(egress->ip6, group, IpPacket::kUdp, d.ToBytes());
+    pkt.hopLimit = 64;
+    egress->Send(std::make_shared<const EthernetFrame>(
+        Ipv6MulticastMac(group), egress->mac, EthernetFrame::kIPv6,
+        pkt.ToBytes()));
+}
+
 void EndDevice::SendMulticast(Ipv4 group, uint16_t dstPort,
                               const std::string &payload)
 {
@@ -2113,6 +2289,201 @@ void EndDevice::SnmpGet(Ipv4 targetIp, const std::string &community,
     SendUdp(targetIp, 161, std::string(bytes.begin(), bytes.end()), 40001);
 }
 
+void EndDevice::SnmpSet(Ipv4 targetIp, const std::string &community,
+                        const std::string &oid, const std::string &value)
+{
+    SnmpMessage req;
+    req.pduType = SnmpMessage::kSetRequest;
+    req.community = community;
+    req.requestId = int32_t(snmpRequestId++);
+    req.valueType = SnmpMessage::kOctetString;
+    req.stringValue = value;
+    if(!SnmpMessage::ParseOid(oid, req.oid))
+        return;
+    snmpPending = true;
+    snmpPendingOid = oid;
+    std::vector<uint8_t> bytes = req.ToBytes();
+    SendUdp(targetIp, 161, std::string(bytes.begin(), bytes.end()), 40001);
+}
+
+void EndDevice::SnmpTrap(Ipv4 managerIp, const std::string &community,
+                         const std::string &trapOid)
+{
+    std::vector<uint32_t> oid;
+    if(!SnmpMessage::ParseOid(trapOid, oid))
+        return;
+
+    SnmpMessage trap;
+    trap.version = 1;
+    trap.community = community;
+    trap.pduType = SnmpMessage::kTrapV2;
+    trap.requestId = int32_t(snmpRequestId++);
+
+    SnmpVarbind uptime;
+    uptime.oid = { 1, 3, 6, 1, 2, 1, 1, 3, 0 };
+    uptime.valueType = SnmpMessage::kTimeTicks;
+    uint64_t ticks = clock ? clock->Now() * 100 : 0;
+    uptime.intValue = int32_t(ticks > 0x7FFFFFFFull ? 0x7FFFFFFF : ticks);
+
+    SnmpVarbind trapId;
+    trapId.oid = { 1, 3, 6, 1, 6, 3, 1, 1, 4, 1, 0 };
+    trapId.valueType = SnmpMessage::kOid;
+    trapId.oidValue = oid;
+
+    trap.varbinds = { uptime, trapId };
+    std::vector<uint8_t> bytes = trap.ToBytes();
+    SendUdp(managerIp, 162, std::string(bytes.begin(), bytes.end()), 40002);
+}
+
+void EndDevice::SnmpGet3(Ipv4 targetIp, const std::string &user,
+                         const std::string &auth, const std::string &pass,
+                         const std::string &oid, bool priv)
+{
+    snmpV3Agent = targetIp;
+    snmpV3User = user;
+    snmpV3Auth = auth;
+    snmpV3Pass = pass;
+    snmpV3Oid = oid;
+    snmpV3Value.clear();
+    snmpV3IsSet = false;
+    snmpV3Priv = priv;
+    snmpV3EngineId.clear();
+    snmpV3State = 1;
+    snmpV3Pending = true;
+    if(++snmpV3Xid == 0)
+        snmpV3Xid = 1;
+    SnmpV3Send(true);
+}
+
+void EndDevice::SnmpSet3(Ipv4 targetIp, const std::string &user,
+                         const std::string &auth, const std::string &pass,
+                         const std::string &oid, const std::string &value,
+                         bool priv)
+{
+    snmpV3Agent = targetIp;
+    snmpV3User = user;
+    snmpV3Auth = auth;
+    snmpV3Pass = pass;
+    snmpV3Oid = oid;
+    snmpV3Value = value;
+    snmpV3IsSet = true;
+    snmpV3Priv = priv;
+    snmpV3EngineId.clear();
+    snmpV3State = 1;
+    snmpV3Pending = true;
+    if(++snmpV3Xid == 0)
+        snmpV3Xid = 1;
+    SnmpV3Send(true);
+}
+
+void EndDevice::SnmpV3Send(bool discovery)
+{
+    std::vector<uint32_t> oid;
+    if(!SnmpMessage::ParseOid(snmpV3Oid, oid))
+        return;
+
+    SnmpV3Message msg;
+    msg.msgId = int32_t(snmpV3Xid & 0x7FFFFFFFu);
+    msg.flags = 0;
+    msg.security.user = discovery ? std::string() : snmpV3User;
+    msg.security.engineId = discovery ? std::vector<uint8_t>()
+                                      : snmpV3EngineId;
+    msg.security.boots = 1;
+    msg.security.time = 0;
+    msg.contextEngineId = discovery ? std::vector<uint8_t>()
+                                    : snmpV3EngineId;
+    msg.pdu.version = 3;
+    msg.pdu.community.clear();
+    msg.pdu.pduType = (!discovery && snmpV3IsSet)
+        ? SnmpMessage::kSetRequest : SnmpMessage::kGetRequest;
+    msg.pdu.requestId = int32_t(snmpV3Xid & 0x7FFFFFFFu);
+    if(discovery || !snmpV3IsSet)
+    {
+        msg.pdu.oid = oid;
+        msg.pdu.valueType = SnmpMessage::kNull;
+    }
+    else
+    {
+        msg.pdu.oid = oid;
+        msg.pdu.valueType = SnmpMessage::kOctetString;
+        msg.pdu.stringValue = snmpV3Value;
+    }
+
+    bool md5 = snmpV3Auth == "md5";
+    std::vector<uint8_t> key;
+    if(!discovery && snmpV3Auth != "none" && !snmpV3Auth.empty())
+    {
+        msg.flags |= SnmpV3Message::kAuthFlag;
+        msg.security.authParams.assign(12, 0);
+        key = SnmpV3Message::LocalizeKey(snmpV3Pass, snmpV3EngineId, md5);
+    }
+    std::vector<uint8_t> privKey;
+    if(!discovery && snmpV3Priv && !key.empty())
+    {
+        msg.flags |= SnmpV3Message::kPrivFlag;
+        msg.security.privParams = SaltBytes(snmpV3Salt++);
+        privKey = SnmpV3Message::LocalizePrivacyKey(
+            snmpV3Pass, snmpV3EngineId, md5);
+    }
+
+    std::vector<uint8_t> bytes = msg.ToBytes(key, md5, privKey);
+    SendUdp(snmpV3Agent, 161, std::string(bytes.begin(), bytes.end()),
+            40003);
+}
+
+void EndDevice::HandleSnmpV3Reply(const std::vector<uint8_t> &payload)
+{
+    bool md5 = snmpV3Auth == "md5";
+    std::vector<uint8_t> key;
+    if(snmpV3Auth != "none" && !snmpV3Auth.empty() && !snmpV3EngineId.empty())
+        key = SnmpV3Message::LocalizeKey(snmpV3Pass, snmpV3EngineId, md5);
+
+    std::vector<uint8_t> privKey;
+    if(snmpV3Priv && !key.empty())
+        privKey = SnmpV3Message::LocalizePrivacyKey(
+            snmpV3Pass, snmpV3EngineId, md5);
+
+    SnmpV3Message msg;
+    if(!SnmpV3Message::TryFromBytes(payload, msg, key, md5, privKey))
+        return;
+
+    if(snmpV3State == 1)
+    {
+        if(msg.pdu.pduType != SnmpV3Message::kReport ||
+           msg.security.engineId.empty())
+            return;
+        snmpV3EngineId = msg.security.engineId;
+        snmpV3State = 2;
+        SnmpV3Send(false);
+        return;
+    }
+
+    if(msg.pdu.pduType != SnmpMessage::kGetResponse)
+        return;
+    std::string value = "null";
+    if(!msg.pdu.varbinds.empty())
+    {
+        const SnmpVarbind &vb = msg.pdu.varbinds[0];
+        if(vb.valueType == SnmpMessage::kInteger ||
+           vb.valueType == SnmpMessage::kTimeTicks ||
+           vb.valueType == SnmpMessage::kCounter32 ||
+           vb.valueType == SnmpMessage::kGauge32)
+            value = std::to_string(vb.intValue);
+        else if(vb.valueType == SnmpMessage::kOctetString)
+            value = vb.stringValue;
+        else if(vb.valueType == SnmpMessage::kOid)
+            value = SnmpMessage::OidString(vb.oidValue);
+    }
+    else if(msg.pdu.valueType == SnmpMessage::kInteger)
+        value = std::to_string(msg.pdu.intValue);
+    else if(msg.pdu.valueType == SnmpMessage::kOctetString)
+        value = msg.pdu.stringValue;
+    std::cout << "snmp3 " << SnmpMessage::OidString(msg.pdu.oid)
+              << " = " << value << "\n";
+    snmpV3Pending = false;
+    snmpV3State = 0;
+}
+
 void EndDevice::Dhcp6Client(Port *port)
 {
     if(!port || !port->hasIp6)
@@ -2132,6 +2503,36 @@ void EndDevice::Dhcp6Client(Port *port)
     SendDhcp6(port, Ipv6("ff02::1:2"),
               Mac(0x33, 0x33, 0x00, 0x01, 0x00, 0x02),
               msg, 546, 547);
+}
+
+void EndDevice::Dhcp6PdClient(Port *port)
+{
+    if(!port || !port->hasIp6)
+        return;
+
+    dhcp6PdClientPending = true;
+    dhcp6PdClientState = 1;
+    if(++dhcp6Xid == 0)
+        dhcp6Xid = 1;
+
+    Dhcp6Message msg;
+    msg.type = Dhcp6Message::Solicit;
+    msg.transactionId = dhcp6Xid & 0xFFFFFFu;
+    msg.options.push_back(Dhcp6Option{ 1, BuildDuid(port->mac) });
+    msg.options.push_back(Dhcp6Option{ 25, BuildIaPd(nullptr, 0, 0, 0) });
+    SendDhcp6(port, Ipv6("ff02::1:2"),
+              Mac(0x33, 0x33, 0x00, 0x01, 0x00, 0x02),
+              msg, 546, 547);
+}
+
+std::string EndDevice::Dhcp6PdStatus() const
+{
+    if(dhcp6PdClientPending)
+        return "pending";
+    if(dhcp6PdClientState == 3)
+        return dhcp6PdPrefix.ToString() + "/" +
+               std::to_string(int(dhcp6PdPrefixLen));
+    return "idle";
 }
 
 std::string EndDevice::Dhcp6ClientId() const
@@ -2163,6 +2564,59 @@ void EndDevice::HandleDhcp6(Port *port, const Ipv6Packet &pkt,
     Dhcp6Message msg;
     if(!Dhcp6Message::TryFromBytes(udp.payload, msg))
         return;
+
+    if(dhcp6PdServerEnabled && msg.Find(25) &&
+       (msg.type == Dhcp6Message::Solicit ||
+        msg.type == Dhcp6Message::Request))
+    {
+        const Dhcp6Option *client = msg.Find(1);
+        if(!client)
+            return;
+        std::string key = BytesKey(client->data);
+        Ipv6 prefix;
+        bool have = false;
+        auto bit = dhcp6PdBindings.find(key);
+        if(bit != dhcp6PdBindings.end())
+        {
+            prefix = bit->second;
+            have = true;
+        }
+        else
+        {
+            for(uint16_t i = 0; i < dhcp6PdCount; ++i)
+            {
+                Ipv6 candidate = PrefixAt(dhcp6PdPoolStart, i,
+                                          dhcp6PdLength);
+                bool used = false;
+                for(const auto &b : dhcp6PdBindings)
+                    if(b.second == candidate)
+                    {
+                        used = true;
+                        break;
+                    }
+                if(!used)
+                {
+                    prefix = candidate;
+                    dhcp6PdBindings[key] = candidate;
+                    have = true;
+                    break;
+                }
+            }
+        }
+        if(!have)
+            return;
+
+        Dhcp6Message reply;
+        reply.type = msg.type == Dhcp6Message::Solicit
+            ? Dhcp6Message::Advertise : Dhcp6Message::Reply;
+        reply.transactionId = msg.transactionId;
+        reply.options.push_back(Dhcp6Option{ 1, client->data });
+        reply.options.push_back(Dhcp6Option{ 2, BuildDuid(port->mac) });
+        reply.options.push_back(Dhcp6Option{
+            25, BuildIaPd(&prefix, dhcp6PdLength, 1800, dhcp6LeaseTime) });
+        SendDhcp6(port, pkt.srcIp, srcMac, reply, 547, 546);
+        return;
+    }
 
     if(dhcp6ServerEnabled &&
        (msg.type == Dhcp6Message::Solicit ||
@@ -2218,6 +2672,48 @@ void EndDevice::HandleDhcp6(Port *port, const Ipv6Packet &pkt,
                                          dhcp6Dns.bytes.end()) });
         SendDhcp6(port, pkt.srcIp, srcMac, reply, 547, 546);
         return;
+    }
+
+    if(dhcp6PdClientPending &&
+       msg.transactionId == (dhcp6Xid & 0xFFFFFFu))
+    {
+        if(msg.type == Dhcp6Message::Advertise)
+        {
+            const Dhcp6Option *server = msg.Find(2);
+            const Dhcp6Option *ia = msg.Find(25);
+            uint8_t plen = 0;
+            if(!server || !ia || !ParseIaPd(ia->data, dhcp6PdPrefix, plen))
+                return;
+            dhcp6PdPrefixLen = plen;
+            dhcp6PdServerAddr = pkt.srcIp;
+            dhcp6PdServerMac = srcMac;
+            dhcp6PdClientState = 2;
+
+            Dhcp6Message req;
+            req.type = Dhcp6Message::Request;
+            req.transactionId = dhcp6Xid & 0xFFFFFFu;
+            req.options.push_back(Dhcp6Option{ 1, BuildDuid(port->mac) });
+            req.options.push_back(Dhcp6Option{ 2, server->data });
+            req.options.push_back(Dhcp6Option{
+                25, BuildIaPd(&dhcp6PdPrefix, plen, 1800, dhcp6LeaseTime) });
+            SendDhcp6(port, dhcp6PdServerAddr, dhcp6PdServerMac,
+                      req, 546, 547);
+            return;
+        }
+        if(msg.type == Dhcp6Message::Reply)
+        {
+            const Dhcp6Option *ia = msg.Find(25);
+            uint8_t plen = 0;
+            if(!ia || !ParseIaPd(ia->data, dhcp6PdPrefix, plen))
+                return;
+            dhcp6PdPrefixLen = plen;
+            dhcp6PdClientPending = false;
+            dhcp6PdClientState = 3;
+            std::cout << "dhcp6-pd: delegated "
+                      << dhcp6PdPrefix.ToString() << "/"
+                      << int(dhcp6PdPrefixLen) << "\n";
+            return;
+        }
     }
 
     if(!dhcp6ClientPending || msg.transactionId != (dhcp6Xid & 0xFFFFFFu))

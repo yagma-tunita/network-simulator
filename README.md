@@ -101,8 +101,12 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
 - LLDP neighbor discovery (`lldp on|off`, `lldp-table`): hosts, switches, and
   routers exchange chassis/port/TTL TLVs over `01:80:c2:00:00:0e`; entries age
   out after their advertised TTL.
-- SNMPv2c GET agent (`snmp`, `snmp-get`): community check, sysDescr/sysName/
-  sysUpTime, interface table, and octet counters over UDP 161.
+- SNMPv2c agent (`snmp`, `snmp-get`, `snmp-set`, `snmp-trap`): community
+  check, sysDescr/sysName/sysContact/sysLocation/sysUpTime, interface table,
+  octet counters, writable system MIB objects, and SNMPv2-Trap PDUs over
+  UDP 161/162. SNMPv3 USM (`snmp-v3`, `snmp-get3`, `snmp-set3`, `snmp-set3p`)
+  adds engine discovery, noAuthNoPriv, HMAC-MD5-96/HMAC-SHA-96 authentication,
+  and authPriv with AES-128-CFB privacy using localized privacy keys.
 - Switch port security (`port-security`): per-port learned-MAC limits with
   drop or shutdown violations; `port-security-status` reports violations and
   secure MACs.
@@ -133,6 +137,13 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   IGMPv2 snooping switches that prune multicast flooding to member ports.
 - Static multicast routing (`mroute`): routers forward joined multicast groups
   from an input interface to explicit output interfaces.
+- PIM-SM (`pim`, `pim-status`): static-RP shared trees with Hello neighbor
+  discovery, IGMP-triggered Join/Prune propagation, Register encapsulation from
+  the source DR to the RP, decapsulation to downstream receivers, and status
+  counters.
+- IPv6 multicast: `join-group6`/`leave-group6` with MLDv1/v2 reports, MLDv2
+  snooping switches (`mld-snooping`/`mld-status`), IPv6 multicast sends
+  (`multicast6-send`), and static IPv6 multicast routes (`mroute6`).
 - Real TCP service and client (`tcp-listen`/`tcp-connect`): three-way handshake,
   sequence/ACK, out-of-order reassembly, RTT-based RTO with oldest-unacked
   retransmission, RST (including resets for unmatched segments), basic
@@ -148,9 +159,11 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   negotiation, CE echo and router CE marking (`ecn-mark`) are supported; TCP
   MSS follows the configured link MTU. TCP segments set DF, data sizing accounts
   for timestamp options, and ICMP Fragmentation Needed lowers the path MTU and
-  re-segments unacked data; after a hold interval, PMTU is re-probed upward to
-  the local link MTU. `tcp-send` appends data to an established connection.
-  `tcp-status` reports `mss=` and `pmtu=`.
+  re-segments unacked data. `tcp-plpmtud` enables packetization-layer PMTUD:
+  binary-search probe segments grow the validated path MTU up to the local link
+  MTU, with black-hole rollback and base-MSS fallback. `tcp-send` appends data to
+  an established connection. `tcp-status` reports `mss=`, `pmtu=`, and
+  `plpmtud=on|off`.
   Listener backlog is bounded with
   stateless SYN cookies; each host is capped at 256 concurrent connections with
   dropped/reset counters and `tcp-status`.
@@ -159,7 +172,9 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   configurable pool, gateway, DNS option and lease time; leases renew at 50%,
   rebind at 87.5%, expire/reclaim server-side, and can be released with
   `dhcp-release`. IPv6 DHCP server/client (`dhcp6-server`/`dhcp6-client`) assigns
-  IA_NA addresses over UDP 546/547 with lease bindings and DNS option support.
+  IA_NA addresses over UDP 546/547 with lease bindings and DNS option support;
+  DHCPv6 prefix delegation (`dhcp6-pd-server`/`dhcp6-pd-client`) leases IA_PD
+  prefixes from a configurable base with per-client bindings and persistence.
   DNS server/client
   (`dns-server`/`dns-record`/`dns-cname`/`dns-query`) with A, AAAA, multiple-A,
   CNAME, PTR (reverse index), MX, NXDOMAIN/NODATA, configurable TTL (`dns-ttl`)
@@ -204,7 +219,8 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   `ospf6-area-type`, `ospf6-virtual-link`, `ospf6-cost`, `ospf6-passive`,
   `ospf6-router-id`, `ospf6-external`, `ospf6-default-originate`,
   `ospf6-redistribute`) with IPv6 pseudo-header checksums, LSA aging/refresh,
-  and MaxAge withdrawal.
+  MaxAge withdrawal, and IPsec AH authentication
+  (`ospf6-auth`: md5/sha1/sha256 with SPI and replay sequence).
 - BGP over TCP: configured eBGP neighbors establish active/passive sessions on
   TCP 179, exchange OPEN/KEEPALIVE and UPDATE messages, install selected
   prefixes into the forwarding table, run 30-second keepalive / 90-second hold
@@ -222,6 +238,9 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
 - VRRP first-hop redundancy (`vrrp`, `vrrp-status`): priority election,
   1-second advertisements, master-down takeover, virtual MAC/ARP ownership,
   gratuitous ARP, per-interface groups, and `save`/`load` persistence.
+- VRRPv3 for IPv6 (`vrrp6`, `vrrp6-status`): priority election, multicast
+  advertisements, virtual MAC/ND ownership, gratuitous neighbor advertisements,
+  failover, and scene persistence.
 - Link impairment (`set-link ... loss/dup/jitter/mtu/clear`) for reliability
   testing and MTU-driven fragmentation.
 - Per-router ACLs (in/out, allow/deny by source/destination prefix and protocol).
@@ -859,9 +878,21 @@ lldp       <device> on|off                     # LLDP advertisement + discovery
 lldp-table <device>                            # learned LLDP neighbors
 snmp       <device> on <community>|off         # SNMPv2c agent
 snmp-status <device>
+snmp-name  <device> <text...>
+snmp-contact <device> <text...>
+snmp-location <device> <text...>
 snmp-get   <host> <agent-ip> <community> <oid> # query an agent
+snmp-set   <host> <agent-ip> <community> <oid> <value...>
+snmp-trap  <host> <manager-ip> <community> <trap-oid>
+snmp-v3    <device> on <user> <none|md5|sha1> [password] [priv] | off
+snmp-v3-status <device>
+snmp-get3  <host> <agent-ip> <user> <none|md5|sha1> <password|-> <oid> [priv]
+snmp-set3  <host> <agent-ip> <user> <none|md5|sha1> <password|-> <oid> <value...>
+snmp-set3p <host> <agent-ip> <user> <md5|sha1> <password> <oid> <value...>
 vrrp       <router> <dev:idx> <vrid> <vip> [priority] | <dev:idx> off | clear
 vrrp-status <router>                           # groups, state, master
+vrrp6      <router> <dev:idx> <vrid> <virtual-ip6> [priority] | <dev:idx> off | clear
+vrrp6-status <router>
 port-security <switch> <dev:idx> max <count> [shutdown|drop] | off | clear
 storm-control <switch> <dev:idx> broadcast|multicast <pps> | off | clear
 port-security-status <switch>                  # security/storm counters
@@ -888,8 +919,18 @@ igmp-join  <device> <group>                    # join a multicast group
 igmp-leave <device> <group>                    # leave a multicast group
 igmp-snooping <switch> on|off                  # prune multicast flooding
 igmp-status <switch>                           # group-to-port memberships
+join-group6 <device> <group6> [port-index]     # join an IPv6 multicast group
+leave-group6 <device> <group6>                 # leave an IPv6 multicast group
+multicast6-send <device> <group6> <dport> <text...>
+mld-snooping <switch> on|off                   # prune IPv6 multicast flooding
+mld-status <switch>                            # IPv6 group-to-port memberships
+mld6-status <device>                           # joined groups and received count
 mroute     <router> <group> <in-dev:idx> <out-dev:idx...> | clear
 mroute-status <router>
+mroute6    <router> <group6> <in-dev:idx> <out-dev:idx...> | clear
+mroute6-status <router>
+pim        <router> on <rp-ip> | off          # PIM-SM static RP
+pim-status <router>                           # groups, neighbors, counters
 tcp-listen <device> on|off [port]              # real TCP echo service
 tcp-connect <device> <ip> <port> [text...]     # real TCP client
 tcp-send   <device> <text...>                  # send on an established connection
@@ -901,6 +942,7 @@ tcp-tlp <device> on|off                        # Tail Loss Probe
 tcp-prr <device> on|off                        # proportional recovery pacing
 tcp-rack <device> on|off                       # RACK-style loss detection
 tcp-pacing <device> on|off                     # paced transmission
+tcp-plpmtud <device> on|off                    # RFC 8899-style PMTU probing
 tcp-port-range <device> <min> <max>            # ephemeral local ports
 ecn-mark <router> <dev:idx> on|off             # mark ECT data as CE
 qos-mark <router> <dev:idx> <dscp|off>         # egress DSCP mark
@@ -918,6 +960,9 @@ dhcp6-server <device> on <start6> <end6> <prefix> [dns6] | off
 dhcp6-client <device> [port-index]
 dhcp6-lease-time <device> <seconds>
 dhcp6-status <device>
+dhcp6-pd-server <device> on <base6> <length> [count] | off
+dhcp6-pd-client <device> [port-index]
+dhcp6-pd-status <device>
 dns-server  <device> on|off                    # DNS A/CNAME/PTR/MX server
 dns-ttl     <device> <seconds>                 # answer TTL (0 disables caching)
 dns-negative-ttl <device> <seconds>            # NXDOMAIN/SOA negative TTL
@@ -968,6 +1013,7 @@ ospf6-router-id <router> <id>                  # explicit OSPFv3 router ID
 ospf6-status <router>                          # interfaces, neighbors, LSDB, routes
 ospf6-cost <router> <dev:idx> <1-65535>        # interface cost
 ospf6-passive <router> <dev:idx> on|off        # suppress Hellos
+ospf6-auth <router> <dev:idx> <none|md5|sha1|sha256> [password] [spi]
 ospf6-area <router> <dev:idx> <area-id>        # per-interface OSPFv3 area
 ospf6-area-type <router> <area-id> stub|nssa|normal
 ospf6-virtual-link <router> <transit-area> <remote-router-id> <remote-ipv6> | clear
@@ -1119,7 +1165,7 @@ runaway scripts. `--no-lua` disables Lua entirely.
 - `pcap <file>` captures every frame transmitted on a link into a standard pcap
   file (Ethernet link type); `pcap off` stops and reports the frame count.
 - `save <file.yn>` exports the scene (devices, ports incl. IPv6 addresses, links,
-  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, OSPFv3, VRRP, LACP, DHCP/DHCPv6, IGMP snooping/groups, mroute, PBR, VRF, QoS mark/remark/police/shape/priority, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config incl. aggregates) to a `.yn` file;
+  STP/SPAN/LLDP, SNMP, RA/SLAAC, OSPF virtual links, OSPFv3/IPsec AH, VRRP/VRRPv3, MP-BGP IPv6, LACP, DHCP/DHCPv6, IGMP/MLD snooping/groups, mroute/mroute6, PBR, VRF, QoS mark/remark/police/shape/priority, port security/storm control, IPv4/IPv6 routes, gateways, ACLs, NAT, BGP config incl. aggregates) to a `.yn` file;
   `load` replays it. Scenes may
   also carry an optional `layout` array (ignored by the CLI). See `tests/config.yn`.
 - `run [duration]` advances at most `duration` time units (default 1000) or until
@@ -1134,7 +1180,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (932 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (1000 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -1375,7 +1421,10 @@ Implemented:
 - [x] STP portfast and BPDU guard (err-disable/recover)
 - [x] LLDP neighbor discovery (chassis/port/TTL TLVs, per-device 30 s interval)
 - [x] VRRP first-hop redundancy with failover, virtual MAC/ARP, and persistence
+- [x] VRRPv3 IPv6 first-hop redundancy with failover, virtual MAC/ND, and persistence
 - [x] SNMPv2c GET agent with system/interface OIDs
+- [x] SNMPv2c SET, writable system MIB objects, and SNMPv2-Trap emission
+- [x] SNMPv3 USM engine discovery, HMAC-MD5/SHA auth, and AES-128 authPriv
 - [x] QoS DSCP marking, remark maps, policing, shaping, priority queues, and status
 - [x] Switch port security and broadcast/multicast storm control
 - [x] LACP link aggregation with member negotiation and failover
@@ -1391,6 +1440,8 @@ Implemented:
       `traceroute`, and topology `export dot|svg`
 - [x] UDP datagrams + host echo service; `map` and `generate tree` for scale
 - [x] IGMPv2 host groups and IGMP snooping multicast pruning
+- [x] MLDv1/v2 IPv6 host groups, MLD snooping, and IPv6 static multicast routing
+- [x] PIM-SM IPv4 shared trees with static RP, Join/Prune, and Register
 - [x] Static multicast routing (`mroute`) with input/output interface lists
 - [x] Experimental `tcp-lite` (NOT TCP); ACLs; `help <command>`; link impairment;
       TCP checksum/options groundwork
@@ -1398,6 +1449,7 @@ Implemented:
       congestion control; `tcp-listen`/`tcp-connect`; loss-driven retransmission tests
 - [x] DHCP client/server with relay and DNS A/CNAME server/resolver over UDP
 - [x] DHCPv6 IA_NA client/server with lease bindings over IPv6 UDP
+- [x] DHCPv6 IA_PD prefix delegation with configurable base/length and persistence
 - [x] Source NAT/PAT and port forwarding (DNAT) on routers
 - [x] RIP v2 dynamic routing (multicast updates, split horizon/poison reverse,
       triggered updates, route tags, timers)
@@ -1409,7 +1461,7 @@ Implemented:
       passive, ABR Type 3 summaries and Type 4 ASBR reachability, stub/NSSA
       areas with Type 7 translation, backbone virtual links, AS-External routes,
       default-originate, static/connected redistribution, IPv6 pseudo-header
-      checksums, LSA aging/refresh, and MaxAge withdrawal
+      checksums, LSA aging/refresh, MaxAge withdrawal, and IPsec AH auth
 - [x] IPv6 host addressing, NDP, ICMPv6 `ping6`/traceroute/errors, `nd6-table`,
       connected/static routing, IPv6 ACLs, and router forwarding
 - [x] IPv6 router advertisements and SLAAC host autoconfiguration
@@ -1419,7 +1471,8 @@ Implemented:
       route installation/withdrawal; MP-BGP IPv6 unicast NLRI (`bgp-network6`)
 - [x] BGP well-known communities, no-export/no-advertise propagation rules,
       route targets, extended-community filters, and aggregate-address
-- [x] TCP PMTU decrease with re-segmentation and basic upward re-probing
+- [x] TCP PMTU decrease with re-segmentation and PMTUD up-probing
+- [x] TCP optional PLPMTUD binary-search probing with black-hole fallback
 - [x] Hard resource caps (topology, event queue, pcap, scripts, scenes)
 - [x] Interactive line editing, history, and Tab completion
 - [x] `--json` NDJSON + `--log` structured output
@@ -1449,13 +1502,12 @@ the simulator; real-network interoperability is not a product requirement.
 - Coverage is high for simulator work: state machine, reliability, SACK/DSACK,
   timestamps/PAWS, keepalive, zero-window persist, simultaneous open/close,
   SYN cookies/backlog, Reno/CUBIC-style congestion control, TLP, PRR, RACK,
-  optional pacing, ECN, MSS/MTU, DF/ICMP PMTU re-segmentation and basic growth
-  re-probing, and diagnostics.
+  optional pacing, ECN, MSS/MTU, DF/ICMP PMTU re-segmentation and optional
+  PLPMTUD binary-search probing, and diagnostics.
 - Validation uses unit tests, deterministic scenarios, and the offline `ynpcap`
   analyzer; no live sockets or external services are involved.
-- Remaining simulator-scope gaps include the full RFC 8899 PLPMTUD search and
-  backoff state machine (basic growth probing exists), deeper RFC 9293 edge-case
-  coverage, and reference-stack capture coverage.
+- Remaining simulator-scope gaps include deeper RFC 9293 edge-case
+  coverage and reference-stack capture coverage.
 - Live-stack interoperability, TAP bridging, and replacement of an OS TCP stack
   are explicitly out of scope; the live bridge remains archived under `legacy/`.
 

@@ -1,0 +1,18 @@
+add-device PC1 end
+add-device PC2 end
+add-device SW1 switch
+add-port PC1 aa:aa:aa:aa:00:01
+add-port PC2 aa:aa:aa:aa:00:02
+add-port SW1 aa:aa:aa:aa:00:11
+add-port SW1 aa:aa:aa:aa:00:12
+set-ip6 PC1:0 2001:db8:300::1/64
+set-ip6 PC2:0 2001:db8:300::2/64
+connect PC1:0 SW1:0
+connect PC2:0 SW1:1
+mld-snooping SW1 on
+join-group6 PC2 ff3e::1234
+run 5
+multicast6-send PC1 ff3e::1234 5000 hello
+run 5
+mld-status SW1
+mld6-status PC2

@@ -2,6 +2,7 @@
 
 #include "../core/Mac.hpp"
 #include "../core/Ipv4.hpp"
+#include "../core/Ipv6.hpp"
 #include "Device.hpp"
 #include <unordered_map>
 #include <map>
@@ -12,6 +13,7 @@
 
 struct ARP;
 struct IpPacket;
+struct Ipv6Packet;
 
 
 struct Switch : Device
@@ -70,10 +72,12 @@ struct Switch : Device
     bool dhcpSnooping = false;
     bool arpInspection = false;
     bool igmpSnooping = false;
+    bool mldSnooping = false;
     std::map<Port*, bool> dhcpTrusted;
     std::map<Ipv4, DhcpBinding> dhcpBindings;
     std::map<Mac, Port*> dhcpClientPorts;
     std::map<std::pair<uint16_t, Ipv4>, std::set<Port*>> igmpMembers;
+    std::map<Ipv6, std::set<Port*>> mldMembers;
 
     void OnFrame(Port* port, FramePtr frame) override;
     void SetSpan(Port *source, Port *dest)
@@ -116,4 +120,5 @@ struct Switch : Device
     bool ArpInspectionAllows(Port *port, const ARP &msg);
     void AgeDhcpBindings(uint64_t now);
     void HandleIgmp(Port *port, uint16_t vlan, const IpPacket &pkt);
+    void HandleMld(Port *port, const Ipv6Packet &pkt);
 };

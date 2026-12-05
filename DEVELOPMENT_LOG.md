@@ -2864,6 +2864,158 @@ Conventions:
 
 ---
 
+## Phase 172 — VRRPv3 for IPv6 (2026-12-02)
+
+- Added `Vrrp6Packet` with version-3 advertisements, IPv6 virtual addresses,
+  and IPv6 pseudo-header checksums.
+- Implemented VRRPv3 interface state, priority election, advertisements,
+  master-down takeover, virtual MAC ownership, gratuitous neighbor
+  advertisements, and NS replies for the virtual IPv6 address.
+- Added `vrrp6` / `vrrp6-status`, `.yn` persistence, and the `vrrp6` scenario
+  (master election, link failure takeover, recovery, ping6 to the virtual IP).
+- Tests: 939 unit checks, 175 scenarios plus the Lua labs; Linux 219 and Windows
+  197 checks pass; coverage 57.8% project-only; fuzz 200k clean; soak green;
+  perf 11.4M events/s.
+
+---
+
+## Phase 173 — DHCPv6 prefix delegation (2026-12-02)
+
+- Added IA_PD support to the DHCPv6 engine: option 25 (IA_PD) and option 26
+  (IAPREFIX) exchange, per-client delegated-prefix bindings, and configurable
+  base prefix, delegated length (48/56/64), and pool count.
+- Added `dhcp6-pd-server`, `dhcp6-pd-client`, and `dhcp6-pd-status`, with `.yn`
+  persistence.
+- Added the `dhcp6_pd` scenario (Solicit/Advertise/Request/Reply, persistence,
+  delegated-prefix status on both peers).
+- Tests: 939 unit checks, 176 scenarios plus the Lua labs; Linux 220 and Windows
+  198 checks pass; coverage 57.8% project-only; fuzz 200k clean; soak green;
+  perf 11.5M events/s.
+
+---
+
+## Phase 174 — IPv6 multicast and MLD (2026-12-02)
+
+- Added IPv6 host multicast groups with `join-group6` / `leave-group6`,
+  MLDv1 reports/done, MLD query responses, and `multicast6-send`.
+- Added MLDv1/v2 snooping switches (`mld-snooping` / `mld-status`) that track
+  group-to-port membership, prune IPv6 multicast flooding, and parse MLDv2
+  group records.
+- Added static IPv6 multicast routing (`mroute6` / `mroute6-status`) with
+  hop-limit decrement, multicast-MAC rewrite, `.yn` persistence, and
+  `mld6-status` receive counters.
+- Added `mld6` and `mroute6` scenarios; extended the Icmpv6 unit coverage with
+  MLDv1/MLDv2 round-trips.
+- Tests: 945 unit checks, 178 scenarios plus the Lua labs; Linux 222 and Windows
+  200 checks pass; coverage 57.7% project-only; fuzz 200k clean; soak green;
+  perf 11.5M events/s.
+
+---
+
+## Phase 175 — SNMPv2c SET and traps (2026-12-02)
+
+- Extended the SNMP codec to multi-varbind PDUs with OID-valued varbinds,
+  TimeTicks, and the SNMPv2-Trap PDU.
+- Added SNMP SET for writable system MIB objects (sysName, sysContact,
+  sysLocation) with community validation and error responses; exposed the new
+  system objects through GET and `snmp-status`.
+- Added local configuration (`snmp-name`, `snmp-contact`, `snmp-location`),
+  remote `snmp-set`, and `snmp-trap` emission to managers over UDP 162, with
+  `.yn` persistence.
+- Added the `snmp_v2` scenario (GET/SET/trap plus persistence) and codec unit
+  coverage for SET and trap varbinds.
+- Tests: 953 unit checks, 179 scenarios plus the Lua labs; Linux 223 and Windows
+  201 checks pass; coverage 57.6% project-only; fuzz 200k clean; soak green;
+  perf 11.0M events/s.
+
+---
+
+## Phase 176 — SNMPv3 USM (2026-12-02)
+
+- Added the SNMPv3 message codec (HeaderData, USM security parameters, ScopedPDU)
+  and engine discovery/Report handling.
+- Implemented USM noAuthNoPriv and authNoPriv with RFC 3414 password-to-key
+  expansion, engine-localized keys, HMAC-MD5-96 and HMAC-SHA-96, and
+  authentication verification.
+- Added `snmp-v3`, `snmp-v3-status`, `snmp-get3`, and `snmp-set3`, with
+  per-agent users/auth/passwords and `.yn` persistence.
+- Added the `snmp_v3` scenario (MD5 GET/SET, SHA-1 GET, noAuth GET, save/load)
+  and codec/key-localization unit coverage.
+- Tests: 968 unit checks, 180 scenarios plus the Lua labs; Linux 224 and Windows
+  202 checks pass; coverage 57.0% project-only; fuzz 200k clean; soak green;
+  perf 10.6M events/s.
+
+---
+
+## Phase 177 — OSPFv3 IPsec AH (2026-12-02)
+
+- Added an IPsec Authentication Header codec (transport mode, next-header 89,
+  SPI, sequence, HMAC-MD5-96 / HMAC-SHA-96 / HMAC-SHA-256-128).
+- Added `ospf6-auth` for per-interface MD5/SHA-1/SHA-256 keys and SPIs; OSPFv3
+  Hellos and LSAs are wrapped in AH, verified on ingress, and dropped on
+  authentication failure.
+- Extended `ospf6-status` with the active algorithm/SPI and persisted auth
+  configuration in `.yn` scenes.
+- Added `ospf6_ipsec` (MD5 adjacency + ping + save/load) and
+  `ospf6_ipsec_fail` (mismatched keys suppress adjacency) scenarios, plus AH
+  codec/tamper unit coverage.
+- Tests: 985 unit checks, 182 scenarios plus the Lua labs; Linux 226 and Windows
+  204 checks pass; coverage 56.7% project-only; fuzz 200k clean; soak green;
+  perf 9.4M events/s.
+
+---
+
+## Phase 178 — TCP PLPMTUD (2026-12-02)
+
+- Implemented RFC 8899-style Packetization Layer PMTU Discovery: when enabled,
+  large transfers emit binary-search probe segments, confirm upward growth from
+  cumulative ACKs, and roll back on probe timeout; ICMP black-hole feedback
+  pins the search ceiling and falls back to the base MSS.
+- Added `tcp-plpmtud` and `plpmtud=` diagnostics in `tcp-status`; raised the
+  supported link MTU range to 9000 bytes for jumbo-frame labs and lifted the
+  1460-byte MSS clamp to the link-derived MSS.
+- Preserved the legacy instant PMTU growth path when PLPMTUD is disabled.
+- Added the `tcp_plpmtud` scenario (jumbo link, 200 KB transfer, validated
+  growth to ~8.7 KB) plus existing PMTU decrease/growth regression scenarios.
+- Tests: 985 unit checks, 183 scenarios plus the Lua labs; Linux 227 and Windows
+  205 checks pass; coverage 56.6% project-only; fuzz 200k clean; soak green;
+  perf 9.9M events/s.
+
+---
+
+## Phase 179 — SNMPv3 authPriv (2026-12-02)
+
+- Added a compact AES-128 implementation and AES-128-CFB encryption for the
+  ScopedPDU, with RFC 3414 privacy-key localization, 8-byte salt handling, and
+  authPriv flag/IV construction.
+- Extended `snmp-v3` with the `priv` keyword and added `snmp-get3 ... priv` and
+  `snmp-set3p`; `snmp-v3-status` reports `priv=on|off`, with `.yn` persistence.
+- Added AES known-answer/CFB unit tests and authPriv codec round-trip/tamper
+  tests; added the `snmp_v3_priv` scenario (privacy GET/SET plus save/load).
+- Tests: 994 unit checks, 184 scenarios plus the Lua labs; Linux 228 and Windows
+  206 checks pass; coverage 56.6% project-only; fuzz 200k clean; soak green;
+  perf 12.2M events/s.
+
+---
+
+## Phase 180 — PIM-SM IPv4 shared trees (2026-12-02)
+
+- Added a PIMv2 codec (Hello, Register, Register-Stop, Join/Prune, Assert) and
+  `pim`/`pim-status` with a static RP.
+- Implemented Hello neighbor discovery, IGMP-report-triggered Join propagation
+  toward the RP, join-state maintenance with Join/Prune counters, source-DR
+  Register encapsulation, RP decapsulation, and shared-tree multicast
+  forwarding with TTL decrement.
+- Persisted PIM enablement/RP in `.yn` scenes and added `pim_sm` (2-router
+  Register path + prune + save/load) and `pim_sm_join` (3-router Join
+  propagation + Register) scenarios.
+- Added PIM codec round-trip/checksum unit coverage.
+- Tests: 1000 unit checks, 186 scenarios plus the Lua labs; Linux 230 and Windows
+  208 checks pass; coverage 56.1% project-only; fuzz 200k clean; soak green;
+  perf 7.5M events/s.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

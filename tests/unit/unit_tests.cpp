@@ -7,10 +7,15 @@
 #include "core/BgpMessage.hpp"
 #include "core/Lldp.hpp"
 #include "core/VrrpPacket.hpp"
+#include "core/Vrrp6Packet.hpp"
 #include "core/LacpPacket.hpp"
 #include "core/RouterAdvert.hpp"
 #include "core/IgmpMessage.hpp"
 #include "core/SnmpMessage.hpp"
+#include "core/SnmpV3Message.hpp"
+#include "core/IpsecAh.hpp"
+#include "core/Aes.hpp"
+#include "core/PimMessage.hpp"
 #include "core/Dhcp6Message.hpp"
 #include "core/Mac.hpp"
 #include "core/ARP.hpp"
@@ -1527,6 +1532,31 @@ static void TestIpv6Packet()
     CHECK(!Icmpv6Message::TryFromBytes(
         std::vector<uint8_t>(eb.begin(), eb.end() - 1), src, dst, eo));
 
+    Ipv6 mldGroup("ff3e::1234");
+    Ipv6 mldDst = mldGroup;
+    Icmpv6Message mld;
+    mld.type = 131;
+    mld.payload.assign(mldGroup.bytes.begin(), mldGroup.bytes.end());
+    std::vector<uint8_t> mb = mld.ToBytes(src, mldDst);
+    Icmpv6Message mo;
+    CHECK(Icmpv6Message::TryFromBytes(mb, src, mldDst, mo));
+    CHECK(mo.type == 131);
+    CHECK(mo.payload == mld.payload);
+    CHECK(mb.size() == 24);
+
+    Icmpv6Message mld2;
+    mld2.type = 143;
+    mld2.seq = 1;
+    mld2.payload = {1, 0, 0, 0};
+    Ipv6 mldGroup2("ff3e::99");
+    mld2.payload.insert(mld2.payload.end(),
+                        mldGroup2.bytes.begin(),
+                        mldGroup2.bytes.end());
+    std::vector<uint8_t> m2b = mld2.ToBytes(src, mldDst);
+    Icmpv6Message m2o;
+    CHECK(Icmpv6Message::TryFromBytes(m2b, src, mldDst, m2o));
+    CHECK(m2o.seq == 1 && m2o.payload == mld2.payload);
+
     Icmpv6Message ns;
     ns.type = Icmpv6Message::kNeighborSolicit;
     ns.target = dst;
@@ -1851,6 +1881,32 @@ static void TestLldp()
     CHECK(!LldpFrame::TryFromBytes(std::vector<uint8_t>(3, 0), out));
 }
 
+static void TestVrrp6Packet()
+{
+    Vrrp6Packet p;
+    p.vrid = 5;
+    p.priority = 150;
+    p.addresses = { Ipv6("2001:db8:1::254") };
+    Ipv6 src("2001:db8:1::1"), dst("ff02::12");
+    std::vector<uint8_t> b = p.ToBytes(src, dst);
+    Vrrp6Packet out;
+    CHECK(Vrrp6Packet::TryFromBytes(b, out, src, dst));
+    CHECK(out == p);
+    CHECK(out.addresses[0] == Ipv6("2001:db8:1::254"));
+
+    b[6] ^= 0xFF;
+    CHECK(!Vrrp6Packet::TryFromBytes(b, out, src, dst));
+    b = p.ToBytes(src, dst);
+    b[0] = 0x21;
+    CHECK(!Vrrp6Packet::TryFromBytes(b, out, src, dst));
+    b = p.ToBytes(src, dst);
+    b[3] = 0;
+    CHECK(!Vrrp6Packet::TryFromBytes(b, out, src, dst));
+    b = p.ToBytes(src, dst);
+    b.resize(20);
+    CHECK(!Vrrp6Packet::TryFromBytes(b, out, src, dst));
+}
+
 static void TestVrrpPacket()
 {
     VrrpPacket p;
@@ -2041,6 +2097,36 @@ static void TestSnmpMessage()
     CHECK(SnmpMessage::TryFromBytes(b, out));
     CHECK(out.valueType == SnmpMessage::kOctetString);
     CHECK(out.stringValue == "R1");
+
+    SnmpMessage set = req;
+    set.pduType = SnmpMessage::kSetRequest;
+    set.valueType = SnmpMessage::kOctetString;
+    set.stringValue = "core1";
+    b = set.ToBytes();
+    CHECK(SnmpMessage::TryFromBytes(b, out));
+    CHECK(out.pduType == SnmpMessage::kSetRequest);
+    CHECK(out.stringValue == "core1");
+
+    SnmpMessage trap;
+    trap.pduType = SnmpMessage::kTrapV2;
+    trap.community = "public";
+    trap.requestId = 7;
+    SnmpVarbind uptime;
+    uptime.oid = { 1, 3, 6, 1, 2, 1, 1, 3, 0 };
+    uptime.valueType = SnmpMessage::kTimeTicks;
+    uptime.intValue = 1234;
+    SnmpVarbind trapId;
+    trapId.oid = { 1, 3, 6, 1, 6, 3, 1, 1, 4, 1, 0 };
+    trapId.valueType = SnmpMessage::kOid;
+    trapId.oidValue = { 1, 3, 6, 1, 6, 3, 1, 1, 5, 1 };
+    trap.varbinds = { uptime, trapId };
+    b = trap.ToBytes();
+    CHECK(SnmpMessage::TryFromBytes(b, out));
+    CHECK(out.pduType == SnmpMessage::kTrapV2);
+    CHECK(out.varbinds.size() == 2);
+    CHECK(out.varbinds[0].intValue == 1234);
+    CHECK(out.varbinds[1].oidValue == trapId.oidValue);
+
     CHECK(!SnmpMessage::ParseOid("1.3.x", req.oid));
 }
 
@@ -2108,6 +2194,179 @@ static void TestSnmpExtra()
     SnmpMessage diff = m;
     diff.oid = { 1, 3, 6 };
     CHECK(!(m == diff));
+}
+
+static void TestSnmpV3Message()
+{
+    std::vector<uint8_t> engine = { 0x80, 0x00, 0x00, 0x04, 0x52, 0x31 };
+    std::vector<uint8_t> md5Key =
+        SnmpV3Message::LocalizeKey("secret123", engine, true);
+    std::vector<uint8_t> shaKey =
+        SnmpV3Message::LocalizeKey("secret123", engine, false);
+    CHECK(md5Key.size() == 16);
+    CHECK(shaKey.size() == 20);
+    CHECK(md5Key != shaKey);
+    CHECK(SnmpV3Message::LocalizeKey("", engine, true).empty());
+
+    SnmpV3Message msg;
+    msg.msgId = 77;
+    msg.flags = SnmpV3Message::kAuthFlag;
+    msg.security.engineId = engine;
+    msg.security.boots = 1;
+    msg.security.time = 5;
+    msg.security.user = "admin";
+    msg.security.authParams.assign(12, 0);
+    msg.contextEngineId = engine;
+    msg.pdu.pduType = SnmpMessage::kGetRequest;
+    msg.pdu.requestId = 77;
+    msg.pdu.oid = { 1, 3, 6, 1, 2, 1, 1, 5, 0 };
+
+    std::vector<uint8_t> bytes = msg.ToBytes(md5Key, true);
+    SnmpV3Message out;
+    CHECK(SnmpV3Message::TryFromBytes(bytes, out, md5Key, true));
+    CHECK(out.msgId == 77);
+    CHECK(out.security.user == "admin");
+    CHECK(out.security.engineId == engine);
+    CHECK(out.pdu.pduType == SnmpMessage::kGetRequest);
+    CHECK(out.pdu.oid == msg.pdu.oid);
+    CHECK(!SnmpV3Message::TryFromBytes(bytes, out, shaKey, false));
+
+    std::vector<uint8_t> shaBytes = msg.ToBytes(shaKey, false);
+    CHECK(SnmpV3Message::TryFromBytes(shaBytes, out, shaKey, false));
+
+    SnmpV3Message discovery;
+    discovery.msgId = 1;
+    discovery.pdu.pduType = SnmpMessage::kGetRequest;
+    discovery.pdu.requestId = 1;
+    discovery.pdu.oid = { 1, 3, 6, 1, 2, 1, 1, 5, 0 };
+    std::vector<uint8_t> db = discovery.ToBytes();
+    CHECK(SnmpV3Message::TryFromBytes(db, out));
+    CHECK(out.security.engineId.empty());
+    CHECK(out.security.user.empty());
+}
+
+static void TestIpsecAh()
+{
+    Ipv6 src("2001:db8::1");
+    Ipv6 dst("2001:db8::2");
+    IpsecAh ah;
+    ah.nextHeader = 89;
+    ah.spi = 100;
+    ah.seq = 7;
+    ah.payload = { 1, 2, 3, 4, 5, 6, 7, 8 };
+
+    CHECK(IpsecAh::IcvLength("md5") == 12);
+    CHECK(IpsecAh::IcvLength("sha1") == 12);
+    CHECK(IpsecAh::IcvLength("sha256") == 16);
+    CHECK(IpsecAh::IcvLength("none") == 0);
+
+    std::vector<uint8_t> b = ah.ToBytes(src, dst, "md5", "secret");
+    IpsecAh out;
+    CHECK(IpsecAh::TryFromBytes(b, src, dst, "md5", "secret", out));
+    CHECK(out.nextHeader == 89);
+    CHECK(out.spi == 100);
+    CHECK(out.seq == 7);
+    CHECK(out.payload == ah.payload);
+    CHECK(!IpsecAh::TryFromBytes(b, src, dst, "md5", "other", out));
+    CHECK(!IpsecAh::TryFromBytes(b, src, dst, "sha1", "secret", out));
+
+    std::vector<uint8_t> tampered = b;
+    tampered[15] ^= 0x01;
+    CHECK(!IpsecAh::TryFromBytes(tampered, src, dst, "md5", "secret", out));
+
+    std::vector<uint8_t> s1 = ah.ToBytes(src, dst, "sha1", "secret");
+    CHECK(IpsecAh::TryFromBytes(s1, src, dst, "sha1", "secret", out));
+    CHECK(out.payload == ah.payload);
+    std::vector<uint8_t> s256 = ah.ToBytes(src, dst, "sha256", "secret");
+    CHECK(IpsecAh::TryFromBytes(s256, src, dst, "sha256", "secret", out));
+    CHECK(IpsecAh::TryFromBytes(s256, src, dst, "sha256", "secret", out));
+    CHECK(!IpsecAh::TryFromBytes(std::vector<uint8_t>(8, 0), src, dst,
+                                 "md5", "secret", out));
+}
+
+static void TestAes()
+{
+    std::array<uint8_t, 16> key{}, plain{}, expected{};
+    for(int i = 0; i < 16; ++i)
+        key[i] = uint8_t(i);
+    for(int i = 0; i < 16; ++i)
+        plain[i] = uint8_t(i * 0x11);
+    const uint8_t exp[16] = { 0x69,0xc4,0xe0,0xd8,0x6a,0x7b,0x04,0x30,
+                              0xd8,0xcd,0xb7,0x80,0x70,0xb4,0xc5,0x5a };
+    for(int i = 0; i < 16; ++i)
+        expected[i] = exp[i];
+    CHECK(AesEncryptBlock(key, plain) == expected);
+
+    std::array<uint8_t, 16> iv{};
+    for(int i = 0; i < 16; ++i)
+        iv[i] = uint8_t(0x10 + i);
+    std::vector<uint8_t> data = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+                                  13, 14, 15, 16, 17, 18, 19, 20 };
+    std::vector<uint8_t> cipher = AesCfbEncrypt(key, iv, data);
+    CHECK(cipher.size() == data.size());
+    CHECK(cipher != data);
+    CHECK(AesCfbDecrypt(key, iv, cipher) == data);
+}
+
+static void TestSnmpV3Privacy()
+{
+    std::vector<uint8_t> engine = { 0x80, 0x00, 0x00, 0x04, 0x52, 0x32 };
+    std::vector<uint8_t> auth =
+        SnmpV3Message::LocalizeKey("secret123", engine, true);
+    std::vector<uint8_t> priv =
+        SnmpV3Message::LocalizePrivacyKey("secret123", engine, true);
+    CHECK(priv.size() == 16);
+
+    SnmpV3Message msg;
+    msg.msgId = 99;
+    msg.flags = SnmpV3Message::kAuthFlag | SnmpV3Message::kPrivFlag;
+    msg.security.engineId = engine;
+    msg.security.boots = 1;
+    msg.security.time = 9;
+    msg.security.user = "admin";
+    msg.security.authParams.assign(12, 0);
+    msg.security.privParams = { 0, 0, 0, 0, 0, 0, 0, 5 };
+    msg.contextEngineId = engine;
+    msg.pdu.pduType = SnmpMessage::kGetRequest;
+    msg.pdu.requestId = 99;
+    msg.pdu.oid = { 1, 3, 6, 1, 2, 1, 1, 5, 0 };
+
+    std::vector<uint8_t> bytes = msg.ToBytes(auth, true, priv);
+    SnmpV3Message out;
+    CHECK(SnmpV3Message::TryFromBytes(bytes, out, auth, true, priv));
+    CHECK(out.flags == msg.flags);
+    CHECK(out.pdu.oid == msg.pdu.oid);
+    std::vector<uint8_t> bad = priv;
+    bad[0] ^= 0xff;
+    CHECK(!SnmpV3Message::TryFromBytes(bytes, out, auth, true, bad));
+}
+
+static void TestPimMessage()
+{
+    PimMessage hello;
+    hello.type = PimMessage::kHello;
+    PimMessage out;
+    CHECK(PimMessage::TryFromBytes(hello.ToBytes(), out));
+
+    PimMessage join;
+    join.type = PimMessage::kJoinPrune;
+    join.action = 1;
+    join.group = Ipv4("239.1.1.1");
+    join.upstream = Ipv4("10.0.0.1");
+    join.source = Ipv4::Any();
+    CHECK(PimMessage::TryFromBytes(join.ToBytes(), out));
+    CHECK(out == join);
+
+    PimMessage reg;
+    reg.type = PimMessage::kRegister;
+    reg.group = Ipv4("239.2.2.2");
+    reg.source = Ipv4("10.0.1.1");
+    reg.payload = { 1, 2, 3, 4, 5 };
+    std::vector<uint8_t> rb = reg.ToBytes();
+    CHECK(PimMessage::TryFromBytes(rb, out));
+    CHECK(out == reg);
+    rb[5] ^= 0xFF;
+    CHECK(!PimMessage::TryFromBytes(rb, out));
 }
 
 static void TestDhcp6Message()
@@ -3547,14 +3806,20 @@ int main()
     TestBgpSelection();
     TestBgpPolicy();
     TestLldp();
+    TestVrrp6Packet();
     TestVrrpPacket();
     TestVrrpExtra();
     TestLacpPacket();
     TestRouterAdvert();
     TestDhcpSnooping();
     TestIgmpMessage();
-    TestSnmpMessage();
-    TestSnmpExtra();
+TestSnmpMessage();
+TestSnmpExtra();
+TestSnmpV3Message();
+TestIpsecAh();
+TestAes();
+TestSnmpV3Privacy();
+TestPimMessage();
     TestDhcp6Message();
     TestHmacTsig();
     TestRipMessage();

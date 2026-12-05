@@ -399,7 +399,16 @@ Initial product build.
   static/connected redistribution, IPv6 pseudo-header checksums, LSA
   aging/refresh, and MaxAge withdrawal; scene persistence.
 - CLI comfort: command aliases, show shortcuts, help-prefix matching, typo suggestions, guide/wizard labs, and Lua lab helpers/direct IPv6 OSPFv3 APIs.
-- UX/labs: guide/wizard templates, doctor, ersion, aliases, help examples, typo hints, and Lua lab.* helpers.
+- UX/labs: guide/wizard templates, doctor, version, aliases, help examples, typo hints, and Lua lab.* helpers.
 - Release engineering: Linux/macOS/Windows beta packaging scripts, SHA-256 checksums, docs/QUICKSTART.md, RELEASE_NOTES.md, and tag-driven prerelease CI.
 - Release verification: packaging/verify-release.sh and docs/RELEASE.md checklist.
-- BGP IPv6 unicast (MP-BGP): MP_REACH/MP_UNREACH over existing sessions, IPv6 RIB, gp-network6, persistence, and ping6 scenario.
+- BGP IPv6 unicast (MP-BGP): MP_REACH/MP_UNREACH over existing sessions, IPv6 RIB, bgp-network6, persistence, and ping6 scenario.
+- VRRPv3 for IPv6: vrrp6, virtual MAC/ND ownership, failover, and persistence.
+- DHCPv6 IA_PD prefix delegation: dhcp6-pd-server/client/status, per-client prefix bindings, and persistence.
+- IPv6 multicast: MLDv1/v2 host groups, MLD snooping switches, multicast6-send, static mroute6 forwarding, and persistence.
+- SNMPv2c SET and SNMPv2-Trap: writable sysName/sysContact/sysLocation, multi-varbind PDUs, OID-valued varbinds, and trap emission to managers.
+- SNMPv3 USM: engine discovery, noAuthNoPriv, HMAC-MD5-96/HMAC-SHA-96 authentication, localized keys, and snmp-v3/get3/set3 with persistence.
+- OSPFv3 IPsec AH: ospf6-auth with MD5/SHA-1/SHA-256, SPI, replay sequence, per-interface verification, and persistence.
+- TCP PLPMTUD (tcp-plpmtud): binary-search probe segments, validated PMTU growth to the link MTU, black-hole fallback, and jumbo MTU support up to 9000 bytes.
+- SNMPv3 authPriv: AES-128-CFB privacy, RFC 3414 privacy-key localization, salt handling, snmp-v3/get3 priv options, and snmp-set3p.
+- PIM-SM IPv4 (pim/pim-status): static RP, Hello neighbors, IGMP-triggered Join/Prune, source-DR Register encapsulation, RP decapsulation, shared-tree forwarding, and persistence.

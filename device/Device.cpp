@@ -3,6 +3,7 @@
 #include "../link/Link.hpp"
 #include "../core/Lldp.hpp"
 #include "../core/SnmpMessage.hpp"
+#include "../core/SnmpV3Message.hpp"
 #include "../core/IpPacket.hpp"
 #include "../core/UdpDatagram.hpp"
 #include "../engine/Clock.hpp"
@@ -13,6 +14,14 @@
 
 namespace
 {
+    std::vector<uint8_t> SaltBytes(uint64_t v)
+    {
+        std::vector<uint8_t> out(8);
+        for(int i = 0; i < 8; ++i)
+            out[i] = uint8_t(v >> (56 - 8 * i));
+        return out;
+    }
+
     struct LldpEvent : Event
     {
         Device *dev;
@@ -120,15 +129,24 @@ bool Device::HandleSnmp(Port *port, FramePtr frame)
     if(!UdpDatagram::TryFromBytes(ip.payload, udp) || udp.dstPort != 161)
         return false;
 
+    if(snmpV3Enabled)
+    {
+        if(SnmpV3Message::LooksLike(udp.payload))
+            return HandleSnmpV3(port, frame, ip, udp);
+    }
+
     SnmpMessage req;
     if(!SnmpMessage::TryFromBytes(udp.payload, req))
         return true;
-    if(req.pduType != SnmpMessage::kGetRequest ||
-       req.community != snmpCommunity)
+    if(req.pduType != SnmpMessage::kGetRequest &&
+       req.pduType != SnmpMessage::kSetRequest)
         return true;
+    if(req.community != snmpCommunity)
+        return true;
+    bool isSet = req.pduType == SnmpMessage::kSetRequest;
 
     SnmpMessage resp;
-    resp.version = 1;
+    resp.version = req.version;
     resp.community = snmpCommunity;
     resp.pduType = SnmpMessage::kGetResponse;
     resp.requestId = req.requestId;
@@ -150,7 +168,36 @@ bool Device::HandleSnmp(Port *port, FramePtr frame)
         return true;
     };
 
-    if(equals({ 1, 3, 6, 1, 2, 1, 1, 1, 0 }))
+    if(isSet)
+    {
+        if(equals({ 1, 3, 6, 1, 2, 1, 1, 5, 0 }) &&
+           req.valueType == SnmpMessage::kOctetString)
+        {
+            snmpName = req.stringValue;
+            resp.valueType = SnmpMessage::kOctetString;
+            resp.stringValue = snmpName;
+        }
+        else if(equals({ 1, 3, 6, 1, 2, 1, 1, 4, 0 }) &&
+                req.valueType == SnmpMessage::kOctetString)
+        {
+            snmpContact = req.stringValue;
+            resp.valueType = SnmpMessage::kOctetString;
+            resp.stringValue = snmpContact;
+        }
+        else if(equals({ 1, 3, 6, 1, 2, 1, 1, 6, 0 }) &&
+                req.valueType == SnmpMessage::kOctetString)
+        {
+            snmpLocation = req.stringValue;
+            resp.valueType = SnmpMessage::kOctetString;
+            resp.stringValue = snmpLocation;
+        }
+        else
+        {
+            resp.errorStatus = 2;
+            resp.errorIndex = 1;
+        }
+    }
+    else if(equals({ 1, 3, 6, 1, 2, 1, 1, 1, 0 }))
     {
         resp.valueType = SnmpMessage::kOctetString;
         resp.stringValue = snmpName.empty() ? "yanas net device" : snmpName;
@@ -159,6 +206,16 @@ bool Device::HandleSnmp(Port *port, FramePtr frame)
     {
         resp.valueType = SnmpMessage::kOctetString;
         resp.stringValue = snmpName;
+    }
+    else if(equals({ 1, 3, 6, 1, 2, 1, 1, 4, 0 }))
+    {
+        resp.valueType = SnmpMessage::kOctetString;
+        resp.stringValue = snmpContact;
+    }
+    else if(equals({ 1, 3, 6, 1, 2, 1, 1, 6, 0 }))
+    {
+        resp.valueType = SnmpMessage::kOctetString;
+        resp.stringValue = snmpLocation;
     }
     else if(equals({ 1, 3, 6, 1, 2, 1, 1, 3, 0 }))
     {
@@ -207,5 +264,228 @@ bool Device::HandleSnmp(Port *port, FramePtr frame)
     IpPacket reply(port->ip, ip.srcIp, IpPacket::kUdp, out.ToBytes());
     port->Send(std::make_shared<const EthernetFrame>(
         frame->src, port->mac, EthernetFrame::kIPv4, reply.ToBytes()));
+    return true;
+}
+
+void Device::SnmpProcessPdu(const SnmpMessage &req, SnmpMessage &resp)
+{
+    resp.oid = req.oid;
+    resp.valueType = SnmpMessage::kNull;
+    resp.errorStatus = 0;
+    resp.errorIndex = 0;
+
+    std::vector<uint32_t> oid = req.oid;
+    auto equals = [&](std::initializer_list<uint32_t> list) {
+        if(oid.size() != list.size())
+            return false;
+        return std::equal(list.begin(), list.end(), oid.begin());
+    };
+    auto prefix = [&](std::initializer_list<uint32_t> list, uint32_t &last) {
+        if(oid.size() <= list.size())
+            return false;
+        if(!std::equal(list.begin(), list.end(), oid.begin()))
+            return false;
+        last = oid.back();
+        return true;
+    };
+
+    bool isSet = req.pduType == SnmpMessage::kSetRequest;
+    if(isSet)
+    {
+        if(equals({ 1, 3, 6, 1, 2, 1, 1, 5, 0 }) &&
+           req.valueType == SnmpMessage::kOctetString)
+        {
+            snmpName = req.stringValue;
+            resp.valueType = SnmpMessage::kOctetString;
+            resp.stringValue = snmpName;
+        }
+        else if(equals({ 1, 3, 6, 1, 2, 1, 1, 4, 0 }) &&
+                req.valueType == SnmpMessage::kOctetString)
+        {
+            snmpContact = req.stringValue;
+            resp.valueType = SnmpMessage::kOctetString;
+            resp.stringValue = snmpContact;
+        }
+        else if(equals({ 1, 3, 6, 1, 2, 1, 1, 6, 0 }) &&
+                req.valueType == SnmpMessage::kOctetString)
+        {
+            snmpLocation = req.stringValue;
+            resp.valueType = SnmpMessage::kOctetString;
+            resp.stringValue = snmpLocation;
+        }
+        else
+        {
+            resp.errorStatus = 2;
+            resp.errorIndex = 1;
+        }
+    }
+    else if(equals({ 1, 3, 6, 1, 2, 1, 1, 1, 0 }))
+    {
+        resp.valueType = SnmpMessage::kOctetString;
+        resp.stringValue = snmpName.empty() ? "yanas net device" : snmpName;
+    }
+    else if(equals({ 1, 3, 6, 1, 2, 1, 1, 5, 0 }))
+    {
+        resp.valueType = SnmpMessage::kOctetString;
+        resp.stringValue = snmpName;
+    }
+    else if(equals({ 1, 3, 6, 1, 2, 1, 1, 4, 0 }))
+    {
+        resp.valueType = SnmpMessage::kOctetString;
+        resp.stringValue = snmpContact;
+    }
+    else if(equals({ 1, 3, 6, 1, 2, 1, 1, 6, 0 }))
+    {
+        resp.valueType = SnmpMessage::kOctetString;
+        resp.stringValue = snmpLocation;
+    }
+    else if(equals({ 1, 3, 6, 1, 2, 1, 1, 3, 0 }))
+    {
+        resp.valueType = SnmpMessage::kInteger;
+        resp.intValue = int32_t(clock ? clock->Now() : 0);
+    }
+    else if(equals({ 1, 3, 6, 1, 2, 1, 2, 1, 0 }))
+    {
+        resp.valueType = SnmpMessage::kInteger;
+        resp.intValue = int32_t(portList.size());
+    }
+    else
+    {
+        uint32_t idx = 0;
+        if(prefix({ 1, 3, 6, 1, 2, 1, 2, 2, 1, 2 }, idx) &&
+           idx >= 1 && idx <= portList.size())
+        {
+            resp.valueType = SnmpMessage::kOctetString;
+            resp.stringValue = "port " + std::to_string(idx);
+        }
+        else if(prefix({ 1, 3, 6, 1, 2, 1, 2, 2, 1, 8 }, idx) &&
+                idx >= 1 && idx <= portList.size())
+        {
+            Port *p = portList[idx - 1];
+            resp.valueType = SnmpMessage::kInteger;
+            resp.intValue = (p->link && p->link->enabled) ? 1 : 2;
+        }
+        else if(prefix({ 1, 3, 6, 1, 2, 1, 2, 2, 1, 10 }, idx) &&
+                idx >= 1 && idx <= portList.size())
+        {
+            resp.valueType = SnmpMessage::kInteger;
+            resp.intValue = int32_t(portList[idx - 1]->rx);
+        }
+        else if(prefix({ 1, 3, 6, 1, 2, 1, 2, 2, 1, 16 }, idx) &&
+                idx >= 1 && idx <= portList.size())
+        {
+            resp.valueType = SnmpMessage::kInteger;
+            resp.intValue = int32_t(portList[idx - 1]->tx);
+        }
+    }
+}
+
+bool Device::HandleSnmpV3(Port *port, FramePtr frame, const IpPacket &ip,
+                          const UdpDatagram &udp)
+{
+    SnmpV3Message req;
+    if(!SnmpV3Message::TryFromBytes(udp.payload, req))
+        return true;
+
+    uint64_t now = clock ? clock->Now() : 0;
+    int32_t engineTime = now > snmpV3Start
+        ? int32_t(std::min<uint64_t>(now - snmpV3Start, 0x7FFFFFFFull))
+        : 0;
+
+    auto sendReply = [&](const SnmpV3Message &msg) {
+        UdpDatagram out;
+        out.srcPort = 161;
+        out.dstPort = udp.srcPort;
+        out.payload = msg.ToBytes();
+        IpPacket reply(port->ip, ip.srcIp, IpPacket::kUdp, out.ToBytes());
+        port->Send(std::make_shared<const EthernetFrame>(
+            frame->src, port->mac, EthernetFrame::kIPv4, reply.ToBytes()));
+    };
+
+    if(snmpV3EngineId.empty())
+        snmpV3EngineId = { 0x80, 0x00, 0x00, 0x04, 0x79, 0x61, 0x6E, 0x61 };
+
+    if(req.security.engineId.empty() ||
+       req.security.engineId != snmpV3EngineId)
+    {
+        SnmpV3Message rep;
+        rep.msgId = req.msgId;
+        rep.flags = 0;
+        rep.security.engineId = snmpV3EngineId;
+        rep.security.boots = snmpV3Boots;
+        rep.security.time = engineTime;
+        rep.security.user = req.security.user;
+        rep.contextEngineId = snmpV3EngineId;
+        rep.contextName = req.contextName;
+        rep.pdu.pduType = SnmpV3Message::kReport;
+        rep.pdu.requestId = req.pdu.requestId;
+        SnmpVarbind vb;
+        vb.oid = { 1, 3, 6, 1, 6, 3, 15, 1, 1, 4, 0 };
+        vb.valueType = SnmpMessage::kCounter32;
+        rep.pdu.varbinds = { vb };
+        sendReply(rep);
+        return true;
+    }
+
+    bool auth = (req.flags & SnmpV3Message::kAuthFlag) != 0;
+    bool priv = (req.flags & SnmpV3Message::kPrivFlag) != 0;
+    bool md5 = snmpV3Auth == "md5";
+    std::vector<uint8_t> key;
+    std::vector<uint8_t> privKey;
+    if(priv && !auth)
+        return true;
+    if(auth)
+    {
+        if(snmpV3Auth == "none" || snmpV3Auth.empty() ||
+           req.security.user != snmpV3User)
+            return true;
+        key = SnmpV3Message::LocalizeKey(snmpV3Pass, snmpV3EngineId, md5);
+        if(priv)
+        {
+            if(!snmpV3Priv)
+                return true;
+            privKey = SnmpV3Message::LocalizePrivacyKey(
+                snmpV3Pass, snmpV3EngineId, md5);
+        }
+        SnmpV3Message verified;
+        if(!SnmpV3Message::TryFromBytes(udp.payload, verified, key, md5,
+                                        privKey))
+            return true;
+        req = verified;
+    }
+
+    if(req.pdu.pduType != SnmpMessage::kGetRequest &&
+       req.pdu.pduType != SnmpMessage::kSetRequest)
+        return true;
+
+    SnmpMessage resp;
+    resp.pduType = SnmpMessage::kGetResponse;
+    resp.requestId = req.pdu.requestId;
+    SnmpProcessPdu(req.pdu, resp);
+
+    SnmpV3Message reply;
+    reply.msgId = req.msgId;
+    reply.maxSize = req.maxSize;
+    reply.flags = (auth ? SnmpV3Message::kAuthFlag : 0) |
+                  (priv ? SnmpV3Message::kPrivFlag : 0);
+    reply.security = req.security;
+    reply.security.boots = snmpV3Boots;
+    reply.security.time = engineTime;
+    reply.security.authParams.assign(auth ? 12 : 0, 0);
+    reply.security.privParams = priv ? SaltBytes(snmpV3Salt++)
+                                      : std::vector<uint8_t>{};
+    reply.contextEngineId = req.contextEngineId.empty()
+        ? snmpV3EngineId : req.contextEngineId;
+    reply.contextName = req.contextName;
+    reply.pdu = resp;
+    UdpDatagram out;
+    out.srcPort = 161;
+    out.dstPort = udp.srcPort;
+    std::vector<uint8_t> bytes = reply.ToBytes(
+        auth ? key : std::vector<uint8_t>{}, md5, privKey);
+    out.payload = bytes;
+    IpPacket replyIp(port->ip, ip.srcIp, IpPacket::kUdp, out.ToBytes());
+    port->Send(std::make_shared<const EthernetFrame>(
+        frame->src, port->mac, EthernetFrame::kIPv4, replyIp.ToBytes()));
     return true;
 }

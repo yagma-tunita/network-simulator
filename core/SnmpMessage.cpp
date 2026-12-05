@@ -28,7 +28,7 @@ namespace
         out.insert(out.end(), value.begin(), value.end());
     }
 
-    void AppendInt(std::vector<uint8_t> &out, int32_t v)
+    void AppendIntTag(std::vector<uint8_t> &out, uint8_t tag, int32_t v)
     {
         std::vector<uint8_t> bytes;
         int64_t value = v;
@@ -52,7 +52,12 @@ namespace
             for(int i = 0; i < 4; ++i)
                 bytes.insert(bytes.begin(), uint8_t((v >> (8 * i)) & 0xFF));
         }
-        AppendTLV(out, SnmpMessage::kInteger, bytes);
+        AppendTLV(out, tag, bytes);
+    }
+
+    void AppendInt(std::vector<uint8_t> &out, int32_t v)
+    {
+        AppendIntTag(out, SnmpMessage::kInteger, v);
     }
 
     std::vector<uint8_t> EncodeOid(const std::vector<uint32_t> &oid)
@@ -176,40 +181,66 @@ namespace
     }
 }
 
+std::vector<uint8_t> SnmpMessage::PduToBytes() const
+{
+    std::vector<SnmpVarbind> list = varbinds;
+    if(list.empty())
+    {
+        SnmpVarbind vb;
+        vb.oid = oid;
+        vb.valueType = valueType;
+        vb.intValue = intValue;
+        vb.stringValue = stringValue;
+        list.push_back(vb);
+    }
+
+    std::vector<uint8_t> varbindsEnc;
+    for(const SnmpVarbind &vb : list)
+    {
+        std::vector<uint8_t> varbind;
+        AppendTLV(varbind, 0x06, EncodeOid(vb.oid));
+        switch(vb.valueType)
+        {
+        case kInteger:
+        case kTimeTicks:
+        case kCounter32:
+        case kGauge32:
+            AppendIntTag(varbind, vb.valueType, vb.intValue);
+            break;
+        case kOctetString:
+            AppendTLV(varbind, kOctetString,
+                      std::vector<uint8_t>(vb.stringValue.begin(),
+                                           vb.stringValue.end()));
+            break;
+        case kOid:
+            AppendTLV(varbind, kOid, EncodeOid(vb.oidValue));
+            break;
+        default:
+            AppendTLV(varbind, kNull, {});
+            break;
+        }
+        AppendTLV(varbindsEnc, 0x30, varbind);
+    }
+
+    std::vector<uint8_t> pduBody;
+    AppendInt(pduBody, requestId);
+    AppendInt(pduBody, errorStatus);
+    AppendInt(pduBody, errorIndex);
+    AppendTLV(pduBody, 0x30, varbindsEnc);
+
+    std::vector<uint8_t> out;
+    AppendTLV(out, pduType, pduBody);
+    return out;
+}
+
 std::vector<uint8_t> SnmpMessage::ToBytes() const
 {
-    std::vector<uint8_t> varbind;
-    AppendTLV(varbind, 0x06, EncodeOid(oid));
-    if(valueType == kInteger)
-    {
-        std::vector<uint8_t> value;
-        AppendInt(value, intValue);
-        varbind.insert(varbind.end(), value.begin(), value.end());
-    }
-    else if(valueType == kOctetString)
-    {
-        AppendTLV(varbind, kOctetString,
-                  std::vector<uint8_t>(stringValue.begin(), stringValue.end()));
-    }
-    else
-    {
-        AppendTLV(varbind, kNull, {});
-    }
-
-    std::vector<uint8_t> varbinds;
-    AppendTLV(varbinds, 0x30, varbind);
-
-    std::vector<uint8_t> pdu;
-    AppendInt(pdu, requestId);
-    AppendInt(pdu, errorStatus);
-    AppendInt(pdu, errorIndex);
-    AppendTLV(pdu, 0x30, varbinds);
-
     std::vector<uint8_t> body;
     AppendInt(body, version);
     AppendTLV(body, kOctetString,
               std::vector<uint8_t>(community.begin(), community.end()));
-    AppendTLV(body, pduType, pdu);
+    std::vector<uint8_t> pdu = PduToBytes();
+    body.insert(body.end(), pdu.begin(), pdu.end());
 
     std::vector<uint8_t> out;
     AppendTLV(out, 0x30, body);
@@ -232,7 +263,10 @@ bool SnmpMessage::TryFromBytes(const std::vector<uint8_t> &buf, SnmpMessage &out
         return false;
     std::string community(buf.begin() + std::ptrdiff_t(start),
                           buf.begin() + std::ptrdiff_t(start + len));
-    if(cur >= end || (buf[cur] != kGetRequest && buf[cur] != kGetResponse))
+    if(cur >= end ||
+       (buf[cur] != kGetRequest && buf[cur] != kGetNextRequest &&
+        buf[cur] != kGetResponse && buf[cur] != kSetRequest &&
+        buf[cur] != kInform && buf[cur] != kTrapV2))
         return false;
     uint8_t pduType = buf[cur++];
     if(!ReadLength(buf, cur, len) || cur + len > end)
@@ -255,40 +289,62 @@ bool SnmpMessage::TryFromBytes(const std::vector<uint8_t> &buf, SnmpMessage &out
         return false;
     std::size_t listEnd = listStart + listLen;
     std::size_t listCur = listStart;
-    std::size_t vbStart = 0, vbLen = 0;
-    if(!ReadTLV(buf, listCur, 0x30, vbStart, vbLen))
-        return false;
-    std::size_t vbEnd = vbStart + vbLen;
-    std::size_t vbCur = vbStart;
 
-    std::size_t oidStart = 0, oidLen = 0;
-    if(!ReadTLV(buf, vbCur, 0x06, oidStart, oidLen))
-        return false;
-    std::vector<uint32_t> oid;
-    if(!DecodeOid(buf, oidStart, oidLen, oid))
-        return false;
+    std::vector<SnmpVarbind> parsed;
+    while(listCur < listEnd)
+    {
+        std::size_t vbStart = 0, vbLen = 0;
+        if(!ReadTLV(buf, listCur, 0x30, vbStart, vbLen))
+            return false;
+        std::size_t vbEnd = vbStart + vbLen;
+        std::size_t vbCur = vbStart;
 
-    uint8_t valueType = buf[vbCur];
-    std::size_t valueStart = 0, valueLen = 0;
-    if(valueType == kNull)
-    {
-        if(!ReadTLV(buf, vbCur, kNull, valueStart, valueLen))
+        std::size_t oidStart = 0, oidLen = 0;
+        if(!ReadTLV(buf, vbCur, 0x06, oidStart, oidLen))
             return false;
-    }
-    else if(valueType == kInteger)
-    {
-        if(!ReadTLV(buf, vbCur, kInteger, valueStart, valueLen))
+        SnmpVarbind vb;
+        if(!DecodeOid(buf, oidStart, oidLen, vb.oid))
             return false;
-    }
-    else if(valueType == kOctetString)
-    {
-        if(!ReadTLV(buf, vbCur, kOctetString, valueStart, valueLen))
+
+        if(vbCur >= vbEnd)
             return false;
+        vb.valueType = buf[vbCur];
+        std::size_t valueStart = 0, valueLen = 0;
+        switch(vb.valueType)
+        {
+        case kNull:
+            if(!ReadTLV(buf, vbCur, kNull, valueStart, valueLen))
+                return false;
+            break;
+        case kInteger:
+        case kTimeTicks:
+        case kCounter32:
+        case kGauge32:
+            if(!ReadTLV(buf, vbCur, vb.valueType, valueStart, valueLen))
+                return false;
+            if(!ReadInt(buf, valueStart, valueLen, vb.intValue))
+                return false;
+            break;
+        case kOctetString:
+            if(!ReadTLV(buf, vbCur, kOctetString, valueStart, valueLen))
+                return false;
+            vb.stringValue.assign(
+                buf.begin() + std::ptrdiff_t(valueStart),
+                buf.begin() + std::ptrdiff_t(valueStart + valueLen));
+            break;
+        case kOid:
+            if(!ReadTLV(buf, vbCur, kOid, valueStart, valueLen))
+                return false;
+            if(!DecodeOid(buf, valueStart, valueLen, vb.oidValue))
+                return false;
+            break;
+        default:
+            return false;
+        }
+        if(vbCur > vbEnd || listCur > listEnd || cur > pduEnd)
+            return false;
+        parsed.push_back(vb);
     }
-    else
-        return false;
-    if(vbCur > vbEnd || listCur > listEnd || cur > pduEnd)
-        return false;
 
     out = SnmpMessage();
     out.version = version;
@@ -297,18 +353,111 @@ bool SnmpMessage::TryFromBytes(const std::vector<uint8_t> &buf, SnmpMessage &out
     out.requestId = requestId;
     out.errorStatus = errorStatus;
     out.errorIndex = errorIndex;
-    out.oid = oid;
-    out.valueType = valueType;
-    if(valueType == kInteger)
+    out.varbinds = parsed;
+    if(!parsed.empty())
     {
-        int32_t v = 0;
-        if(!ReadInt(buf, valueStart, valueLen, v))
-            return false;
-        out.intValue = v;
+        out.oid = parsed[0].oid;
+        out.valueType = parsed[0].valueType;
+        out.intValue = parsed[0].intValue;
+        out.stringValue = parsed[0].stringValue;
     }
-    else if(valueType == kOctetString)
-        out.stringValue.assign(buf.begin() + std::ptrdiff_t(valueStart),
-                               buf.begin() + std::ptrdiff_t(valueStart + valueLen));
+    return true;
+}
+
+bool SnmpMessage::PduFromBytes(const std::vector<uint8_t> &buf, SnmpMessage &out)
+{
+    std::size_t off = 0, start = 0, len = 0;
+    if(off >= buf.size())
+        return false;
+    uint8_t pduType = buf[off++];
+    if(!ReadLength(buf, off, len) || off + len > buf.size())
+        return false;
+    std::size_t pduEnd = off + len;
+    std::size_t cur = off;
+
+    int32_t requestId = 0, errorStatus = 0, errorIndex = 0;
+    if(!ReadTLV(buf, cur, kInteger, start, len) ||
+       !ReadInt(buf, start, len, requestId))
+        return false;
+    if(!ReadTLV(buf, cur, kInteger, start, len) ||
+       !ReadInt(buf, start, len, errorStatus))
+        return false;
+    if(!ReadTLV(buf, cur, kInteger, start, len) ||
+       !ReadInt(buf, start, len, errorIndex))
+        return false;
+
+    std::size_t listStart = 0, listLen = 0;
+    if(!ReadTLV(buf, cur, 0x30, listStart, listLen))
+        return false;
+    std::size_t listEnd = listStart + listLen;
+    std::size_t listCur = listStart;
+
+    std::vector<SnmpVarbind> parsed;
+    while(listCur < listEnd)
+    {
+        std::size_t vbStart = 0, vbLen = 0;
+        if(!ReadTLV(buf, listCur, 0x30, vbStart, vbLen))
+            return false;
+        std::size_t vbEnd = vbStart + vbLen;
+        std::size_t vbCur = vbStart;
+
+        std::size_t oidStart = 0, oidLen = 0;
+        if(!ReadTLV(buf, vbCur, 0x06, oidStart, oidLen))
+            return false;
+        SnmpVarbind vb;
+        if(!DecodeOid(buf, oidStart, oidLen, vb.oid))
+            return false;
+        if(vbCur >= vbEnd)
+            return false;
+        vb.valueType = buf[vbCur];
+        std::size_t valueStart = 0, valueLen = 0;
+        switch(vb.valueType)
+        {
+        case kNull:
+            if(!ReadTLV(buf, vbCur, kNull, valueStart, valueLen))
+                return false;
+            break;
+        case kInteger:
+        case kTimeTicks:
+        case kCounter32:
+        case kGauge32:
+            if(!ReadTLV(buf, vbCur, vb.valueType, valueStart, valueLen) ||
+               !ReadInt(buf, valueStart, valueLen, vb.intValue))
+                return false;
+            break;
+        case kOctetString:
+            if(!ReadTLV(buf, vbCur, kOctetString, valueStart, valueLen))
+                return false;
+            vb.stringValue.assign(
+                buf.begin() + std::ptrdiff_t(valueStart),
+                buf.begin() + std::ptrdiff_t(valueStart + valueLen));
+            break;
+        case kOid:
+            if(!ReadTLV(buf, vbCur, kOid, valueStart, valueLen) ||
+               !DecodeOid(buf, valueStart, valueLen, vb.oidValue))
+                return false;
+            break;
+        default:
+            return false;
+        }
+        if(vbCur > vbEnd || listCur > listEnd || cur > pduEnd)
+            return false;
+        parsed.push_back(vb);
+    }
+
+    out = SnmpMessage();
+    out.pduType = pduType;
+    out.requestId = requestId;
+    out.errorStatus = errorStatus;
+    out.errorIndex = errorIndex;
+    out.varbinds = parsed;
+    if(!parsed.empty())
+    {
+        out.oid = parsed[0].oid;
+        out.valueType = parsed[0].valueType;
+        out.intValue = parsed[0].intValue;
+        out.stringValue = parsed[0].stringValue;
+    }
     return true;
 }
 

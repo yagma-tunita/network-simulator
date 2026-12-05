@@ -1,0 +1,15 @@
+add-device PD-SRV end
+add-device PD-CLI end
+add-port PD-SRV aa:bb:cc:00:00:01
+add-port PD-CLI aa:bb:cc:00:00:02
+set-ip6 PD-SRV:0 2001:db8:200::1/64
+set-ip6 PD-CLI:0 2001:db8:200::2/64
+connect PD-SRV:0 PD-CLI:0
+dhcp6-pd-server PD-SRV on 2001:db8:100:: 56 10
+save tests/netsim_dhcp6pd_saved.yn
+new
+load tests/netsim_dhcp6pd_saved.yn
+dhcp6-pd-client PD-CLI 0
+run 100
+dhcp6-pd-status PD-SRV
+dhcp6-pd-status PD-CLI

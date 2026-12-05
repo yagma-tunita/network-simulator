@@ -1,0 +1,1 @@
+neighbor 2.2.2.2 2001:db8:512::2 state=Full

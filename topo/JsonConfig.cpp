@@ -381,7 +381,16 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         if(!first) out << ",";
         first = false;
         out << "{\"device\":" << Quote(kv.first)
-            << ",\"community\":" << Quote(kv.second->snmpCommunity) << "}";
+            << ",\"community\":" << Quote(kv.second->snmpCommunity)
+            << ",\"name\":" << Quote(kv.second->snmpName)
+            << ",\"contact\":" << Quote(kv.second->snmpContact)
+            << ",\"location\":" << Quote(kv.second->snmpLocation);
+        if(kv.second->snmpV3Enabled)
+            out << ",\"v3user\":" << Quote(kv.second->snmpV3User)
+                << ",\"v3auth\":" << Quote(kv.second->snmpV3Auth)
+                << ",\"v3pass\":" << Quote(kv.second->snmpV3Pass)
+                << ",\"v3priv\":" << (kv.second->snmpV3Priv ? "true" : "false");
+        out << "}";
     }
     out << "],\n";
 
@@ -553,6 +562,30 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     }
     out << "],\n";
 
+    out << "  \"ospf6Auth\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r)
+            continue;
+        for(const auto &av : r->ospf6AuthCfg)
+        {
+            auto pit = pmap.find(av.first);
+            if(pit == pmap.end())
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"port\":" << Quote(pit->second.first + ":" +
+                                         std::to_string(pit->second.second))
+                << ",\"alg\":" << Quote(av.second.alg)
+                << ",\"key\":" << Quote(av.second.key)
+                << ",\"spi\":" << av.second.spi << "}";
+        }
+    }
+    out << "],\n";
+
     out << "  \"ospf6Externals\": [";
     first = true;
     for(const auto &kv : topo.devices)
@@ -580,6 +613,30 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         if(!r)
             continue;
         for(const VrrpGroup &g : r->vrrpGroups)
+        {
+            auto pit = pmap.find(g.port);
+            if(pit == pmap.end())
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"port\":" << Quote(pit->second.first + ":" +
+                                         std::to_string(pit->second.second))
+                << ",\"vrid\":" << int(g.vrid)
+                << ",\"vip\":" << Quote(g.vip.ToString())
+                << ",\"priority\":" << int(g.priority) << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"vrrp6\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r)
+            continue;
+        for(const Vrrp6Group &g : r->vrrp6Groups)
         {
             auto pit = pmap.find(g.port);
             if(pit == pmap.end())
@@ -1088,6 +1145,53 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     }
     out << "],\n";
 
+    out << "  \"mroute6\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r) continue;
+        for(const auto &mv : r->mroutes6)
+        {
+            auto inIt = pmap.find(mv.second.in);
+            if(inIt == pmap.end())
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"group\":" << Quote(mv.first.ToString())
+                << ",\"in\":" << Quote(inIt->second.first + ":" +
+                                       std::to_string(inIt->second.second))
+                << ",\"out\":[";
+            bool of = true;
+            for(Port *p : mv.second.out)
+            {
+                auto pit = pmap.find(p);
+                if(pit == pmap.end())
+                    continue;
+                if(!of) out << ",";
+                of = false;
+                out << Quote(pit->second.first + ":" +
+                             std::to_string(pit->second.second));
+            }
+            out << "]}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"pim\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r || !r->pimEnabled) continue;
+        if(!first) out << ",";
+        first = false;
+        out << "{\"router\":" << Quote(kv.first)
+            << ",\"rp\":" << Quote(r->pimRp.ToString()) << "}";
+    }
+    out << "],\n";
+
     out << "  \"vrfs\": [";
     first = true;
     for(const auto &kv : topo.devices)
@@ -1306,6 +1410,21 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     }
     out << "],\n";
 
+    out << "  \"dhcp6pd\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const EndDevice *e = dynamic_cast<const EndDevice *>(kv.second.get());
+        if(!e || !e->dhcp6PdServerEnabled) continue;
+        if(!first) out << ",";
+        first = false;
+        out << "{\"device\":" << Quote(kv.first)
+            << ",\"base\":" << Quote(e->dhcp6PdPoolStart.ToString())
+            << ",\"length\":" << int(e->dhcp6PdLength)
+            << ",\"count\":" << e->dhcp6PdCount << "}";
+    }
+    out << "],\n";
+
     out << "  \"acl\": [";
     first = true;
     for(const auto &kv : topo.devices)
@@ -1484,6 +1603,25 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
             cmds.push_back(cmd);
         }
 
+    const JVal *mroute6 = root.Get("mroute6");
+    if(mroute6 && mroute6->type == JVal::Arr)
+        for(const auto &m : mroute6->arr)
+        {
+            std::string cmd = "mroute6 " + m.S("router") + " " +
+                              m.S("group") + " " + m.S("in");
+            const JVal *outs = m.Get("out");
+            if(outs && outs->type == JVal::Arr)
+                for(const auto &o : outs->arr)
+                    if(o.type == JVal::Str)
+                        cmd += " " + o.str;
+            cmds.push_back(cmd);
+        }
+
+    const JVal *pim = root.Get("pim");
+    if(pim && pim->type == JVal::Arr)
+        for(const auto &p : pim->arr)
+            cmds.push_back("pim " + p.S("router") + " on " + p.S("rp"));
+
     const JVal *vrfs = root.Get("vrfs");
     if(vrfs && vrfs->type == JVal::Arr)
         for(const auto &v : vrfs->arr)
@@ -1554,6 +1692,13 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
             cmds.push_back(cmd);
         }
 
+    const JVal *dhcp6pd = root.Get("dhcp6pd");
+    if(dhcp6pd && dhcp6pd->type == JVal::Arr)
+        for(const auto &d : dhcp6pd->arr)
+            cmds.push_back("dhcp6-pd-server " + d.S("device") + " on " +
+                           d.S("base") + " " + Int(d.N("length", 56)) +
+                           " " + Int(d.N("count", 254)));
+
     const JVal *acls = root.Get("acl");
     if(acls && acls->type == JVal::Arr)
         for(const auto &a : acls->arr)
@@ -1608,8 +1753,36 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
     const JVal *snmp = root.Get("snmp");
     if(snmp && snmp->type == JVal::Arr)
         for(const auto &s : snmp->arr)
-            cmds.push_back("snmp " + s.S("device") + " on " +
-                           s.S("community"));
+        {
+            std::string community = s.S("community");
+            if(!community.empty())
+                cmds.push_back("snmp " + s.S("device") + " on " +
+                               community);
+            std::string name = s.S("name");
+            if(!name.empty())
+                cmds.push_back("snmp-name " + s.S("device") + " " + name);
+            std::string contact = s.S("contact");
+            if(!contact.empty())
+                cmds.push_back("snmp-contact " + s.S("device") + " " +
+                               contact);
+            std::string location = s.S("location");
+            if(!location.empty())
+                cmds.push_back("snmp-location " + s.S("device") + " " +
+                               location);
+            std::string v3user = s.S("v3user");
+            if(!v3user.empty())
+            {
+                std::string v3auth = s.S("v3auth", "none");
+                std::string cmd = "snmp-v3 " + s.S("device") + " on " +
+                                  v3user + " " + v3auth;
+                std::string v3pass = s.S("v3pass");
+                if(v3auth != "none")
+                    cmd += " " + (v3pass.empty() ? "-" : v3pass);
+                if(v3auth != "none" && s.B("v3priv", false))
+                    cmd += " priv";
+                cmds.push_back(cmd);
+            }
+        }
 
     const JVal *ra = root.Get("ra");
     if(ra && ra->type == JVal::Arr)
@@ -1674,6 +1847,18 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
                            v.S("area") + " " + v.S("id") + " " +
                            v.S("ip"));
 
+    const JVal *ospf6Auth = root.Get("ospf6Auth");
+    if(ospf6Auth && ospf6Auth->type == JVal::Arr)
+        for(const auto &v : ospf6Auth->arr)
+        {
+            std::string cmd = "ospf6-auth " + v.S("router") + " " +
+                              v.S("port") + " " + v.S("alg", "none");
+            if(v.S("alg", "none") != "none")
+                cmd += " " + v.S("key") + " " +
+                       Int(v.N("spi", 1));
+            cmds.push_back(cmd);
+        }
+
     const JVal *ospf6Externals = root.Get("ospf6Externals");
     if(ospf6Externals && ospf6Externals->type == JVal::Arr)
         for(const auto &v : ospf6Externals->arr)
@@ -1690,6 +1875,13 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
     if(vrrp && vrrp->type == JVal::Arr)
         for(const auto &v : vrrp->arr)
             cmds.push_back("vrrp " + v.S("router") + " " + v.S("port") + " " +
+                           Int(v.N("vrid")) + " " + v.S("vip") + " " +
+                           Int(v.N("priority", 100)));
+
+    const JVal *vrrp6 = root.Get("vrrp6");
+    if(vrrp6 && vrrp6->type == JVal::Arr)
+        for(const auto &v : vrrp6->arr)
+            cmds.push_back("vrrp6 " + v.S("router") + " " + v.S("port") + " " +
                            Int(v.N("vrid")) + " " + v.S("vip") + " " +
                            Int(v.N("priority", 100)));
 

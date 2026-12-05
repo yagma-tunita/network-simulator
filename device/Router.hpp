@@ -163,6 +163,28 @@ struct Mroute
     std::vector<Port *> out;
 };
 
+struct PimMessage;
+
+struct Mroute6
+{
+    Port *in = nullptr;
+    std::vector<Port *> out;
+};
+
+struct Vrrp6Group
+{
+    enum State : uint8_t { Init = 0, Backup = 1, Master = 2 };
+
+    Port *port = nullptr;
+    uint8_t vrid = 0;
+    Ipv6 vip;
+    uint8_t priority = 100;
+    uint8_t state = Init;
+    uint64_t masterDownUntil = 0;
+    uint64_t nextAdvert = 0;
+    Ipv6 masterIp;
+};
+
 struct VrrpGroup
 {
     enum State : uint8_t { Init = 0, Backup = 1, Master = 2 };
@@ -437,6 +459,13 @@ struct Router : Device
         bool type2 = true;
     };
 
+    struct Ospf6Auth
+    {
+        std::string alg;
+        std::string key;
+        uint32_t spi = 1;
+    };
+
     using Ospf6Key = std::tuple<uint16_t, uint32_t, uint32_t>;
 
     bool ospf6Enabled = false;
@@ -456,6 +485,9 @@ struct Router : Device
     std::map<Port *, std::map<Ospf6Key, Ospf6Lsa>> ospf6LinkLsdb;
     std::vector<Ospf6Interface> ospf6Ifaces;
     std::vector<Ospf6External> ospf6Externals;
+    std::map<Port *, Ospf6Auth> ospf6AuthCfg;
+    std::map<Port *, uint32_t> ospf6AuthSeq;
+    std::map<Port *, uint32_t> ospf6AuthSeqIn;
     bool ospf6DefaultOriginate = false;
     uint32_t ospf6DefaultMetric = 20;
     bool ospf6DefaultType2 = true;
@@ -487,6 +519,16 @@ struct Router : Device
     std::map<Ipv4, bool> bgpRrClients;
     std::vector<PbrRule> pbrRules;
     std::map<Ipv4, Mroute> mroutes;
+    bool pimEnabled = false;
+    Ipv4 pimRp;
+    std::map<Ipv4, std::set<Port *>> pimOutPorts;
+    std::set<std::pair<Ipv4, Ipv4>> pimJoined;
+    std::set<Ipv4> pimNeighbors;
+    uint64_t pimRegisters = 0;
+    uint64_t pimRegisterRx = 0;
+    uint64_t pimJoins = 0;
+    uint64_t pimPrunes = 0;
+    std::map<Ipv6, Mroute6> mroutes6;
     std::map<Port *, QosQueue> qosQueues;
     bool qosEventPending = false;
     uint64_t qosGen = 0;
@@ -517,6 +559,8 @@ struct Router : Device
     std::list<BgpSession> bgpSessions;
     std::vector<VrrpGroup> vrrpGroups;
     uint64_t vrrpGen = 0;
+    std::vector<Vrrp6Group> vrrp6Groups;
+    uint64_t vrrp6Gen = 0;
     std::map<Port *, bool> raEnabled;
     uint64_t raGen = 0;
     void BgpStart();
@@ -571,6 +615,14 @@ struct Router : Device
     void ApplyNatEgress(Port *ingress, Port *egress, IpPacket &pkt);
     uint16_t AllocNatPort(uint8_t proto, const Ipv4 &outsideIp);
     void SetDhcpRelay(Port *port, bool on, const Ipv4 &server);
+    void SetPim(bool on, const Ipv4 &rp);
+    bool PimIsRp() const;
+    void SendPim(const Ipv4 &dst, const PimMessage &msg, uint8_t ttl = 1);
+    void SendPimJoinUpstream(const Ipv4 &group);
+    void SendPimPruneUpstream(const Ipv4 &group);
+    void SendPimRegister(const IpPacket &pkt);
+    void HandlePim(Port *ingress, const IpPacket &pkt, const Mac &srcMac);
+    void HandlePimIgmp(Port *ingress, const IpPacket &pkt);
     void SetEcnMark(Port *port, bool on) { ecnMark[port] = on; }
     void HandleDhcpRelay(Port *ingress, const IpPacket &pkt,
                          const UdpDatagram &dgram);
@@ -589,6 +641,13 @@ struct Router : Device
     void SendVrrpGratuitous(VrrpGroup &g);
     void HandleVrrp(Port *ingress, const IpPacket &pkt, const Mac &srcMac);
     VrrpGroup *VrrpMasterOnPort(Port *port, const Ipv4 &vip);
+    Vrrp6Group *Vrrp6MasterOnPort(Port *port, const Ipv6 &vip);
+    void StartVrrp6();
+    void Vrrp6Tick(uint64_t gen);
+    void SendVrrp6Advert(Vrrp6Group &g);
+    void SendVrrp6Gratuitous(Vrrp6Group &g);
+    void HandleVrrp6(Port *ingress, const Ipv6Packet &pkt, const Mac &srcMac);
+    static Mac Vrrp6VirtualMac(uint8_t vrid);
     static Mac VrrpVirtualMac(uint8_t vrid);
     void OnLinkUp(Port *port) override;
     void OnLinkDown(Port *port) override;
@@ -661,6 +720,9 @@ struct Router : Device
     void Ospf6Send(Ospf6Interface &ifc, const Ospf6Packet &pkt);
     void Ospf6SendVirtual(Ospf6Interface &ifc, const Ospf6Packet &pkt);
     void Ospf6SendPacket(Port *egress, const Ospf6Packet &pkt);
+    std::vector<uint8_t> Ospf6WrapAuth(Port *egress, const Ipv6 &dst,
+                                       const std::vector<uint8_t> &payload,
+                                       uint8_t &nextHeader);
     void HandleOspf6(Port *ingress, const Ipv6Packet &pkt, const Mac &srcMac);
     Ospf6Interface *Ospf6FindVirtual(Port *ingress, const Ospf6Packet &pkt);
     void Ospf6HandleHello(Ospf6Interface &ifc, Port *ingress,

@@ -6,6 +6,7 @@
 #include "../core/UdpDatagram.hpp"
 #include "../core/TcpSegment.hpp"
 #include "../core/RipMessage.hpp"
+#include "../core/IpsecAh.hpp"
 #include "../engine/Clock.hpp"
 #include "../engine/Scheduler.hpp"
 #include "../engine/Event.hpp"
@@ -46,6 +47,12 @@ namespace
                    uint8_t((ip.value >> 16) & 0x7F),
                    uint8_t((ip.value >> 8) & 0xFF),
                    uint8_t(ip.value & 0xFF));
+    }
+
+    Mac Ipv6MulticastMac(const Ipv6 &ip)
+    {
+        return Mac(0x33, 0x33, ip.bytes[12], ip.bytes[13],
+                   ip.bytes[14], ip.bytes[15]);
     }
 
 
@@ -1061,6 +1068,17 @@ void Router::OnFrame(Port *port, FramePtr frame)
             return;
     }
 
+    if(pimEnabled && pkt.protocol == IpPacket::kPim)
+    {
+        HandlePim(port, pkt, frame->src);
+        return;
+    }
+    if(pimEnabled && pkt.protocol == IpPacket::kIgmp)
+    {
+        HandlePimIgmp(port, pkt);
+        return;
+    }
+
     if(!AclAllows(aclIn, pkt))
     {
         port->CountDrop(DropReason::Acl);
@@ -1071,6 +1089,41 @@ void Router::OnFrame(Port *port, FramePtr frame)
 
     if((pkt.dstIp.value & 0xF0000000u) == 0xE0000000u)
     {
+        bool pimForwarded = false;
+        if(pimEnabled)
+        {
+            auto pit = pimOutPorts.find(pkt.dstIp);
+            if(pit != pimOutPorts.end() && !pit->second.empty())
+            {
+                if(pkt.ttl <= 1)
+                {
+                    port->CountDrop(DropReason::Ttl);
+                    return;
+                }
+                pkt.DecTtl();
+                Mac mac = Ipv4MulticastMac(pkt.dstIp);
+                for(Port *out : pit->second)
+                    if(out && out != port)
+                        out->Send(std::make_shared<const EthernetFrame>(
+                            mac, out->mac, EthernetFrame::kIPv4,
+                            pkt.ToBytes()));
+                pimForwarded = true;
+            }
+
+            if(!PimIsRp())
+            {
+                const Route *sr = FindRoute(pkt.srcIp);
+                if(sr && sr->direct && PortForNextHop(pkt.srcIp) == port)
+                {
+                    SendPimRegister(pkt);
+                    if(!pimForwarded)
+                        return;
+                }
+            }
+        }
+        if(pimForwarded)
+            return;
+
         auto mit = mroutes.find(pkt.dstIp);
         if(mit == mroutes.end() || mit->second.in != port)
         {
@@ -1346,9 +1399,69 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
         return;
     }
 
+    if(pkt.dstIp.bytes[0] == 0xFF)
+    {
+        auto mit = mroutes6.find(pkt.dstIp);
+        if(mit != mroutes6.end())
+        {
+            if(mit->second.in != port)
+            {
+                port->CountDrop(DropReason::NoRoute);
+                return;
+            }
+            if(pkt.hopLimit <= 1)
+            {
+                port->CountDrop(DropReason::Ttl);
+                return;
+            }
+            --pkt.hopLimit;
+            Mac mac = Ipv6MulticastMac(pkt.dstIp);
+            for(Port *out : mit->second.out)
+                if(out && out != port)
+                    out->Send(std::make_shared<const EthernetFrame>(
+                        mac, out->mac, EthernetFrame::kIPv6, pkt.ToBytes()));
+            return;
+        }
+    }
+
+    if(pkt.nextHeader == IpsecAh::kNextHeader)
+    {
+        auto ait = ospf6AuthCfg.find(port);
+        if(ait == ospf6AuthCfg.end() || ait->second.alg.empty() ||
+           ait->second.alg == "none")
+            return;
+        IpsecAh ah;
+        if(!IpsecAh::TryFromBytes(pkt.payload, pkt.srcIp, pkt.dstIp,
+                                  ait->second.alg, ait->second.key, ah))
+        {
+            port->CountDrop(DropReason::Acl);
+            return;
+        }
+        if(ah.nextHeader == 89)
+        {
+            uint32_t &lastSeq = ospf6AuthSeqIn[port];
+            if(ah.seq != 0 && ah.seq <= lastSeq)
+            {
+                port->CountDrop(DropReason::Acl);
+                return;
+            }
+            lastSeq = ah.seq;
+            Ipv6Packet inner = pkt;
+            inner.nextHeader = 89;
+            inner.payload = ah.payload;
+            HandleOspf6(port, inner, frame->src);
+        }
+        return;
+    }
+
     if(pkt.nextHeader == 89)
     {
         HandleOspf6(port, pkt, frame->src);
+        return;
+    }
+    if(pkt.nextHeader == 112)
+    {
+        HandleVrrp6(port, pkt, frame->src);
         return;
     }
 
@@ -1379,7 +1492,18 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
                     break;
                 }
             if(!targetPort)
+            {
+                Vrrp6Group *g = Vrrp6MasterOnPort(port, msg.target);
+                if(!g)
+                    return;
+                Icmpv6Message gna;
+                gna.type = Icmpv6Message::kNeighborAdvert;
+                gna.ndFlags = 0x60000000u;
+                gna.target = msg.target;
+                gna.options = NdpLinkLayerOption(2, Vrrp6VirtualMac(g->vrid));
+                SendIcmp6(port, msg.target, pkt.srcIp, frame->src, gna);
                 return;
+            }
             Icmpv6Message na;
             na.type = Icmpv6Message::kNeighborAdvert;
             na.ndFlags = 0x60000000u;
@@ -1409,6 +1533,15 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
             rep.type = Icmpv6Message::kEchoReply;
             SendIcmp6(targetPort, pkt.dstIp, pkt.srcIp, frame->src, rep);
         }
+        return;
+    }
+
+    if(msg.type == Icmpv6Message::kEchoRequest &&
+       Vrrp6MasterOnPort(port, pkt.dstIp))
+    {
+        Icmpv6Message rep = msg;
+        rep.type = Icmpv6Message::kEchoReply;
+        SendIcmp6(port, pkt.dstIp, pkt.srcIp, frame->src, rep);
         return;
     }
 

@@ -262,6 +262,10 @@ namespace
             { "pbr-status", "pbr-status <router>" },
             { "mroute", "mroute <router> <group> <in-dev:idx> <out-dev:idx...> | clear" },
             { "mroute-status", "mroute-status <router>" },
+            { "mroute6", "mroute6 <router> <group6> <in-dev:idx> <out-dev:idx...> | clear" },
+            { "mroute6-status", "mroute6-status <router>" },
+            { "pim", "pim <router> on <rp-ip> | off" },
+            { "pim-status", "pim-status <router>" },
             { "vrf", "vrf <router> create <name> | vrf <router> <dev:idx> <name|default>" },
             { "vrf-route", "vrf-route <router> <vrf> <dst/p> <next-hop>" },
             { "vrf-status", "vrf-status <router>" },
@@ -276,12 +280,24 @@ namespace
             { "lldp-table", "lldp-table <device>" },
             { "snmp", "snmp <device> on <community>|off" },
             { "snmp-status", "snmp-status <device>" },
+            { "snmp-name", "snmp-name <device> <text...>" },
+            { "snmp-contact", "snmp-contact <device> <text...>" },
+            { "snmp-location", "snmp-location <device> <text...>" },
             { "snmp-get", "snmp-get <host> <agent-ip> <community> <oid>" },
+            { "snmp-set", "snmp-set <host> <agent-ip> <community> <oid> <value...>" },
+            { "snmp-trap", "snmp-trap <host> <manager-ip> <community> <trap-oid>" },
+            { "snmp-v3", "snmp-v3 <device> on <user> <none|md5|sha1> [password] [priv] | off" },
+            { "snmp-v3-status", "snmp-v3-status <device>" },
+            { "snmp-get3", "snmp-get3 <host> <agent-ip> <user> <none|md5|sha1> <password|-> <oid> [priv]" },
+            { "snmp-set3", "snmp-set3 <host> <agent-ip> <user> <none|md5|sha1> <password|-> <oid> <value...>" },
+            { "snmp-set3p", "snmp-set3p <host> <agent-ip> <user> <md5|sha1> <password> <oid> <value...>" },
             { "ra", "ra <router> <dev:idx> on|off" },
             { "ra-status", "ra-status <router>" },
             { "slaac", "slaac <device> <dev:idx> on|off" },
-            { "vrrp", "vrrp <router> <dev:idx> <vrid> <virtual-ip> [priority] | <dev:idx> off | clear" },
-            { "vrrp-status", "vrrp-status <router>" },
+{ "vrrp", "vrrp <router> <dev:idx> <vrid> <virtual-ip> [priority] | <dev:idx> off | clear" },
+{ "vrrp-status", "vrrp-status <router>" },
+{ "vrrp6", "vrrp6 <router> <dev:idx> <vrid> <virtual-ip6> [priority] | <dev:idx> off | clear" },
+{ "vrrp6-status", "vrrp6-status <router>" },
             { "lacp", "lacp <switch> <dev:idx> <key> [active|passive] | <dev:idx> off | clear" },
             { "lacp-status", "lacp-status <switch>" },
             { "port-security", "port-security <switch> <dev:idx> max <count> [shutdown|drop] | <dev:idx> off | clear" },
@@ -313,6 +329,12 @@ namespace
             { "igmp-leave", "igmp-leave <device> <group>" },
             { "igmp-snooping", "igmp-snooping <switch> on|off" },
             { "igmp-status", "igmp-status <switch>" },
+            { "join-group6", "join-group6 <device> <group6> [port-index]" },
+            { "leave-group6", "leave-group6 <device> <group6>" },
+            { "multicast6-send", "multicast6-send <device> <group6> <dport> <text...>" },
+            { "mld-snooping", "mld-snooping <switch> on|off" },
+            { "mld-status", "mld-status <switch>" },
+            { "mld6-status", "mld6-status <device>" },
             { "tcp-listen", "tcp-listen <device> on|off [port]" },
             { "tcp-connect", "tcp-connect <device> <ip> <port> [text...]" },
             { "tcp-send", "tcp-send <device> <text...>" },
@@ -324,6 +346,7 @@ namespace
             { "tcp-prr", "tcp-prr <device> on|off" },
             { "tcp-rack", "tcp-rack <device> on|off" },
             { "tcp-pacing", "tcp-pacing <device> on|off" },
+            { "tcp-plpmtud", "tcp-plpmtud <device> on|off" },
             { "tcp-port-range", "tcp-port-range <device> <min> <max>" },
             { "dhcp-server", "dhcp-server <device> on <start> <end> <prefix> <gateway> [dns] | off" },
             { "dhcp-client", "dhcp-client <device> [port-index]" },
@@ -334,6 +357,9 @@ namespace
             { "dhcp6-client", "dhcp6-client <device> [port-index]" },
             { "dhcp6-lease-time", "dhcp6-lease-time <device> <seconds>" },
             { "dhcp6-status", "dhcp6-status <device>" },
+            { "dhcp6-pd-server", "dhcp6-pd-server <device> on <base6> <length> [count] | off" },
+            { "dhcp6-pd-client", "dhcp6-pd-client <device> [port-index]" },
+            { "dhcp6-pd-status", "dhcp6-pd-status <device>" },
             { "ecn-mark", "ecn-mark <router> <dev:idx> on|off" },
             { "qos-mark", "qos-mark <router> <dev:idx> <dscp|off>" },
             { "qos-remark", "qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear" },
@@ -378,7 +404,8 @@ namespace
 { "ospf6-status", "ospf6-status <router>" },
 { "ospf6-router-id", "ospf6-router-id <router> <id>" },
 { "ospf6-cost", "ospf6-cost <router> <dev:idx> <1-65535>" },
-{ "ospf6-passive", "ospf6-passive <router> <dev:idx> on|off" },
+            { "ospf6-passive", "ospf6-passive <router> <dev:idx> on|off" },
+            { "ospf6-auth", "ospf6-auth <router> <dev:idx> <none|md5|sha1|sha256> [password] [spi]" },
 { "ospf6-area", "ospf6-area <router> <dev:idx> <area-id>" },
 { "ospf6-area-type", "ospf6-area-type <router> <area-id> stub|nssa|normal" },
 { "ospf6-virtual-link", "ospf6-virtual-link <router> <transit-area> <remote-router-id> <remote-ipv6> | clear" },
@@ -1143,6 +1170,10 @@ void PrintHelp()
         "  pbr-status <router>\n"
         "  mroute     <router> <group> <in-dev:idx> <out-dev:idx...> | clear\n"
         "  mroute-status <router>\n"
+        "  mroute6    <router> <group6> <in-dev:idx> <out-dev:idx...> | clear\n"
+        "  mroute6-status <router>\n"
+        "  pim        <router> on <rp-ip> | off\n"
+        "  pim-status <router>\n"
         "  vrf        <router> create <name> | <dev:idx> <name|default>\n"
         "  vrf-route  <router> <vrf> <dst/p> <next-hop>\n"
         "  vrf-status <router>\n"
@@ -1162,12 +1193,24 @@ void PrintHelp()
         "  lldp-table <device>\n"
         "  snmp       <device> on <community>|off\n"
         "  snmp-status <device>\n"
+        "  snmp-name  <device> <text...>\n"
+        "  snmp-contact <device> <text...>\n"
+        "  snmp-location <device> <text...>\n"
         "  snmp-get   <host> <agent-ip> <community> <oid>\n"
+        "  snmp-set   <host> <agent-ip> <community> <oid> <value...>\n"
+        "  snmp-trap  <host> <manager-ip> <community> <trap-oid>\n"
+        "  snmp-v3    <device> on <user> <none|md5|sha1> [password] [priv] | off\n"
+        "  snmp-v3-status <device>\n"
+        "  snmp-get3  <host> <agent-ip> <user> <none|md5|sha1> <password|-> <oid> [priv]\n"
+        "  snmp-set3  <host> <agent-ip> <user> <none|md5|sha1> <password|-> <oid> <value...>\n"
+        "  snmp-set3p <host> <agent-ip> <user> <md5|sha1> <password> <oid> <value...>\n"
         "  ra         <router> <dev:idx> on|off\n"
         "  ra-status  <router>\n"
         "  slaac      <device> <dev:idx> on|off\n"
         "  vrrp       <router> <dev:idx> <vrid> <virtual-ip> [priority] | <dev:idx> off | clear\n"
         "  vrrp-status <router>\n"
+        "  vrrp6      <router> <dev:idx> <vrid> <virtual-ip6> [priority] | <dev:idx> off | clear\n"
+        "  vrrp6-status <router>\n"
         "  lacp       <switch> <dev:idx> <key> [active|passive] | <dev:idx> off | clear\n"
         "  lacp-status <switch>\n"
         "  port-security <switch> <dev:idx> max <count> [shutdown|drop] | <dev:idx> off | clear\n"
@@ -1197,6 +1240,12 @@ void PrintHelp()
         "  igmp-leave <device> <group>\n"
         "  igmp-snooping <switch> on|off\n"
         "  igmp-status <switch>\n"
+        "  join-group6 <device> <group6> [port-index]\n"
+        "  leave-group6 <device> <group6>\n"
+        "  multicast6-send <device> <group6> <dport> <text...>\n"
+        "  mld-snooping <switch> on|off\n"
+        "  mld-status <switch>\n"
+        "  mld6-status <device>\n"
         "  tcp-listen <device> on|off [port]\n"
         "  tcp-connect <device> <ip> <port> [text...]\n"
         "  tcp-send   <device> <text...>\n"
@@ -1208,6 +1257,7 @@ void PrintHelp()
         "  tcp-prr <device> on|off\n"
         "  tcp-rack <device> on|off\n"
         "  tcp-pacing <device> on|off\n"
+        "  tcp-plpmtud <device> on|off\n"
         "  tcp-port-range <device> <min> <max>\n"
         "  dhcp-server <device> on <start> <end> <prefix> <gateway> [dns] | off\n"
         "  dhcp-client <device> [port-index]\n"
@@ -1218,6 +1268,9 @@ void PrintHelp()
         "  dhcp6-client <device> [port-index]\n"
         "  dhcp6-lease-time <device> <seconds>\n"
         "  dhcp6-status <device>\n"
+        "  dhcp6-pd-server <device> on <base6> <length> [count] | off\n"
+        "  dhcp6-pd-client <device> [port-index]\n"
+        "  dhcp6-pd-status <device>\n"
         "  ecn-mark <router> <dev:idx> on|off\n"
         "  qos-mark <router> <dev:idx> <dscp|off>\n"
         "  qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear\n"
@@ -1266,6 +1319,7 @@ void PrintHelp()
         "  ospf6-virtual-link <router> <transit-area> <remote-router-id> <remote-ipv6> | clear\n"
         "  ospf6-cost <router> <dev:idx> <1-65535>\n"
         "  ospf6-passive <router> <dev:idx> on|off\n"
+        "  ospf6-auth <router> <dev:idx> <none|md5|sha1|sha256> [password] [spi]\n"
         "  ospf6-external <router> <ipv6/prefix> [metric] [type1|type2]|clear\n"
         "  ospf6-default-originate <router> on|off [metric] [type1|type2]\n"
         "  ospf6-redistribute <router> connected|static|off [metric] [type1|type2]\n"

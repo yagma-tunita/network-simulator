@@ -168,7 +168,7 @@ static void RunInteractive(CommandContext &ctx)
     LineEditor::LoadHistory(hist);
     LineEditor::SetCompleter([&ctx](const std::string &buffer) {
         static const char *cmds[] = {
-            "add-device", "add-port", "connect", "add-route", "add-route6", "pbr", "pbr-status", "mroute", "mroute-status", "vrf", "vrf-route", "vrf-status", "set-vlan", "set-trunk", "set-stp", "set-stp-mode", "set-stp-portfast", "set-stp-bpdu-guard", "set-bridge", "stp-status", "span", "lldp", "lldp-table", "snmp", "snmp-status", "snmp-get", "ra", "ra-status", "slaac", "vrrp", "vrrp-status", "lacp", "lacp-status", "port-security", "storm-control", "port-security-status", "dhcp-snooping", "arp-inspection", "dhcp-snooping-status",
+            "add-device", "add-port", "connect", "add-route", "add-route6", "pbr", "pbr-status", "mroute", "mroute-status", "mroute6", "mroute6-status", "pim", "pim-status", "vrf", "vrf-route", "vrf-status", "set-vlan", "set-trunk", "set-stp", "set-stp-mode", "set-stp-portfast", "set-stp-bpdu-guard", "set-bridge", "stp-status", "span", "lldp", "lldp-table", "snmp", "snmp-status", "snmp-name", "snmp-contact", "snmp-location", "snmp-get", "snmp-set", "snmp-trap", "snmp-v3", "snmp-v3-status", "snmp-get3", "snmp-set3", "snmp-set3p", "ra", "ra-status", "slaac", "vrrp", "vrrp-status", "vrrp6", "vrrp6-status", "lacp", "lacp-status", "port-security", "storm-control", "port-security-status", "dhcp-snooping", "arp-inspection", "dhcp-snooping-status",
             "set-link", "stats", "remove-device", "remove-port", "disconnect",
             "rename-device", "set-ip", "state", "set-gateway", "set-gateway6", "arp", "ping",
             "run", "wait", "step", "trace", "lookup", "bench", "pcap", "save", "load",
@@ -178,14 +178,14 @@ static void RunInteractive(CommandContext &ctx)
             "bgp", "bgp-as", "bgp-router-id", "bgp-neighbor", "bgp-network", "bgp-network6", "bgp-aggregate", "bgp-local-pref", "bgp-med", "bgp-prepend", "bgp-filter", "bgp-as-filter", "bgp-community", "bgp-community-filter", "bgp-route-target", "bgp-route-target-filter", "bgp-max-prefix", "bgp-shutdown", "bgp-reflector", "bgp-rr-client", "bgp-path", "bgp-status",
             "ping6", "set-ip6",
             "devices", "links", "ports", "routes", "routes6", "arp-table", "nd6-table", "mac-table",
-            "traceroute", "traceroute6", "export", "udp-echo", "udp-send", "multicast-send", "igmp-join", "igmp-leave", "igmp-snooping", "igmp-status", "map", "generate",
+            "traceroute", "traceroute6", "export", "udp-echo", "udp-send", "multicast-send", "igmp-join", "igmp-leave", "igmp-snooping", "igmp-status", "join-group6", "leave-group6", "multicast6-send", "mld-snooping", "mld-status", "mld6-status", "map", "generate",
             "drop-stats",
-            "tcp-listen", "tcp-connect", "tcp-send", "tcp-keepalive", "tcp-status", "tcp-backlog", "tcp-congestion", "tcp-tlp", "tcp-prr", "tcp-rack", "tcp-pacing", "tcp-port-range",
-            "dhcp-server", "dhcp-client", "dhcp-lease-time", "dhcp-release", "dhcp-relay", "dhcp6-server", "dhcp6-client", "dhcp6-lease-time", "dhcp6-status", "ecn-mark", "qos-mark", "qos-remark", "qos-police", "qos-shape", "qos-priority", "qos-status", "dns-server", "dns-ttl", "dns-negative-ttl", "dns-cache-size", "dns-ttl-bounds", "dns-record", "dns-aaaa", "dns-cname", "dns-mx", "dns-zone", "dns-secondary", "dns-notify-target", "dns-notify", "dns-ns", "dns-soa", "dns-query", "dns-axfr", "dns-ixfr", "dns-axfr-allow", "dns-tsig", "dns-tsig-require", "dns-update-allow", "dns-update-add", "dns-update-del", "dns-update-check", "dns-resolver", "dns-retry",
+            "tcp-listen", "tcp-connect", "tcp-send", "tcp-keepalive", "tcp-status", "tcp-backlog", "tcp-congestion", "tcp-tlp", "tcp-prr", "tcp-rack", "tcp-pacing", "tcp-plpmtud", "tcp-port-range",
+            "dhcp-server", "dhcp-client", "dhcp-lease-time", "dhcp-release", "dhcp-relay", "dhcp6-server", "dhcp6-client", "dhcp6-lease-time", "dhcp6-status", "dhcp6-pd-server", "dhcp6-pd-client", "dhcp6-pd-status", "ecn-mark", "qos-mark", "qos-remark", "qos-police", "qos-shape", "qos-priority", "qos-status", "dns-server", "dns-ttl", "dns-negative-ttl", "dns-cache-size", "dns-ttl-bounds", "dns-record", "dns-aaaa", "dns-cname", "dns-mx", "dns-zone", "dns-secondary", "dns-notify-target", "dns-notify", "dns-ns", "dns-soa", "dns-query", "dns-axfr", "dns-ixfr", "dns-axfr-allow", "dns-tsig", "dns-tsig-require", "dns-update-allow", "dns-update-add", "dns-update-del", "dns-update-check", "dns-resolver", "dns-retry",
             "nat", "nat-port", "nat-table",
             "rip", "rip-status",
             "ospf", "ospf-status", "ospf-router-id", "ospf-auth", "ospf-cost", "ospf-passive", "ospf-area", "ospf-area-type", "ospf-virtual-link", "ospf-summary", "ospf-external", "ospf-default-originate", "ospf-redistribute",
-            "ospf6", "ospf6-status", "ospf6-router-id", "ospf6-cost", "ospf6-passive", "ospf6-area", "ospf6-area-type", "ospf6-virtual-link", "ospf6-external", "ospf6-default-originate", "ospf6-redistribute",
+            "ospf6", "ospf6-status", "ospf6-router-id", "ospf6-cost", "ospf6-passive", "ospf6-auth", "ospf6-area", "ospf6-area-type", "ospf6-virtual-link", "ospf6-external", "ospf6-default-originate", "ospf6-redistribute",
             "tcp-lite-echo", "tcp-lite-echo-client", "acl"
         };
         std::vector<std::string> out;

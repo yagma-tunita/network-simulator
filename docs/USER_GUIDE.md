@@ -101,9 +101,21 @@ lldp       <device> on|off
 lldp-table <device>
 snmp       <device> on <community>|off
 snmp-status <device>
+snmp-name  <device> <text...>
+snmp-contact <device> <text...>
+snmp-location <device> <text...>
 snmp-get   <host> <agent-ip> <community> <oid>
+snmp-set   <host> <agent-ip> <community> <oid> <value...>
+snmp-trap  <host> <manager-ip> <community> <trap-oid>
+snmp-v3    <device> on <user> <none|md5|sha1> [password] [priv] | off
+snmp-v3-status <device>
+snmp-get3  <host> <agent-ip> <user> <none|md5|sha1> <password|-> <oid> [priv]
+snmp-set3  <host> <agent-ip> <user> <none|md5|sha1> <password|-> <oid> <value...>
+snmp-set3p <host> <agent-ip> <user> <md5|sha1> <password> <oid> <value...>
 vrrp       <router> <dev:idx> <vrid> <vip> [priority] | <dev:idx> off | clear
 vrrp-status <router>
+vrrp6      <router> <dev:idx> <vrid> <virtual-ip6> [priority] | <dev:idx> off | clear
+vrrp6-status <router>
 port-security <switch> <dev:idx> max <count> [shutdown|drop] | <dev:idx> off | clear
 storm-control <switch> <dev:idx> broadcast|multicast <pps> | <dev:idx> off | clear
 port-security-status <switch>
@@ -140,8 +152,18 @@ igmp-join  <device> <group>
 igmp-leave <device> <group>
 igmp-snooping <switch> on|off
 igmp-status <switch>
+join-group6 <device> <group6> [port-index]
+leave-group6 <device> <group6>
+multicast6-send <device> <group6> <dport> <text...>
+mld-snooping <switch> on|off
+mld-status <switch>
+mld6-status <device>
 mroute     <router> <group> <in-dev:idx> <out-dev:idx...> | clear
 mroute-status <router>
+mroute6    <router> <group6> <in-dev:idx> <out-dev:idx...> | clear
+mroute6-status <router>
+pim        <router> on <rp-ip> | off
+pim-status <router>
 tcp-listen <device> on|off [port]
 tcp-connect <device> <ip> <port> [text...]
 tcp-send   <device> <text...>
@@ -153,6 +175,7 @@ tcp-tlp <device> on|off
 tcp-prr <device> on|off
 tcp-rack <device> on|off
 tcp-pacing <device> on|off
+tcp-plpmtud <device> on|off
 tcp-port-range <device> <min> <max>
 ecn-mark <router> <dev:idx> on|off
 qos-mark <router> <dev:idx> <dscp|off>
@@ -170,6 +193,9 @@ dhcp6-server <device> on <start6> <end6> <prefix> [dns6] | off
 dhcp6-client <device> [port-index]
 dhcp6-lease-time <device> <seconds>
 dhcp6-status <device>
+dhcp6-pd-server <device> on <base6> <length> [count] | off
+dhcp6-pd-client <device> [port-index]
+dhcp6-pd-status <device>
 dns-server <device> on|off
 dns-ttl    <device> <seconds>
 dns-negative-ttl <device> <seconds>
@@ -209,6 +235,7 @@ ospf6-status <router>
 ospf6-router-id <router> <id>
 ospf6-cost  <router> <dev:idx> <1-65535>
 ospf6-passive <router> <dev:idx> on|off
+ospf6-auth <router> <dev:idx> <none|md5|sha1|sha256> [password] [spi]
 ospf6-area  <router> <dev:idx> <area-id>
 ospf6-area-type <router> <area-id> stub|nssa|normal
 ospf6-virtual-link <router> <transit-area> <remote-router-id> <remote-ipv6> | clear
@@ -322,11 +349,25 @@ and their chassis/port IDs, expiring after the advertised TTL. **SNMP.**
 `snmp R1 on public` enables a v2c agent; `snmp-get PC1 10.0.0.1 public
 1.3.6.1.2.1.1.5.0` queries sysName over UDP 161. System and interface OIDs expose
 sysDescr, sysName, sysUpTime, ifNumber, ifDescr, ifOperStatus, and rx/tx octets;
-`snmp-status R1` shows the agent state. **VRRP.**
+`snmp-status R1` shows the agent state. Writable system objects use
+`snmp-set PC1 10.0.0.1 public 1.3.6.1.2.1.1.5.0 core1`; `snmp-name`,
+`snmp-contact`, and `snmp-location` configure sysName/sysContact/sysLocation
+locally, and `snmp-trap PC1 10.0.0.2 public 1.3.6.1.6.3.1.1.5.1` emits an
+SNMPv2-Trap to a manager over UDP 162. SNMPv3 USM:
+`snmp-v3 R1 on admin md5 secret123` enables authenticated requests, and
+`snmp-get3 PC1 10.0.0.1 admin md5 secret123 1.3.6.1.2.1.1.5.0` performs engine
+discovery then an HMAC-MD5-96 authenticated GET; use `sha1` for HMAC-SHA-96 or
+`none` with `-` as the password placeholder for noAuthNoPriv. Append `priv` to
+`snmp-v3`/`snmp-get3` (or use `snmp-set3p`) for authPriv with AES-128-CFB;
+`snmp-v3-status` shows `priv=on|off`. **VRRP.**
 `vrrp R1 R1:0 1 10.0.0.254 150` and `vrrp R2 R2:0 1 10.0.0.254 100` elect a
 master on the shared LAN; hosts use the virtual IP as their gateway, and
 `set-link` failure on the master triggers takeover after the master-down timer.
-`vrrp-status R1` shows groups, state, and current master. **Port security.**
+`vrrp-status R1` shows groups, state, and current master. **VRRPv3.**
+`vrrp6 R1 R1:0 1 2001:db8:1::254 150` and
+`vrrp6 R2 R2:0 1 2001:db8:1::254 100` provide IPv6 first-hop redundancy over the
+same multicast/virtual-MAC model; `vrrp6-status R1` shows the IPv6 groups.
+**Port security.**
 `port-security SW1 SW1:1 max 1 shutdown` limits learned MACs on an uplink;
 exceeding it drops frames and shuts the port (use `drop` to keep forwarding
 blocked without shutdown). **Storm control.**
@@ -372,7 +413,16 @@ Don't Fragment bit; an oversized datagram on a router path reports
 and `igmp-snooping SW1 on` limits delivery to member ports; `igmp-status SW1`
 lists group memberships. Routed multicast uses
 `mroute R1 239.1.1.1 R1:0 R1:1` (input then output interfaces);
-`mroute-status R1` shows the static forwarding entries. QoS: `qos-mark R1 R1:1 46` remarks egress DSCP;
+`mroute-status R1` shows the static forwarding entries. IPv6 multicast:
+`join-group6 PC2 ff3e::1234` sends MLD reports, `multicast6-send PC1 ff3e::1234
+5000 hello` sends to the group, `mld-snooping SW1 on` prunes flooding, and
+`mld-status SW1` / `mld6-status PC2` show memberships and receive counts;
+`mroute6 R1 ff3e::1234 R1:0 R1:1` forwards between interfaces. PIM-SM IPv4:
+`pim R1 on 10.0.3.1` and `pim R2 on 10.0.3.1` enable a static RP; receivers use
+`igmp-join`, the receiver DR sends Join toward the RP, and source-DR data is
+Register-encapsulated to the RP and decapsulated down the shared tree.
+`pim-status R1` shows the RP role, neighbors, groups/out ports, and
+Join/Prune/Register counters. QoS: `qos-mark R1 R1:1 46` remarks egress DSCP;
 `qos-remark R1 R1:1 46 34` maps a DSCP class; `qos-police R1 R1:1 1000`
 limits egress packets per second; `qos-shape R1 R1:1 1000` queues excess and
 drains at that rate; `qos-priority R1 R1:1 46` selects the high-priority
@@ -382,9 +432,11 @@ Real TCP: `tcp-listen PC2 on 80`
 then `tcp-connect PC1 10.0.0.2 80 hello` performs a three-way handshake, sends
 the text reliably (RTO retransmission, congestion control), and the service
 echoes it back. `tcp-send PC1 more data` appends data on an established
-connection. TCP segments use DF; ICMP Fragmentation Needed lowers the path MTU,
-re-segments unacked data, and after a hold interval the path MTU is re-probed
-upward when new data is sent. `tcp-status` shows `mss=` and `pmtu=`.
+connection. TCP segments use DF; ICMP Fragmentation Needed lowers the path MTU
+and re-segments unacked data. With `tcp-plpmtud PC1 on`, large transfers send
+binary-search probe segments to grow the validated path MTU up to the local link
+MTU, falling back on a black hole; `tcp-status` shows `mss=`, `pmtu=`, and
+`plpmtud=on|off`. Link MTUs up to 9000 bytes are supported for jumbo-frame labs.
 The older `tcp-lite-*` commands remain as a deprecated legacy
 transport and are **not** TCP. DHCP/DNS: on a server host use
 `dhcp-server SRV on 10.0.0.100 10.0.0.110 24 10.0.0.1 10.0.0.1`,
@@ -394,7 +446,9 @@ uses the DNS server supplied by DHCP. For a server on another subnet, attach a
 relay to the client-facing router port: `dhcp-relay R1 R1:0 10.1.0.2`.
 DHCPv6: `dhcp6-server SRV on 2001:db8::100 2001:db8::110 64 2001:db8::1`
 assigns IA_NA addresses to `dhcp6-client PC1 0`; `dhcp6-status SRV` lists
-bindings. DNS
+bindings. Prefix delegation:
+`dhcp6-pd-server PD-SRV on 2001:db8:100:: 56 10` hands IA_PD prefixes to
+`dhcp6-pd-client PD-CLI 0`; `dhcp6-pd-status PD-SRV` shows delegated prefixes. DNS
 supports multiple A records and CNAMEs (`dns-cname SRV www.example.com example.com`);
 `dns-aaaa SRV host.example.com 2001:db8::5` publishes AAAA records (DNS data
 plane; IPv6 routing is a separate stack concern). `dns-ttl SRV 300` sets answer TTLs and clients cache until expiry. `wait 300`
@@ -465,8 +519,11 @@ external LSAs inside the area and the ABR translates them to Type 5 outside.
 one Type 3 LSA; `not-advertise` suppresses them and `clear` removes the range.
 OSPFv3: assign IPv6 addresses, then `ospf6 R1 on` and `ospf6 R2 on`; use
 `ospf6-router-id R1 1.1.1.1`, `ospf6-area R1 R1:0 0.0.0.1`,
-`ospf6-cost`, and `ospf6-passive` as needed. `run`, then `ospf6-status R1`
-shows IPv6 interfaces, neighbors, LSDB size and installed routes. Broadcast
+`ospf6-cost`, and `ospf6-passive` as needed. Protect a link with IPsec AH:
+`ospf6-auth R1 R1:1 md5 secret123 100` and the matching command on the peer;
+`sha1`/`sha256` and explicit SPIs are also supported, and `none` disables it.
+`run`, then `ospf6-status R1` shows IPv6 interfaces, neighbors, LSDB size and
+installed routes, plus the active auth algorithm/SPI. Broadcast
 segments elect DR/BDR and use Network-LSAs; ABRs with interfaces in multiple
 areas originate Type 3 summaries automatically, plus Type 4 ASBR reachability
 for external routes. `ospf6-area-type R1 0.0.0.1 stub`
@@ -487,8 +544,9 @@ for IPv6. `help <command>` prints one command's usage.
 - `state` prints the topology and counters as JSON, including IPv4/IPv6 addresses,
   IPv6 routes, NDP neighbor caches, LLDP neighbors, and VRRP groups.
 - `save`/`load` persists ports, IPv4/IPv6 addresses, links, routes, gateways,
-  ACLs, NAT, SPAN, LLDP, SNMP, OSPF virtual links, OSPFv3, VRRP, LACP, RA/SLAAC,
-  DHCP snooping, IGMP snooping/groups, mroute, PBR, VRF,
+  ACLs, NAT, SPAN, LLDP, SNMP, OSPF virtual links, OSPFv3/IPsec AH, VRRP/VRRPv3, MP-BGP
+  IPv6, LACP, RA/SLAAC,
+  DHCP snooping, IGMP/MLD snooping/groups, mroute/mroute6, PBR, VRF,
   QoS mark/remark/police/shape/priority, port security/storm control, and BGP
   configuration (including aggregates).
 - `--json <file>` emits NDJSON (one record per command plus a final `summary`).

@@ -781,6 +781,27 @@ void TcpConnection::OnRto()
         return;
     }
 
+    if(plpmtudProbeInFlight && !unacked.empty() &&
+       unacked.begin()->first == plpmtudProbeSeq)
+    {
+        uint32_t probeLen = plpmtudProbeEnd - plpmtudProbeSeq;
+        auto it = unacked.find(plpmtudProbeSeq);
+        if(it != unacked.end())
+            unacked.erase(it);
+        sentAt.erase(plpmtudProbeSeq);
+        if(sendOff >= probeLen)
+            sendOff -= probeLen;
+        sndNxt = plpmtudProbeSeq;
+        plpmtudHigh = plpmtudProbeMtu > pathMtu
+            ? uint16_t(plpmtudProbeMtu - 1) : pathMtu;
+        plpmtudProbeInFlight = false;
+        plpmtudNextProbe = TcpNow(scheduler) + plpmtudInterval;
+        mss = SegmentMss();
+        lastValid = false;
+        Pump();
+        return;
+    }
+
     ++retransmits;
     ++totalRetransmits;
     if(retransmits > maxRetransmits)
@@ -894,7 +915,7 @@ void TcpConnection::OnSegment(const TcpSegment &seg, Ipv4 srcIp, uint8_t ecn)
     if(hasMss)
     {
         if(pmss < 536) pmss = 536;
-        if(pmss > 1460) pmss = 1460;
+        if(pmss > 8960) pmss = 8960;
         peerMss = pmss;
         if(mssLimit > 0 && mssLimit < pmss)
             pmss = mssLimit;
@@ -1139,6 +1160,14 @@ void TcpConnection::OnSegment(const TcpSegment &seg, Ipv4 srcIp, uint8_t ecn)
             if(ackedSendTime != 0 && unacked.count(sndUna) &&
                !sentAt.count(sndUna))
                 sentAt[sndUna] = ackedSendTime;
+            if(plpmtudProbeInFlight && seg.ack >= plpmtudProbeEnd)
+            {
+                pathMtu = plpmtudProbeMtu;
+                plpmtudLow = plpmtudProbeMtu;
+                mss = plpmtudProbeMss;
+                plpmtudProbeInFlight = false;
+                plpmtudNextProbe = ackNow;
+            }
             RackOnAck(seg.ack - 1, ackedSendTime, ackNow, sacks);
 
             if(wasRecovery)
@@ -1292,6 +1321,51 @@ void TcpConnection::Pump()
     RefreshPathMtu();
     if(sendOff < sendBuf.size())
         MaybeGrowPathMtu();
+    if(plpmtudEnabled && !plpmtudProbeInFlight && scheduler &&
+       state == Established && sendOff < sendBuf.size())
+    {
+        uint64_t now = TcpNow(scheduler);
+        uint16_t high = plpmtudHigh ? plpmtudHigh : pmtuCeiling;
+        if(high > pmtuCeiling) high = pmtuCeiling;
+        uint16_t low = plpmtudLow > pathMtu ? plpmtudLow : pathMtu;
+        uint16_t overhead = uint16_t(40 + (tsEnabled ? 12 : 0));
+        if(low < high && now >= plpmtudNextProbe)
+        {
+            uint32_t mid = (uint32_t(low) + high + 1) / 2;
+            if(mid <= low) mid = low + 1;
+            uint16_t pmss = uint16_t(mid) > overhead
+                ? uint16_t(mid - overhead) : 536;
+            if(pmss > mssLimit) pmss = mssLimit;
+            if(peerMss && pmss > peerMss) pmss = peerMss;
+            if(pmss <= SegmentMss())
+                plpmtudHigh = low;
+            else if(sendBuf.size() - sendOff >= pmss &&
+                    (sndNxt - sndUna) + pmss <= cwnd &&
+                    (sndNxt - sndUna) + pmss <= sndWnd)
+            {
+                uint32_t seq = sndNxt;
+                std::vector<uint8_t> chunk(
+                    sendBuf.begin() + std::ptrdiff_t(sendOff),
+                    sendBuf.begin() + std::ptrdiff_t(sendOff + pmss));
+                unacked[seq] = chunk;
+                if(rackEnabled)
+                    sentAt[seq] = now;
+                SendSeg(TcpSegment::kAck | TcpSegment::kPsh, seq, rcvNxt,
+                        chunk, true);
+                sndNxt += pmss;
+                sendOff += pmss;
+                plpmtudProbeInFlight = true;
+                plpmtudProbeMtu = uint16_t(mid);
+                plpmtudProbeMss = pmss;
+                plpmtudProbeSeq = seq;
+                plpmtudProbeEnd = seq + pmss;
+                plpmtudNextProbe = now + plpmtudInterval;
+                StartRto();
+                ScheduleTlp();
+                return;
+            }
+        }
+    }
     uint16_t segMss = SegmentMss();
     bool sent = false;
     bool paced = pacingEnabled && scheduler != nullptr;
@@ -1385,6 +1459,14 @@ void TcpConnection::RefreshPathMtu()
 
 void TcpConnection::MaybeGrowPathMtu()
 {
+    if(plpmtudEnabled)
+    {
+        if(plpmtudHigh == 0 || plpmtudHigh > pmtuCeiling)
+            plpmtudHigh = pmtuCeiling;
+        if(plpmtudLow < pathMtu)
+            plpmtudLow = pathMtu;
+        return;
+    }
     if(!scheduler || pathMtu >= pmtuCeiling)
         return;
     uint64_t now = TcpNow(scheduler);
@@ -1398,7 +1480,7 @@ void TcpConnection::MaybeGrowPathMtu()
     pathMtu = target;
     uint16_t newLimit = uint16_t(target - 40);
     if(newLimit < 536) newLimit = 536;
-    if(newLimit > 1460) newLimit = 1460;
+    if(newLimit > 8960) newLimit = 8960;
     if(newLimit > mssLimit)
         mssLimit = newLimit;
 
@@ -1426,17 +1508,30 @@ bool TcpConnection::ApplyPathMtu(uint16_t mtu)
 {
     if(mtu <= 40) return false;
 
+    if(plpmtudProbeInFlight && mtu < plpmtudProbeMtu)
+    {
+        plpmtudHigh = plpmtudProbeMtu > pathMtu
+            ? uint16_t(plpmtudProbeMtu - 1) : pathMtu;
+        plpmtudProbeInFlight = false;
+    }
+
     bool changed = false;
     if(mtu < pathMtu)
     {
         pathMtu = mtu;
+        if(plpmtudEnabled)
+        {
+            plpmtudLow = mtu;
+            if(plpmtudHigh == 0 || plpmtudHigh > mtu)
+                plpmtudHigh = mtu;
+        }
         pmtuNextProbe = TcpNow(scheduler) + pmtuProbeInterval;
         changed = true;
     }
 
     uint16_t newMss = uint16_t(mtu - 40);
     if(newMss < 536) newMss = 536;
-    if(newMss > 1460) newMss = 1460;
+    if(newMss > 8960) newMss = 8960;
     if(newMss >= mssLimit)
         return changed;
 
