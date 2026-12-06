@@ -1062,6 +1062,12 @@ void TcpConnection::OnSegment(const TcpSegment &seg, Ipv4 srcIp, uint8_t ecn)
         return;
     }
 
+    if(ack && seg.ack > sndNxt)
+    {
+        SendSeg(TcpSegment::kAck, sndNxt, rcvNxt, std::vector<uint8_t>(), false);
+        return;
+    }
+
     if(ack)
     {
         if((flags & TcpSegment::kEce) && ecnEnabled && !ecnReduced &&

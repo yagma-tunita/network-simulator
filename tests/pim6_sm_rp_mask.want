@@ -1,0 +1,2 @@
+  rp 2001:db8:3::1 priority=50 group=ff3e::/16
+  select ff3e::/16 -> 2001:db8:3::1

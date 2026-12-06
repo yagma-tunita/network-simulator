@@ -7,4 +7,5 @@ rm -f "$CAP"
 ./netsim -q tests/tcp_pcap.txt >/dev/null
 ./build/ynpcap -q "$CAP"
 rm -f "$CAP"
+bash tests/pcap_corpus.sh
 echo "pcap conformance: ok"

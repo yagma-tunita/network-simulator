@@ -167,9 +167,9 @@ pim-status <router>
 pim6       <router> on <rp-ip6> | off
 pim6-status <router>
 pim-bsr    <router> on|off <priority>
-pim-crp    <router> on <rp-ip> <priority> | clear
+pim-crp    <router> on <rp-ip> <priority> [group/prefix|default] | clear
 pim6-bsr   <router> on|off <priority>
-pim6-crp   <router> on <rp-ip6> <priority> | clear
+pim6-crp   <router> on <rp-ip6> <priority> [group6/prefix|default] | clear
 tcp-listen <device> on|off [port]
 tcp-connect <device> <ip> <port> [text...]
 tcp-send   <device> <text...>
@@ -282,7 +282,7 @@ map | generate tree <depth> <fanout>
 state
 pcap       <file> | pcap off
 save       <file.yn> | load <file.yn>
-new | demo | guide [two-host|switch|vlan|ospf6|bgp|nat|vrrp|list] | doctor | version | bench [n] | quit | help
+new | demo | guide [two-host|switch|vlan|ospf6|bgp|nat|vrrp|list] | doctor | version | history [n] | clear | bench [n] | quit | help
 ```
 
 BGP peers exchange UPDATEs and re-advertise the selected eBGP best path to other
@@ -424,12 +424,11 @@ lists group memberships. Routed multicast uses
 5000 hello` sends to the group, `mld-snooping SW1 on` prunes flooding, and
 `mld-status SW1` / `mld6-status PC2` show memberships and receive counts;
 `mroute6 R1 ff3e::1234 R1:0 R1:1` forwards between interfaces. PIM-SM IPv4:
-`pim R1 on 10.0.3.1` and `pim R2 on 10.0.3.1` enable a static RP, while `pim R2 on auto` + `pim-bsr R2 on 100` + `pim-crp R2 on 10.0.3.1 50` elect a dynamic RP; receivers use
+`pim R1 on 10.0.3.1` and `pim R2 on 10.0.3.1` enable a static RP, while `pim R2 on auto` + `pim-bsr R2 on 100` + `pim-crp R2 on 10.0.3.1 50` elect a dynamic RP; candidate RPs may scope their advertisement with a group prefix, e.g. `pim-crp R2 on 10.0.3.1 50 239.1.0.0/16` (or `default`), and the longest matching prefix wins before priority and BSR hash. Candidate-RP advertisements are unicast to the elected BSR (PIM type 8), which merges them and re-floods Bootstrap. Receivers use
 `igmp-join`, the receiver DR sends Join toward the RP, and source-DR data is
-Register-encapsulated to the RP and decapsulated down the shared tree; the RP sends Register-Stop once the source path is joined, and the last-hop DR switches to the source-specific tree and prunes the shared branch.
-`pim-status R1` shows the RP role, neighbors, groups/out ports, and
-Join/Prune/Register/Assert/spt counters; Join state refreshes periodically and
-expires after 180 seconds, and Assert suppresses duplicate forwarders. For IPv6 use `pim6 R1 on 2001:db8:2::2` and `pim6-status`; MLD reports drive Join propagation, Register uses IPv6 PIM encapsulation, and the same Register-Stop/SPT switch behavior applies. QoS: `qos-mark R1 R1:1 46` remarks egress DSCP;
+Register-encapsulated to the RP and decapsulated down the shared tree; the RP sends Register-Stop once the source path is joined, null Registers keep suppressed state alive, and the last-hop DR switches to the source-specific tree and prunes the shared branch. Source-specific forwarding only accepts data on the RPF interface toward the source.
+`pim-status R1` shows the RP role, neighbors, groups/out ports, RP/group masks, selected RP per mask, and Join/Prune/Register/Assert/spt counters; Join state refreshes periodically and
+expires after 180 seconds, and Assert uses a 32-bit metric followed by the higher sender address to suppress only the losing forwarder on that ingress interface. Saving a scene persists BSR and candidate-RP configuration, including group masks; on reload, candidate RPs re-advertise to the elected BSR so dynamic RP selection resumes without manual reconfiguration. For IPv6 use `pim6 R1 on 2001:db8:2::2` and `pim6-status`; MLD reports drive Join propagation, Register uses IPv6 PIM encapsulation, and the same Register-Stop/SPT switch, RPF, group-mask, and CRP-Adv behavior applies. QoS: `qos-mark R1 R1:1 46` remarks egress DSCP;
 `qos-remark R1 R1:1 46 34` maps a DSCP class; `qos-police R1 R1:1 1000`
 limits egress packets per second; `qos-shape R1 R1:1 1000` queues excess and
 drains at that rate; `qos-priority R1 R1:1 46` selects the high-priority

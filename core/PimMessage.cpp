@@ -60,6 +60,13 @@ std::vector<uint8_t> PimMessage::ToBytes() const
         AppendU32(out, source.value);
         out.insert(out.end(), payload.begin(), payload.end());
     }
+    else if(type == kCandidateRp)
+    {
+        AppendU32(out, upstream.value);
+        out.push_back(action);
+        AppendU32(out, group.value);
+        out.push_back(payload.empty() ? uint8_t(4) : payload[0]);
+    }
     else if(type == kHello || type == 4)
         out.insert(out.end(), payload.begin(), payload.end());
     uint16_t c = Checksum(out);
@@ -116,6 +123,15 @@ bool PimMessage::TryFromBytes(const std::vector<uint8_t> &buf, PimMessage &out)
         msg.group = Ipv4(ReadU32(buf, 8));
         msg.action = buf[12];
         msg.source = Ipv4(ReadU32(buf, 13));
+    }
+    else if(msg.type == kCandidateRp)
+    {
+        if(buf.size() < 14)
+            return false;
+        msg.upstream = Ipv4(ReadU32(buf, 4));
+        msg.action = buf[8];
+        msg.group = Ipv4(ReadU32(buf, 9));
+        msg.payload.assign(1, buf[13]);
     }
     out = msg;
     return true;

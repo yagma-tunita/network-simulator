@@ -13,4 +13,5 @@ namespace LineEditor
     void AddHistory(const std::string &line);
     void LoadHistory(const std::string &path);
     void SaveHistory(const std::string &path);
+    std::vector<std::string> History();
 }

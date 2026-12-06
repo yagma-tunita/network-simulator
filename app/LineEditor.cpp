@@ -418,6 +418,11 @@ namespace LineEditor
             g_history.erase(g_history.begin(), g_history.begin() + std::ptrdiff_t(g_history.size() - kMaxHistory));
     }
 
+    std::vector<std::string> History()
+    {
+        return g_history;
+    }
+
     void SaveHistory(const std::string &path)
     {
         std::ofstream out(path);

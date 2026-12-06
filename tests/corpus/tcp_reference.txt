@@ -1,0 +1,10 @@
+add-device PC1 end
+add-device PC2 end
+add-port PC1 aa:aa:aa:aa:ca:01 10.0.0.1/24
+add-port PC2 aa:aa:aa:aa:ca:02 10.0.0.2/24
+connect PC1:0 PC2:0
+tcp-listen PC2 on 80
+pcap tests/corpus/tcp_reference.pcap
+tcp-connect PC1 10.0.0.2 80 reference
+run 2000
+pcap off

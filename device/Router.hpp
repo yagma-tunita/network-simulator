@@ -536,12 +536,18 @@ struct Router : Device
     Ipv4 pimBsr;
     uint8_t pimLearnedBsrPriority = 0;
     Ipv4 pimElectedRp;
-    struct PimRpAdv { Ipv4 rp; uint8_t priority = 0; };
+    struct PimRpAdv
+    {
+        Ipv4 rp;
+        uint8_t priority = 0;
+        Ipv4 group = Ipv4(0xE0000000u);
+        uint8_t prefixLen = 4;
+    };
     std::vector<PimRpAdv> pimLocalRp;
     std::vector<PimRpAdv> pimRpSet;
     uint64_t pimBootstraps = 0;
     uint64_t pimBootstrapRx = 0;
-    std::map<Ipv4, bool> pimAssertLoser;
+    std::map<std::pair<Ipv4, Port *>, bool> pimAssertLoser;
     std::map<std::pair<Ipv4, Port *>, uint64_t> pimExpiry;
     std::map<std::pair<Ipv4, Port *>, uint64_t> pimSgExpiry;
     uint64_t pimGen = 0;
@@ -568,12 +574,18 @@ struct Router : Device
     uint8_t pim6BsrPriority = 0;
     uint8_t pim6LearnedBsrPriority = 0;
     Ipv6 pim6Bsr;
-    struct Pim6RpAdv { Ipv6 rp; uint8_t priority = 0; };
+    struct Pim6RpAdv
+    {
+        Ipv6 rp;
+        uint8_t priority = 0;
+        Ipv6 group = Ipv6("ff00::");
+        uint8_t prefixLen = 8;
+    };
     std::vector<Pim6RpAdv> pim6LocalRp;
     std::vector<Pim6RpAdv> pim6RpSet;
     uint64_t pim6Bootstraps = 0;
     uint64_t pim6BootstrapRx = 0;
-    std::map<Ipv6, bool> pim6AssertLoser;
+    std::map<std::pair<Ipv6, Port *>, bool> pim6AssertLoser;
     std::map<std::pair<Ipv6, Port *>, uint64_t> pim6Expiry;
     std::map<std::pair<Ipv6, Port *>, uint64_t> pim6SgExpiry;
     uint64_t pim6Gen = 0;
@@ -675,7 +687,11 @@ struct Router : Device
     void SetPim(bool on, const Ipv4 &rp);
     bool PimIsRp() const;
     Ipv4 PimActiveRp() const;
+    Ipv4 PimRpForGroup(const Ipv4 &group) const;
+    bool PimIsRpForGroup(const Ipv4 &group) const;
+    void PimAddCrp(const PimRpAdv &adv);
     void SendPimBootstrap();
+    void SendPimLocalCrps();
     void PimTick(uint64_t gen);
     void SendPimAssert(Port *port, const Ipv4 &group, const Ipv4 &source);
     void SendPim(const Ipv4 &dst, const PimMessage &msg, uint8_t ttl = 1);
@@ -686,12 +702,17 @@ struct Router : Device
                              const Ipv4 &source);
     void SendPimPruneUpstream(const Ipv4 &group);
     void SendPimRegister(const IpPacket &pkt);
+    void SendPimNullRegister(const Ipv4 &group, const Ipv4 &source);
     void HandlePim(Port *ingress, const IpPacket &pkt, const Mac &srcMac);
     void HandlePimIgmp(Port *ingress, const IpPacket &pkt);
     void SetPim6(bool on, const Ipv6 &rp);
     bool Pim6IsRp() const;
     Ipv6 Pim6ActiveRp() const;
+    Ipv6 Pim6RpForGroup(const Ipv6 &group) const;
+    bool Pim6IsRpForGroup(const Ipv6 &group) const;
+    void Pim6AddCrp(const Pim6RpAdv &adv);
     void SendPim6Bootstrap();
+    void SendPim6LocalCrps();
     void Pim6Tick(uint64_t gen);
     void SendPim6Assert(Port *port, const Ipv6 &group, const Ipv6 &source);
     void SendPim6(const Ipv6 &dst, const Pim6Message &msg, uint8_t hopLimit = 1);
@@ -702,6 +723,7 @@ struct Router : Device
                               const Ipv6 &source);
     void SendPim6PruneUpstream(const Ipv6 &group);
     void SendPim6Register(const Ipv6Packet &pkt);
+    void SendPim6NullRegister(const Ipv6 &group, const Ipv6 &source);
     void HandlePim6(Port *ingress, const Ipv6Packet &pkt, const Mac &srcMac);
     void HandlePim6Mld(Port *ingress, const Ipv6Packet &pkt,
                        const Icmpv6Message &msg);

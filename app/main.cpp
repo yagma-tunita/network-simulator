@@ -173,7 +173,7 @@ static void RunInteractive(CommandContext &ctx)
             "rename-device", "set-ip", "state", "set-gateway", "set-gateway6", "arp", "ping",
             "run", "wait", "step", "trace", "lookup", "bench", "pcap", "save", "load",
             "new", "demo", "help", "quit", "exit", "acl6",
-            "guide", "wizard", "doctor", "version",
+            "guide", "wizard", "doctor", "version", "history", "clear", "search", "find",
             "ls", "ll", "show", "h", "q",
             "bgp", "bgp-as", "bgp-router-id", "bgp-neighbor", "bgp-network", "bgp-network6", "bgp-aggregate", "bgp-local-pref", "bgp-med", "bgp-prepend", "bgp-filter", "bgp-as-filter", "bgp-community", "bgp-community-filter", "bgp-route-target", "bgp-route-target-filter", "bgp-max-prefix", "bgp-shutdown", "bgp-reflector", "bgp-rr-client", "bgp-path", "bgp-status",
             "ping6", "set-ip6",
@@ -216,6 +216,48 @@ static void RunInteractive(CommandContext &ctx)
                         out.push_back("export " + cand);
                 }
                 return out;
+            }
+
+            std::string cmd0 = buffer.substr(0, firstSp);
+            if(firstSp != std::string::npos &&
+               buffer.find(' ', firstSp + 1) == std::string::npos)
+            {
+                auto addTargets = [&](std::initializer_list<const char *> list) {
+                    for(const char *s : list)
+                    {
+                        std::string cand(s);
+                        if(cand.compare(0, prefix.size(), prefix) == 0)
+                            out.push_back(lead + cand);
+                    }
+                };
+                if(cmd0 == "help")
+                {
+                    for(const char *c : cmds)
+                    {
+                        std::string s(c);
+                        if(s.compare(0, prefix.size(), prefix) == 0)
+                            out.push_back(lead + s);
+                    }
+                    return out;
+                }
+                if(cmd0 == "guide")
+                {
+                    addTargets({ "two-host", "switch", "vlan", "ospf6",
+                                 "bgp", "nat", "vrrp", "list" });
+                    return out;
+                }
+                if(cmd0 == "show")
+                {
+                    addTargets({ "devices", "links", "ports", "routes",
+                                 "routes6", "arp", "nd", "mac", "int",
+                                 "interfaces", "status", "summary" });
+                    return out;
+                }
+                if(cmd0 == "tcp-congestion")
+                {
+                    addTargets({ "reno", "cubic" });
+                    return out;
+                }
             }
 
             std::size_t colon = prefix.find(':');

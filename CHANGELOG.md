@@ -416,3 +416,16 @@ Initial product build.
 - PIM-SM state machine completion: Register-Stop, source-specific Join/Prune state, last-hop SPT switch with shared-tree prune, and regstop/spt counters for IPv4 and IPv6.
 - PIM-SM dynamic RP: BSR Bootstrap flooding, candidate-RP advertisement/election, pim auto mode, pim-bsr/pim-crp and IPv6 equivalents.
 - PIM-SM completion: Assert loser suppression/sending, 60s Join refresh with 180s expiry, and IPv6 PIM pseudo-header checksums.
+- PIM-SM RPF and Assert metrics: source-specific data is accepted only on the RPF interface toward the source, and Assert now compares a 32-bit metric then the higher sender address.
+- PIM-SM group-to-RP masks: candidate-RP advertisements carry a group prefix and length; RP election uses longest matching prefix, then priority, then a deterministic BSR hash. `pim-crp`/`pim6-crp` accept an optional `[group/prefix|default]`.
+- PIM-SM Candidate-RP-Advertisement (type 8) is unicast to the elected BSR, which merges the advertisement into its RP set and re-floods Bootstrap.
+- PIM-SM null-Register suppression periodically refreshes stopped source/group state for IPv4 and IPv6.
+- Added `pim_sm_rp_mask` and `pim6_sm_rp_mask` scenarios covering group-mask RP election and CRP-Adv; IPv6 link-local control traffic is no longer consumed by multicast forwarding.
+- PIM-SM persistence: save/load now records dynamic (`auto`) RP mode correctly, and candidate RPs re-advertise to a newly learned BSR (immediately and on tick refresh), so a reloaded scene selects the dynamic RP without manual reconfiguration; added `pim_sm_reload` and `pim6_sm_reload` scenarios.
+- PIM-SM Assert loser state is now keyed by group and ingress interface, so one losing interface no longer suppresses forwarding for that group on other interfaces; added IPv4/IPv6 unit coverage.
+- Added a deterministic TCP reference capture corpus under `tests/corpus` with a stored SHA-256 digest and stored `ynpcap` analyzer verdict, wired into `make pcapcheck`.
+- Extended RFC 9293 regressions with RST validation in SYN-SENT, PAWS exemption for RST, and explicit zero-window gating checks.
+- TCP ACK-beyond-SND.NXT challenge-ACK handling, closing the last core RFC 9293 gap.
+- UX: history command, clear command, context-aware error hints, and help text updates.
+- UX: context-aware Tab completion for help/guide/show/tcp-congestion, and cls/hist aliases.
+- UX: search/find command for usage-text discovery.

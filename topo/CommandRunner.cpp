@@ -12,10 +12,12 @@
 #include "../device/Router.hpp"
 #include "../link/Link.hpp"
 #include "../app/Version.hpp"
+#include "../app/LineEditor.hpp"
 #include "../core/Ipv4.hpp"
 #include "../core/Ipv4Subnet.hpp"
 #include "../core/Mac.hpp"
 #include <iostream>
+#include <cctype>
 #include <sstream>
 #include <algorithm>
 #include <map>
@@ -248,7 +250,9 @@ namespace
             || c == "lookup" || c == "help" || c == "trace" || c == "bench"
             || c == "pcap" || c == "save" || c == "load"
             || c == "new" || c == "demo" || c == "state" || c == "guide"
-            || c == "wizard" || c == "doctor" || c == "version";
+            || c == "wizard" || c == "doctor" || c == "version"
+            || c == "history" || c == "clear"
+            || c == "search" || c == "find";
     }
 
     struct HelpItem { const char *name; const char *usage; };
@@ -267,11 +271,11 @@ namespace
             { "pim", "pim <router> on <rp-ip|auto> | off" },
             { "pim-status", "pim-status <router>" },
             { "pim-bsr", "pim-bsr <router> on|off <priority>" },
-            { "pim-crp", "pim-crp <router> on <rp-ip> <priority> | clear" },
+            { "pim-crp", "pim-crp <router> on <rp-ip> <priority> [group/prefix|default] | clear" },
             { "pim6", "pim6 <router> on <rp-ip6|auto> | off" },
             { "pim6-status", "pim6-status <router>" },
             { "pim6-bsr", "pim6-bsr <router> on|off <priority>" },
-            { "pim6-crp", "pim6-crp <router> on <rp-ip6> <priority> | clear" },
+            { "pim6-crp", "pim6-crp <router> on <rp-ip6> <priority> [group6/prefix|default] | clear" },
             { "vrf", "vrf <router> create <name> | vrf <router> <dev:idx> <name|default>" },
             { "vrf-route", "vrf-route <router> <vrf> <dst/p> <next-hop>" },
             { "vrf-status", "vrf-status <router>" },
@@ -484,6 +488,9 @@ namespace
             { "guide", "guide [two-host|switch|vlan|ospf6|bgp|nat|vrrp|list]" },
             { "doctor", "doctor" },
             { "version", "version" },
+            { "history", "history [count]" },
+            { "search", "search <keyword> (alias: find)" },
+            { "clear", "clear" },
             { "quit", "quit | exit" }
     };
 
@@ -551,6 +558,31 @@ namespace
         std::cout << "no help for '" << c << "' (see 'help')\n";
     }
 
+    void SearchHelp(const std::string &q)
+    {
+        std::string needle = q;
+        std::transform(needle.begin(), needle.end(), needle.begin(),
+                       [](unsigned char c) { return char(std::tolower(c)); });
+        std::size_t n = 0;
+        for(const HelpItem &h : kHelpItems)
+        {
+            std::string usage = h.usage;
+            std::string lower = usage;
+            std::transform(lower.begin(), lower.end(), lower.begin(),
+                           [](unsigned char c) { return char(std::tolower(c)); });
+            if(lower.find(needle) == std::string::npos)
+                continue;
+            std::cout << "  " << usage << "\n";
+            ++n;
+        }
+        if(n == 0)
+            std::cout << "no commands matching '" << q
+                      << "'; try 'help topics'\n";
+        else
+            std::cout << n << " match" << (n == 1 ? "" : "es")
+                      << "; use 'help <command>'\n";
+    }
+
     std::size_t EditDistance(const std::string &a, const std::string &b)
     {
         std::vector<std::size_t> prev(b.size() + 1), cur(b.size() + 1);
@@ -603,6 +635,10 @@ namespace
             t[0] = "links";
         else if(t[0] == "q" || t[0] == ":q")
             t[0] = "quit";
+        else if(t[0] == "cls")
+            t[0] = "clear";
+        else if(t[0] == "hist")
+            t[0] = "history";
         else if(t[0] == "wizard")
             t[0] = "guide";
         else if(t[0] == "sh" || t[0] == "show")
@@ -658,7 +694,9 @@ namespace
 
             if(d->portList.empty())
             {
-                std::cout << "  warn: " << kv.first << " has no ports\n";
+                std::cout << "  warn: " << kv.first << " has no ports"
+                          << " (try 'add-port " << kv.first
+                          << " aa:bb:cc:00:00:01')" << "\n";
                 ++issues;
             }
 
@@ -669,7 +707,9 @@ namespace
                 if(!p->link)
                 {
                     std::cout << "  warn: " << kv.first
-                              << " has an unconnected port\n";
+                              << " has an unconnected port"
+                              << " (try 'connect <dev:idx> <dev:idx>')"
+                              << "\n";
                     ++issues;
                 }
             }
@@ -678,7 +718,9 @@ namespace
             if(e && !hasIp)
             {
                 std::cout << "  warn: " << kv.first
-                          << " has no IP address\n";
+                          << " has no IP address"
+                          << " (try 'set-ip " << kv.first
+                          << ":0 10.0.0.1/24')" << "\n";
                 ++issues;
             }
 
@@ -699,14 +741,17 @@ namespace
                     if(neighbors == 0)
                     {
                         std::cout << "  warn: " << kv.first
-                                  << " has OSPFv3 enabled but no neighbors\n";
+                                  << " has OSPFv3 enabled but no neighbors"
+                                  << " (check addressing/link, then 'run 200')"
+                                  << "\n";
                         ++issues;
                     }
                 }
                 if(r->bgpEnabled && r->bgpNeighbors.empty())
                 {
                     std::cout << "  warn: " << kv.first
-                              << " has BGP enabled but no configured peers\n";
+                              << " has BGP enabled but no configured peers"
+                              << " (try 'bgp-neighbor ...')" << "\n";
                     ++issues;
                 }
             }
@@ -967,6 +1012,36 @@ namespace
             std::cout << YANAS_NAME << " " << YANAS_VERSION << " (" << YANAS_CHANNEL << ")\n";
             return;
         }
+        if (c == "history")
+        {
+            std::vector<std::string> h = LineEditor::History();
+            std::size_t n = t.size() >= 2 ? std::size_t(std::stoul(t[1])) : 20;
+            std::size_t start = h.size() > n ? h.size() - n : 0;
+            for(std::size_t i = start; i < h.size(); ++i)
+                std::cout << (i + 1) << "  " << h[i] << "\n";
+            return;
+        }
+        if (c == "clear")
+        {
+            std::cout << "\033[2J\033[H";
+            return;
+        }
+        if (c == "search" || c == "find")
+        {
+            if (t.size() < 2)
+            {
+                std::cout << "search <keyword>  (for example: search bgp)\n";
+                return;
+            }
+            std::string q;
+            for(std::size_t i = 1; i < t.size(); ++i)
+            {
+                if(i > 1) q += " ";
+                q += t[i];
+            }
+            SearchHelp(q);
+            return;
+        }
         if (c == "help")
         {
             if (t.size() >= 2)
@@ -1181,11 +1256,11 @@ void PrintHelp()
         "  pim        <router> on <rp-ip|auto> | off\n"
         "  pim-status <router>\n"
         "  pim-bsr    <router> on|off <priority>\n"
-        "  pim-crp    <router> on <rp-ip> <priority> | clear\n"
+        "  pim-crp    <router> on <rp-ip> <priority> [group/prefix|default] | clear\n"
         "  pim6       <router> on <rp-ip6|auto> | off\n"
         "  pim6-status <router>\n"
         "  pim6-bsr   <router> on|off <priority>\n"
-        "  pim6-crp   <router> on <rp-ip6> <priority> | clear\n"
+        "  pim6-crp   <router> on <rp-ip6> <priority> [group6/prefix|default] | clear\n"
         "  vrf        <router> create <name> | <dev:idx> <name|default>\n"
         "  vrf-route  <router> <vrf> <dst/p> <next-hop>\n"
         "  vrf-status <router>\n"
@@ -1389,6 +1464,9 @@ void PrintHelp()
         "  demo       build a sample 2-host + switch scene and ping\n"
         "  guide      build a guided lab: two-host, switch, vlan, ospf6, bgp, nat, vrrp\n"
         "  doctor     quick health check and suggestions\n"
+        "  history [n] show recent interactive commands\n"
+        "  clear      clear the terminal\n"
+        "  search <keyword> find commands by usage text\n"
         "  version    print the running version\n"
         "  run [d] | wait [d] | step [n] | trace on|off | lookup <device> <ip> | bench [n] | quit | help\n"
         "  .txt scripts run line-by-line; .yn scenes load; .lua runs a Lua script\n";
@@ -1424,8 +1502,23 @@ void RunScriptLine(CommandContext &ctx, const std::string &line)
             throw std::invalid_argument("unknown command '" + t[0] +
                                         "' (try 'help')");
         }
+        if(msg.find("unknown device") != std::string::npos ||
+           msg.find("is not an end device") != std::string::npos ||
+           msg.find("is not a router") != std::string::npos ||
+           msg.find("is not a switch") != std::string::npos)
+            msg += " (try 'devices' or 'map')";
+        else if(msg.find("port") != std::string::npos)
+            msg += " (try 'ports')";
+        else if(msg.find("no route") != std::string::npos)
+            msg += " (try 'routes' or 'routes6')";
         if(msg.find("try 'help") == std::string::npos && !t.empty())
+        {
+            const char *example = ExampleFor(t[0]);
+            if(example)
+                throw std::invalid_argument(msg + " (example: " + example +
+                                            "; try 'help " + t[0] + "')");
             throw std::invalid_argument(msg + " (try 'help " + t[0] + "')");
+        }
         throw;
     }
 }

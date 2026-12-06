@@ -3073,6 +3073,62 @@ Conventions:
 
 ---
 
+## Phase 185 — PIM-SM RPF, group masks, CRP-Adv, null Register (2026-12-06)
+
+- Added source-specific RPF ingress checks for native multicast data in IPv4 and
+  IPv6; packets arriving on the wrong interface are dropped as no-route, while
+  shared-tree forwarding is unchanged.
+- Extended candidate-RP advertisements and Bootstrap entries with a group prefix
+  and length. RP election now picks the longest matching prefix, then the
+  highest priority, then a deterministic hash of the group and RP address.
+- `pim-crp`/`pim6-crp` accept an optional `[group/prefix|default]`, append to the
+  local RP set, and persist the resulting entries.
+- Added Candidate-RP-Advertisement (PIM type 8); a candidate RP unicasts it to
+  the elected BSR, which merges it into its RP set and re-floods Bootstrap.
+- Assert payloads are interpreted as a 32-bit metric, with the higher sender
+  address as tie-breaker; only the losing forwarder suppresses data.
+- PIM ticks send null Registers for stopped source/group state to refresh the RP.
+- `pim-status`/`pim6-status` now list RP-set entries and the selected RP per
+  group mask; persistence covers BSR and candidate-RP configuration.
+- Avoided consuming IPv6 link-local control traffic (ND) in multicast forwarding,
+  which is required for unicast Candidate-RP advertisements.
+- Added `pim_sm_rp_mask` and `pim6_sm_rp_mask` scenarios.
+
+---
+
+## Phase 186 — PIM-SM reload correctness, per-interface Assert, TCP corpus (2026-12-06)
+
+- Persisted `pim`/`pim6` "auto" mode as `auto` instead of `0.0.0.0`/`::`, so
+  dynamic-RP scenes reload without a parse error.
+- Candidate RPs now send Candidate-RP-Advertisement immediately when a
+  Bootstrap/BSR is learned and re-check on the PIM tick; previously a non-BSR
+  candidate configured before the BSR was elected was never merged, so a saved
+  and reloaded scene lost its dynamic RP.
+- Added `pim_sm_reload` and `pim6_sm_reload` scenarios that save, reload, and
+  prove dynamic RP/CRP forwarding.
+- PIM Assert loser state is keyed by `(group, ingress interface)` for IPv4 and
+  IPv6; forwarding suppresses data only on the losing interface.
+- Added the `tests/corpus` reference capture corpus (deterministic scenario,
+  stored SHA-256, stored `ynpcap` verdict) and `tests/pcap_corpus.sh`, invoked
+  by `make pcapcheck`.
+- Added RFC 9293 unit regressions for RST validation in SYN-SENT, PAWS
+  exemption for RST, and explicit zero-window gating.
+- Regression: 1025 unit checks, 237 scenario/example/Lua runs, `make pcapcheck`
+  with the corpus, and 55.7% line coverage against the 54% threshold.
+
+---
+
+## Phase 187 — UX polish (2026-12-02)
+
+- Added `history [n]` and `clear` shell commands, context-aware error hints for
+  unknown devices/ports/routes, and help-text/autocomplete updates.
+- Added context-aware Tab completion for `help`, `guide`, `show`, and
+  `tcp-congestion`, plus `cls`/`hist` aliases.
+- Added `search <keyword>`/`find` usage-text discovery.
+- Regression: 1025 unit checks, 191 scenarios; Linux 237 and Windows 215 pass.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

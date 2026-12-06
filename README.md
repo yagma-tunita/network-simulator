@@ -5,7 +5,7 @@
 **yanas net** is an engineering-grade deterministic C++17 network simulator for
 Layer-2/Layer-3 analysis, validation and engineering scenarios: IPv4 subnets,
 Ethernet frames, ARP, VLAN/802.1Q, MAC-learning switches, spanning tree (STP and
-RSTP with 802.1w proposal/agreement), static routing, and ICMP. It is a **terminal-first,
+RSTP with 802.1w proposal/agreement), static routing, and ICMP. It is a **terminal-only,
 scriptable engineering tool**: an interactive CLI plus `.txt`/`.lua`/`.yn` inputs
 and bundled Lua, all on a deterministic engine. (Former GUI/web front ends and the live bridge experiment
 are archived under `legacy/`.)
@@ -139,11 +139,16 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   from an input interface to explicit output interfaces.
 - PIM-SM (`pim`, `pim-status`, `pim6`, `pim6-status`): IPv4/IPv6 static-RP
   shared trees with Hello neighbor discovery, IGMP/MLD-triggered Join/Prune
-  propagation, Register encapsulation/Register-Stop, source-specific Join/Prune
-  state, last-hop SPT switch with shared-tree prune, Bootstrap/BSR-assisted
-  dynamic RP selection with candidate RPs, Hello-based DR election and neighbor
-  holdtime expiry, Assert winner/loser suppression, periodic Join refresh and
+  propagation, Register encapsulation/Register-Stop with null-Register
+  suppression, source-specific Join/Prune state with RPF ingress checks,
+  last-hop SPT switch with shared-tree prune, Bootstrap/BSR-assisted dynamic
+  RP selection with group-to-RP prefix masks and candidate-RP advertisements,
+  Hello-based DR election and neighbor holdtime expiry, per-interface Assert
+  metric/preference winner/loser suppression, periodic Join refresh and
   state expiry, decapsulation to downstream receivers, and status counters.
+  BSR and candidate-RP configuration survives save/load, and a reloaded scene
+  re-advertises local candidate RPs to the elected BSR so dynamic RP selection
+  resumes without manual reconfiguration.
 - IPv6 multicast: `join-group6`/`leave-group6` with MLDv1/v2 reports, MLDv2
   snooping switches (`mld-snooping`/`mld-status`), IPv6 multicast sends
   (`multicast6-send`), and static IPv6 multicast routes (`mroute6`).
@@ -753,7 +758,7 @@ subset is compiled (no `os`, `io`, `package`, or `debug`). See
 
 `make tidy` runs clang-tidy using `.clang-tidy` (advisory; requires clang-tidy).
 
-`make dist` builds the binary and packages `netsim`, `web/`, `win/`, `docs/`,
+`make dist` builds the binary and packages `netsim`, `win/`, `docs/`,
 and licensing into `dist/yanas-net-<version>.tar.gz`. `make install
 PREFIX=/usr/local` installs `netsim` and `docs/netsim.1`.
 
@@ -843,8 +848,11 @@ names), Home/End, and Ctrl-A/E/U/K, saved to `~/.yanas_history` (Windows uses
 plain line input). Comfort aliases: `?`/`h` = `help`, `ls` = `devices`,
 `ll` = `links`, `q` = `quit`, and `show <command>` runs the command (for
 example `show routes R1`, `show arp PC1`, `show ipv6 route R1`, or
-`show status`). `help <prefix>` lists matching commands, `help topics` groups
-commands by area, and unknown commands suggest the closest name.
+`show status`). `cls` = `clear`, `hist` = `history`. Tab completion covers commands, devices/ports, `help`, `guide`, `show` targets, and `export`.
+`help <prefix>` lists matching commands, `help topics` groups
+commands by area, unknown commands suggest the closest name, and errors add
+context hints (`devices`/`map`/`ports`/`routes`). `history [n]` shows recent
+commands and `clear` clears the terminal; `search <keyword>` finds commands by usage text.
 `--json` emits NDJSON (one record per command plus a final
 `summary` carrying the `state`); `--log <file>` also appends those records. Both
 require a file argument.
@@ -937,9 +945,9 @@ pim-status <router>                           # groups, neighbors, counters
 pim6       <router> on <rp-ip6> | off         # PIM-SM IPv6 static RP
 pim6-status <router>                          # IPv6 groups, neighbors, counters
 pim-bsr    <router> on|off <priority>         # candidate BSR
-pim-crp    <router> on <rp-ip> <priority> | clear
+pim-crp    <router> on <rp-ip> <priority> [group/prefix|default] | clear
 pim6-bsr   <router> on|off <priority>
-pim6-crp   <router> on <rp-ip6> <priority> | clear
+pim6-crp   <router> on <rp-ip6> <priority> [group6/prefix|default] | clear
 tcp-listen <device> on|off [port]              # real TCP echo service
 tcp-connect <device> <ip> <port> [text...]     # real TCP client
 tcp-send   <device> <text...>                  # send on an established connection
@@ -1450,7 +1458,8 @@ Implemented:
 - [x] UDP datagrams + host echo service; `map` and `generate tree` for scale
 - [x] IGMPv2 host groups and IGMP snooping multicast pruning
 - [x] MLDv1/v2 IPv6 host groups, MLD snooping, and IPv6 static multicast routing
-- [x] PIM-SM IPv4/IPv6: static/dynamic RP, Join/Prune refresh, Assert, Register/Stop, SPT
+- [x] PIM-SM IPv4/IPv6: static/dynamic RP, Join/Prune refresh, per-interface
+      Assert, Register/Stop, SPT, and save/load persistence of dynamic RP/CRP
 - [x] Static multicast routing (`mroute`) with input/output interface lists
 - [x] Experimental `tcp-lite` (NOT TCP); ACLs; `help <command>`; link impairment;
       TCP checksum/options groundwork
@@ -1499,7 +1508,8 @@ Implemented:
 - [x] Open source under GNU GPLv3 (`LICENSE`, `COPYRIGHT`, `SOURCE-CODE.md`)
 - [x] Examples, operator user guide, CONTRIBUTING, and SECURITY docs
 - [x] Offline TCP PCAP conformance gate (`make pcapcheck`) with handshake,
-      MSS-fit, DF, ECN, SACK, and repeated-sequence checks
+      MSS-fit, DF, ECN, SACK, repeated-sequence checks, and a deterministic
+      reference capture corpus with stored SHA-256 and analyzer verdict
 - [x] `VERSION`, `CHANGELOG.md`, `make dist` / `make install` packaging
 
 ### TCP status (simulator scope)
@@ -1513,17 +1523,22 @@ the simulator; real-network interoperability is not a product requirement.
   SYN cookies/backlog, Reno/CUBIC-style congestion control, TLP, PRR, RACK,
   optional pacing, ECN, MSS/MTU, DF/ICMP PMTU re-segmentation and optional
   PLPMTUD binary-search probing, and diagnostics.
-- Validation uses unit tests, deterministic scenarios, and the offline `ynpcap`
-  analyzer; no live sockets or external services are involved.
-- Remaining simulator-scope gaps include deeper RFC 9293 edge-case
-  coverage and reference-stack capture coverage.
+- Validation uses unit tests, deterministic scenarios, the offline `ynpcap`
+  analyzer, and a deterministic reference capture corpus (`tests/corpus`,
+  verified by `make pcapcheck`) with stored SHA-256 and analyzer verdict; no
+  live sockets or external services are involved.
+- Deeper RFC 9293 unit regressions cover simultaneous open and close,
+  zero-window persist, PAWS/timestamp staleness, and RST validation in
+  SYN-SENT and ESTABLISHED, plus ACK-beyond-SND.NXT challenge ACKs.
+- No known core protocol functional gaps remain; residual work is coverage depth
+  and reference-corpus expansion.
 - Live-stack interoperability, TAP bridging, and replacement of an OS TCP stack
   are explicitly out of scope; the live bridge remains archived under `legacy/`.
 
 Planned:
 
-- [ ] TCP: reference-stack capture corpus for offline PCAP conformance (no live
-      networking or TAP bridge).
+- [x] TCP: deterministic reference capture corpus for offline PCAP conformance
+      (no live networking or TAP bridge).
 - [ ] Scale/engineering: `--jobs` parallel scenarios, `src/` restructure, CMake
       presets, three-platform CI.
 - [ ] clang-tidy enforcement (advisory CI job present; needs tuning / compile DB)

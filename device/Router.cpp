@@ -1092,12 +1092,27 @@ void Router::OnFrame(Port *port, FramePtr frame)
         bool pimForwarded = false;
         if(pimEnabled)
         {
-            if(pimAssertLoser[pkt.dstIp])
+            auto ait = pimAssertLoser.find({ pkt.dstIp, port });
+            if(ait != pimAssertLoser.end() && ait->second)
                 return;
             std::set<Port *> *outs = nullptr;
             auto sit = pimSgOutPorts.find(pkt.dstIp);
             if(sit != pimSgOutPorts.end() && !sit->second.empty())
+            {
                 outs = &sit->second;
+                const Route *rpf = FindRoute(pkt.srcIp);
+                Port *rpfPort = nullptr;
+                if(rpf)
+                {
+                    Ipv4 next = rpf->direct ? pkt.srcIp : rpf->nextHop;
+                    rpfPort = PortForNextHop(next);
+                }
+                if(rpfPort != port)
+                {
+                    port->CountDrop(DropReason::NoRoute);
+                    return;
+                }
+            }
             else
             {
                 auto pit = pimOutPorts.find(pkt.dstIp);
@@ -1130,14 +1145,14 @@ void Router::OnFrame(Port *port, FramePtr frame)
             {
                 auto dit = pimDr.find(port);
                 bool isDr = dit == pimDr.end() || dit->second == port->ip;
-                if(!PimIsRp() && isDr)
+                if(!PimIsRpForGroup(pkt.dstIp) && isDr)
                 {
                     SendPimRegister(pkt);
                     if(!pimForwarded)
                         return;
                 }
             }
-            else if(!PimIsRp() && pimSpt.insert(pkt.dstIp).second)
+            else if(!PimIsRpForGroup(pkt.dstIp) && pimSpt.insert(pkt.dstIp).second)
             {
                 SendPimSourceJoin(pkt.dstIp, pkt.srcIp);
                 SendPimPruneUpstream(pkt.dstIp);
@@ -1437,17 +1452,35 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
         return;
     }
 
-    if(pkt.dstIp.bytes[0] == 0xFF)
+    bool linkLocal6 = pkt.dstIp.bytes[0] == 0xFF &&
+                      pkt.dstIp.bytes[1] == 0x02;
+    if(pkt.dstIp.bytes[0] == 0xFF && !linkLocal6)
     {
         bool pim6Forwarded = false;
         if(pim6Enabled)
         {
-            if(pim6AssertLoser[pkt.dstIp])
+            auto ait = pim6AssertLoser.find({ pkt.dstIp, port });
+            if(ait != pim6AssertLoser.end() && ait->second)
                 return;
             std::set<Port *> *outs = nullptr;
             auto sit = pim6SgOutPorts.find(pkt.dstIp);
             if(sit != pim6SgOutPorts.end() && !sit->second.empty())
+            {
                 outs = &sit->second;
+                const Ipv6Route *rpf = FindRoute6(pkt.srcIp);
+                Port *rpfPort = nullptr;
+                if(rpf)
+                {
+                    Ipv6 next = rpf->direct ? pkt.srcIp : rpf->nextHop;
+                    rpfPort = rpf->port ? rpf->port
+                                        : PortForIpv6NextHop(next);
+                }
+                if(rpfPort != port)
+                {
+                    port->CountDrop(DropReason::NoRoute);
+                    return;
+                }
+            }
             else
             {
                 auto pit = pim6OutPorts.find(pkt.dstIp);
@@ -1479,14 +1512,15 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
             {
                 auto dit = pim6Dr.find(port);
                 bool isDr = dit == pim6Dr.end() || dit->second == port->ip6;
-                if(!Pim6IsRp() && isDr)
+                if(!Pim6IsRpForGroup(pkt.dstIp) && isDr)
                 {
                     SendPim6Register(pkt);
                     if(!pim6Forwarded)
                         return;
                 }
             }
-            else if(!Pim6IsRp() && pim6Spt.insert(pkt.dstIp).second)
+            else if(!Pim6IsRpForGroup(pkt.dstIp) &&
+                    pim6Spt.insert(pkt.dstIp).second)
             {
                 SendPim6SourceJoin(pkt.dstIp, pkt.srcIp);
                 SendPim6PruneUpstream(pkt.dstIp);

@@ -3,6 +3,7 @@
 #include "../../core/Pim6Message.hpp"
 #include "../../core/Icmpv6Message.hpp"
 #include "../../core/Ipv6Packet.hpp"
+#include "../../core/Ipv6Subnet.hpp"
 #include "../../core/EthernetFrame.hpp"
 #include "../../link/Link.hpp"
 #include "../../engine/Clock.hpp"
@@ -27,12 +28,26 @@ namespace
         return Mac(0x33, 0x33, ip.bytes[12], ip.bytes[13],
                    ip.bytes[14], ip.bytes[15]);
     }
+
+    uint32_t Pim6RpHash(const Ipv6 &group, const Ipv6 &rp)
+    {
+        uint32_t h = 0;
+        for(int i = 0; i < 16; ++i)
+            h = (h * 33u) ^ uint32_t(group.bytes[i] ^ rp.bytes[i]);
+        return h;
+    }
 }
 
 bool Router::Pim6IsRp() const
 {
-    Ipv6 rp = Pim6ActiveRp();
-    return pim6Enabled && !rp.IsAny() && IsMyIp6(rp);
+    if(!pim6Enabled)
+        return false;
+    if(!pim6Rp.IsAny())
+        return IsMyIp6(pim6Rp);
+    for(const Pim6RpAdv &a : pim6RpSet)
+        if(IsMyIp6(a.rp))
+            return true;
+    return false;
 }
 
 Ipv6 Router::Pim6ActiveRp() const
@@ -51,6 +66,75 @@ Ipv6 Router::Pim6ActiveRp() const
         }
     }
     return best;
+}
+
+Ipv6 Router::Pim6RpForGroup(const Ipv6 &group) const
+{
+    if(!pim6Rp.IsAny())
+        return pim6Rp;
+    const Pim6RpAdv *best = nullptr;
+    for(const Pim6RpAdv &a : pim6RpSet)
+    {
+        if(!Ipv6Subnet(a.group, a.prefixLen).Contains(group))
+            continue;
+        if(!best || a.prefixLen > best->prefixLen)
+        {
+            best = &a;
+            continue;
+        }
+        if(a.prefixLen < best->prefixLen)
+            continue;
+        if(a.priority > best->priority)
+        {
+            best = &a;
+            continue;
+        }
+        if(a.priority < best->priority)
+            continue;
+        uint32_t ha = Pim6RpHash(group, a.rp);
+        uint32_t hb = Pim6RpHash(group, best->rp);
+        if(ha < hb || (ha == hb && a.rp < best->rp))
+            best = &a;
+    }
+    return best ? best->rp : Ipv6();
+}
+
+bool Router::Pim6IsRpForGroup(const Ipv6 &group) const
+{
+    Ipv6 rp = Pim6RpForGroup(group);
+    return pim6Enabled && !rp.IsAny() && IsMyIp6(rp);
+}
+
+void Router::Pim6AddCrp(const Pim6RpAdv &adv)
+{
+    bool found = false;
+    for(Pim6RpAdv &a : pim6LocalRp)
+        if(a.rp == adv.rp && a.group == adv.group &&
+           a.prefixLen == adv.prefixLen)
+        {
+            a.priority = adv.priority;
+            found = true;
+            break;
+        }
+    if(!found)
+        pim6LocalRp.push_back(adv);
+    if(pim6Bsr.IsAny())
+    {
+        SendPim6Bootstrap();
+        return;
+    }
+    if(IsMyIp6(pim6Bsr))
+    {
+        SendPim6Bootstrap();
+        return;
+    }
+    Pim6Message msg;
+    msg.type = Pim6Message::kCandidateRp;
+    msg.upstream = adv.rp;
+    msg.action = adv.priority;
+    msg.group = adv.group;
+    msg.payload = { adv.prefixLen };
+    SendPim6(pim6Bsr, msg, 1);
 }
 
 void Router::SetPim6(bool on, const Ipv6 &rp)
@@ -135,8 +219,11 @@ void Router::Pim6Tick(uint64_t gen)
     }
     pim6Joined.clear();
     for(const auto &kv : pim6OutPorts)
-        if(!Pim6IsRp())
+        if(!Pim6IsRpForGroup(kv.first))
             SendPim6JoinUpstream(kv.first);
+    for(const auto &sg : pim6RegStopped)
+        SendPim6NullRegister(sg.second, sg.first);
+    SendPim6LocalCrps();
     if(scheduler)
     {
         uint64_t next = ++pim6Gen;
@@ -185,6 +272,9 @@ void Router::SendPim6Bootstrap()
         for(uint8_t b : a.rp.bytes)
             payload.push_back(b);
         payload.push_back(a.priority);
+        for(uint8_t b : a.group.bytes)
+            payload.push_back(b);
+        payload.push_back(a.prefixLen);
     }
 
     Pim6Message msg;
@@ -240,12 +330,12 @@ void Router::SendPim6(const Ipv6 &dst, const Pim6Message &msg,
 
 void Router::SendPim6JoinUpstream(const Ipv6 &group)
 {
-    if(!pim6Enabled || Pim6IsRp() || Pim6ActiveRp().IsAny())
+    if(!pim6Enabled || Pim6IsRpForGroup(group) || Pim6RpForGroup(group).IsAny())
         return;
-    const Ipv6Route *r = FindRoute6(Pim6ActiveRp());
+    const Ipv6Route *r = FindRoute6(Pim6RpForGroup(group));
     if(!r)
         return;
-    Ipv6 upstream = r->direct ? Pim6ActiveRp() : r->nextHop;
+    Ipv6 upstream = r->direct ? Pim6RpForGroup(group) : r->nextHop;
     if(pim6Joined.count({ group, upstream }))
         return;
     pim6Joined.insert({ group, upstream });
@@ -260,12 +350,12 @@ void Router::SendPim6JoinUpstream(const Ipv6 &group)
 
 void Router::SendPim6PruneUpstream(const Ipv6 &group)
 {
-    if(!pim6Enabled || Pim6IsRp() || Pim6ActiveRp().IsAny())
+    if(!pim6Enabled || Pim6IsRpForGroup(group) || Pim6RpForGroup(group).IsAny())
         return;
-    const Ipv6Route *r = FindRoute6(Pim6ActiveRp());
+    const Ipv6Route *r = FindRoute6(Pim6RpForGroup(group));
     if(!r)
         return;
-    Ipv6 upstream = r->direct ? Pim6ActiveRp() : r->nextHop;
+    Ipv6 upstream = r->direct ? Pim6RpForGroup(group) : r->nextHop;
     pim6Joined.erase({ group, upstream });
 
     Pim6Message msg;
@@ -278,7 +368,7 @@ void Router::SendPim6PruneUpstream(const Ipv6 &group)
 
 void Router::SendPim6SourceJoin(const Ipv6 &group, const Ipv6 &source)
 {
-    if(!pim6Enabled || Pim6ActiveRp().IsAny())
+    if(!pim6Enabled || Pim6RpForGroup(group).IsAny())
         return;
     const Ipv6Route *r = FindRoute6(source);
     if(!r)
@@ -298,7 +388,7 @@ void Router::SendPim6SourceJoin(const Ipv6 &group, const Ipv6 &source)
 
 void Router::SendPim6SourcePrune(const Ipv6 &group, const Ipv6 &source)
 {
-    if(!pim6Enabled || Pim6ActiveRp().IsAny())
+    if(!pim6Enabled || Pim6RpForGroup(group).IsAny())
         return;
     const Ipv6Route *r = FindRoute6(source);
     if(!r)
@@ -326,7 +416,8 @@ void Router::SendPim6RegisterStop(const Ipv6 &to, const Ipv6 &group,
 
 void Router::SendPim6Register(const Ipv6Packet &pkt)
 {
-    if(!pim6Enabled || Pim6IsRp() || Pim6ActiveRp().IsAny())
+    if(!pim6Enabled || Pim6IsRpForGroup(pkt.dstIp) ||
+       Pim6RpForGroup(pkt.dstIp).IsAny())
         return;
     if(pim6RegStopped.count({ pkt.srcIp, pkt.dstIp }))
         return;
@@ -337,7 +428,48 @@ void Router::SendPim6Register(const Ipv6Packet &pkt)
     msg.source = pkt.srcIp;
     msg.payload = pkt.ToBytes();
     ++pim6Registers;
-    SendPim6(Pim6ActiveRp(), msg, 64);
+    SendPim6(Pim6RpForGroup(pkt.dstIp), msg, 64);
+}
+
+void Router::SendPim6NullRegister(const Ipv6 &group, const Ipv6 &source)
+{
+    if(!pim6Enabled || Pim6RpForGroup(group).IsAny() ||
+       IsMyIp6(Pim6RpForGroup(group)))
+        return;
+    Pim6Message msg;
+    msg.type = Pim6Message::kRegister;
+    msg.group = group;
+    msg.source = source;
+    SendPim6(Pim6RpForGroup(group), msg, 64);
+}
+
+void Router::SendPim6LocalCrps()
+{
+    if(!pim6Enabled || pim6LocalRp.empty() || pim6Bsr.IsAny())
+        return;
+    if(IsMyIp6(pim6Bsr))
+        return;
+    for(const Pim6RpAdv &adv : pim6LocalRp)
+    {
+        bool known = false;
+        for(const Pim6RpAdv &a : pim6RpSet)
+            if(a.rp == adv.rp && a.group == adv.group &&
+               a.prefixLen == adv.prefixLen &&
+               a.priority == adv.priority)
+            {
+                known = true;
+                break;
+            }
+        if(known)
+            continue;
+        Pim6Message msg;
+        msg.type = Pim6Message::kCandidateRp;
+        msg.upstream = adv.rp;
+        msg.action = adv.priority;
+        msg.group = adv.group;
+        msg.payload = { adv.prefixLen };
+        SendPim6(pim6Bsr, msg, 1);
+    }
 }
 
 void Router::HandlePim6(Port *ingress, const Ipv6Packet &pkt, const Mac &)
@@ -364,22 +496,27 @@ void Router::HandlePim6(Port *ingress, const Ipv6Packet &pkt, const Mac &)
             bsr.bytes[i] = msg.payload[i];
         uint8_t prio = msg.payload[16];
         uint8_t count = msg.payload[17];
-        if(msg.payload.size() < 18 + std::size_t(count) * 17)
+        if(msg.payload.size() < 18 + std::size_t(count) * 34)
             return;
         std::vector<Pim6RpAdv> incoming;
         for(uint8_t i = 0; i < count; ++i)
         {
-            std::size_t off = 18 + std::size_t(i) * 17;
+            std::size_t off = 18 + std::size_t(i) * 34;
             Pim6RpAdv adv;
             for(std::size_t j = 0; j < 16; ++j)
                 adv.rp.bytes[j] = msg.payload[off + j];
             adv.priority = msg.payload[off + 16];
+            for(std::size_t j = 0; j < 16; ++j)
+                adv.group.bytes[j] = msg.payload[off + 17 + j];
+            adv.prefixLen = msg.payload[off + 33];
             incoming.push_back(adv);
         }
         bool sameSet = incoming.size() == pim6RpSet.size();
         for(std::size_t i = 0; sameSet && i < incoming.size(); ++i)
             sameSet = incoming[i].rp == pim6RpSet[i].rp &&
-                      incoming[i].priority == pim6RpSet[i].priority;
+                      incoming[i].priority == pim6RpSet[i].priority &&
+                      incoming[i].group == pim6RpSet[i].group &&
+                      incoming[i].prefixLen == pim6RpSet[i].prefixLen;
         bool better = pim6Bsr.IsAny() || prio > pim6LearnedBsrPriority ||
                       (prio == pim6LearnedBsrPriority && pim6Bsr < bsr);
         if(!better && (bsr != pim6Bsr ||
@@ -388,8 +525,9 @@ void Router::HandlePim6(Port *ingress, const Ipv6Packet &pkt, const Mac &)
         pim6Bsr = bsr;
         pim6LearnedBsrPriority = prio;
         pim6RpSet = incoming;
-        if(!Pim6IsRp())
-            for(const auto &kv : pim6OutPorts)
+        SendPim6LocalCrps();
+        for(const auto &kv : pim6OutPorts)
+            if(!Pim6IsRpForGroup(kv.first))
                 SendPim6JoinUpstream(kv.first);
         ++pim6BootstrapRx;
         Ipv6 allPim("ff02::d");
@@ -407,10 +545,48 @@ void Router::HandlePim6(Port *ingress, const Ipv6Packet &pkt, const Mac &)
         return;
     }
 
+    if(msg.type == Pim6Message::kCandidateRp)
+    {
+        if(msg.payload.empty() || !pim6BsrCandidate || !IsMyIp6(pim6Bsr))
+            return;
+        Pim6RpAdv adv;
+        adv.rp = msg.upstream;
+        adv.priority = msg.action;
+        adv.group = msg.group;
+        adv.prefixLen = msg.payload[0];
+        bool found = false;
+        for(Pim6RpAdv &a : pim6LocalRp)
+            if(a.rp == adv.rp && a.group == adv.group &&
+               a.prefixLen == adv.prefixLen)
+            {
+                a.priority = adv.priority;
+                found = true;
+                break;
+            }
+        if(!found)
+            pim6LocalRp.push_back(adv);
+        SendPim6Bootstrap();
+        return;
+    }
+
+    if(msg.type == Pim6Message::kAssert)
+    {
+        if(msg.payload.size() < 4 || !ingress || !ingress->hasIp6)
+            return;
+        uint32_t metric = (uint32_t(msg.payload[0]) << 24) |
+                          (uint32_t(msg.payload[1]) << 16) |
+                          (uint32_t(msg.payload[2]) << 8) |
+                          uint32_t(msg.payload[3]);
+        const uint32_t myMetric = 0;
+        bool lose = metric < myMetric ||
+                    (metric == myMetric && ingress->ip6 < pkt.srcIp);
+        pim6AssertLoser[{ msg.group, ingress }] = lose;
+        return;
+    }
 
     if(msg.type == Pim6Message::kRegister)
     {
-        if(!Pim6IsRp())
+        if(!Pim6IsRpForGroup(msg.group))
             return;
         ++pim6RegisterRx;
         Ipv6Packet inner;
@@ -451,7 +627,7 @@ void Router::HandlePim6(Port *ingress, const Ipv6Packet &pkt, const Mac &)
         {
             ++pim6Joins;
             ports[msg.group].insert(ingress);
-            if(!Pim6IsRp())
+            if(!Pim6IsRpForGroup(msg.group))
             {
                 if(sourceSpecific)
                     SendPim6SourceJoin(msg.group, msg.source);
@@ -469,7 +645,7 @@ void Router::HandlePim6(Port *ingress, const Ipv6Packet &pkt, const Mac &)
                 if(it->second.empty())
                 {
                     ports.erase(it);
-                    if(!Pim6IsRp())
+                    if(!Pim6IsRpForGroup(msg.group))
                     {
                         if(sourceSpecific)
                         {
@@ -502,7 +678,7 @@ void Router::HandlePim6Mld(Port *ingress, const Ipv6Packet &,
         pim6OutPorts[group].insert(ingress);
         pim6Expiry[{ group, ingress }] =
             (clock ? clock->Now() : 0) + 180;
-        if(!Pim6IsRp())
+        if(!Pim6IsRpForGroup(group))
             SendPim6JoinUpstream(group);
         return;
     }
@@ -518,7 +694,7 @@ void Router::HandlePim6Mld(Port *ingress, const Ipv6Packet &,
             if(it->second.empty())
             {
                 pim6OutPorts.erase(it);
-                if(!Pim6IsRp())
+                if(!Pim6IsRpForGroup(group))
                     SendPim6PruneUpstream(group);
             }
         }
@@ -544,7 +720,7 @@ void Router::HandlePim6Mld(Port *ingress, const Ipv6Packet &,
         if(recordType == 1 || recordType == 2 || recordType == 4)
         {
             pim6OutPorts[group].insert(ingress);
-            if(!Pim6IsRp())
+            if(!Pim6IsRpForGroup(group))
                 SendPim6JoinUpstream(group);
         }
         else if(recordType == 3)
@@ -556,7 +732,7 @@ void Router::HandlePim6Mld(Port *ingress, const Ipv6Packet &,
                 if(it->second.empty())
                 {
                     pim6OutPorts.erase(it);
-                    if(!Pim6IsRp())
+                    if(!Pim6IsRpForGroup(group))
                         SendPim6PruneUpstream(group);
                 }
             }

@@ -11,6 +11,7 @@ struct PimMessage
     static constexpr uint8_t kRegisterStop = 2;
     static constexpr uint8_t kJoinPrune = 3;
     static constexpr uint8_t kAssert = 5;
+    static constexpr uint8_t kCandidateRp = 8;
 
     uint8_t type = kHello;
     Ipv4 upstream;

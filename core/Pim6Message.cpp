@@ -73,6 +73,13 @@ std::vector<uint8_t> Pim6Message::ToBytes(const Ipv6 *src,
         AppendAddr(out, source);
         out.insert(out.end(), payload.begin(), payload.end());
     }
+    else if(type == kCandidateRp)
+    {
+        AppendAddr(out, upstream);
+        out.push_back(action);
+        AppendAddr(out, group);
+        out.push_back(payload.empty() ? uint8_t(8) : payload[0]);
+    }
     else if(type == kHello || type == 4)
         out.insert(out.end(), payload.begin(), payload.end());
     uint16_t c = Checksum(out, src, dst);
@@ -131,6 +138,15 @@ bool Pim6Message::TryFromBytes(const std::vector<uint8_t> &buf,
         msg.group = ReadAddr(buf, 20);
         msg.action = buf[36];
         msg.source = ReadAddr(buf, 37);
+    }
+    else if(msg.type == kCandidateRp)
+    {
+        if(buf.size() < 38)
+            return false;
+        msg.upstream = ReadAddr(buf, 4);
+        msg.action = buf[20];
+        msg.group = ReadAddr(buf, 21);
+        msg.payload.assign(1, buf[37]);
     }
     out = msg;
     return true;

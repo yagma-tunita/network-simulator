@@ -2394,6 +2394,62 @@ static void TestPim6Message()
     CHECK(!Pim6Message::TryFromBytes(rb, out));
 }
 
+static void TestPimAssertGranularity()
+{
+    Engine e;
+    Topology t;
+    t.SetEngine(&e);
+    t.AddRouter("R");
+    t.AddPort("R", Mac("22:22:22:22:22:01"), Ipv4("10.0.0.1"), 24);
+    t.AddPort("R", Mac("22:22:22:22:22:02"), Ipv4("10.0.0.2"), 24);
+    Router *r = dynamic_cast<Router *>(t.FindDevice("R"));
+    CHECK(r != nullptr);
+    r->SetPim(true, Ipv4::Any());
+    Port *p0 = r->portList[0];
+    Port *p1 = r->portList[1];
+    Ipv4 group("239.1.1.1");
+
+    PimMessage msg;
+    msg.type = PimMessage::kAssert;
+    msg.group = group;
+    msg.source = Ipv4("10.0.1.1");
+    msg.payload = { 0, 0, 0, 0 };
+    IpPacket ip0(Ipv4("10.0.0.9"), group, IpPacket::kPim, msg.ToBytes());
+    r->HandlePim(p0, ip0, Mac("aa:aa:aa:aa:aa:09"));
+    IpPacket ip1(Ipv4("10.0.0.0"), group, IpPacket::kPim, msg.ToBytes());
+    r->HandlePim(p1, ip1, Mac("aa:aa:aa:aa:aa:00"));
+
+    CHECK(r->pimAssertLoser.size() == 2);
+    CHECK(r->pimAssertLoser[std::make_pair(group, p0)]);
+    CHECK(!r->pimAssertLoser[std::make_pair(group, p1)]);
+
+    p0->hasIp6 = true;
+    p0->ip6 = Ipv6("2001:db8::1");
+    p1->hasIp6 = true;
+    p1->ip6 = Ipv6("2001:db8::2");
+    r->SetPim6(true, Ipv6());
+    Ipv6 group6("ff3e::9");
+    Ipv6 dst6("ff02::d");
+
+    Pim6Message msg6;
+    msg6.type = Pim6Message::kAssert;
+    msg6.group = group6;
+    msg6.source = Ipv6("2001:db8:1::1");
+    msg6.payload = { 0, 0, 0, 0 };
+    Ipv6 src60("2001:db8::9");
+    Ipv6Packet ip60(src60, dst6, IpPacket::kPim,
+                    msg6.ToBytes(&src60, &dst6));
+    r->HandlePim6(p0, ip60, Mac("aa:aa:aa:aa:aa:09"));
+    Ipv6 src61("2001:db8::");
+    Ipv6Packet ip61(src61, dst6, IpPacket::kPim,
+                    msg6.ToBytes(&src61, &dst6));
+    r->HandlePim6(p1, ip61, Mac("aa:aa:aa:aa:aa:00"));
+
+    CHECK(r->pim6AssertLoser.size() == 2);
+    CHECK(r->pim6AssertLoser[std::make_pair(group6, p0)]);
+    CHECK(!r->pim6AssertLoser[std::make_pair(group6, p1)]);
+}
+
 static void TestDhcp6Message()
 {
     Dhcp6Message m;
@@ -3542,6 +3598,103 @@ static void TestTcpPaws()
     CHECK(got == "z");
 }
 
+static std::vector<uint8_t> TcpTsOpt(uint32_t val, uint32_t ecr)
+{
+    std::vector<uint8_t> o{ 8, 10 };
+    for(int i = 3; i >= 0; --i) o.push_back(uint8_t(val >> (8 * i)));
+    for(int i = 3; i >= 0; --i) o.push_back(uint8_t(ecr >> (8 * i)));
+    return o;
+}
+
+static void TestTcpRstSynSent()
+{
+    Engine e;
+    TcpConnection a, b;
+    a.SetScheduler(&e);
+    b.SetScheduler(&e);
+    Wire w(&e, &a, &b);
+
+    b.Listen(Ipv4("10.0.0.2"), 80);
+    a.OpenActive(Ipv4("10.0.0.1"), 40000, Ipv4("10.0.0.2"), 80, 1000);
+    CHECK(a.state == TcpConnection::SynSent);
+
+    TcpSegment rst;
+    rst.srcPort = 80;
+    rst.dstPort = 40000;
+    rst.flags = TcpSegment::kRst | TcpSegment::kAck;
+    rst.seq = 777;
+    rst.ack = a.sndNxt + 1;
+    a.OnSegment(rst, b.localIp);
+    CHECK(a.state == TcpConnection::SynSent);
+
+    rst.ack = a.sndNxt;
+    a.OnSegment(rst, b.localIp);
+    CHECK(a.state == TcpConnection::Closed);
+}
+
+static void TestTcpPawsRst()
+{
+    Engine e;
+    TcpConnection a, b;
+    a.SetScheduler(&e);
+    b.SetScheduler(&e);
+    Wire w(&e, &a, &b);
+
+    b.Listen(Ipv4("10.0.0.2"), 80);
+    a.OpenActive(Ipv4("10.0.0.1"), 40000, Ipv4("10.0.0.2"), 80, 0);
+    e.RunUntil(1000);
+    CHECK(a.state == TcpConnection::Established);
+    CHECK(a.tsEnabled);
+    CHECK(a.tsRecent > 0);
+
+    TcpSegment rst;
+    rst.srcPort = 80;
+    rst.dstPort = 40000;
+    rst.flags = TcpSegment::kRst | TcpSegment::kAck;
+    rst.seq = a.rcvNxt;
+    rst.ack = a.sndNxt;
+    rst.options = TcpTsOpt(a.tsRecent - 1, 0);
+    a.OnSegment(rst, b.localIp);
+    CHECK(a.state == TcpConnection::Closed);
+}
+
+static void TestTcpZeroWindowGate()
+{
+    Engine e;
+    TcpConnection a, b;
+    a.SetScheduler(&e);
+    b.SetScheduler(&e);
+    Wire w(&e, &a, &b);
+
+    b.Listen(Ipv4("10.0.0.2"), 80);
+    a.OpenActive(Ipv4("10.0.0.1"), 40000, Ipv4("10.0.0.2"), 80, 1000);
+
+    std::string got;
+    b.onData = [&](const std::vector<uint8_t> &d) {
+        got.append(reinterpret_cast<const char *>(d.data()), d.size());
+    };
+
+    e.RunUntil(1000);
+    CHECK(a.state == TcpConnection::Established);
+
+    b.rcvWnd = 0;
+    b.SendSeg(TcpSegment::kAck, b.sndNxt, b.rcvNxt, std::vector<uint8_t>(), false);
+    e.RunUntil(1100);
+    CHECK(a.sndWnd == 0);
+
+    uint32_t before = a.sndNxt;
+    a.SendData({ 'z' });
+    e.RunUntil(3000);
+    CHECK(a.sndNxt == before);
+    CHECK(got.empty());
+
+    b.rcvWnd = 65535;
+    b.SendSeg(TcpSegment::kAck, b.sndNxt, b.rcvNxt, std::vector<uint8_t>(), false);
+    e.RunUntil(8000);
+    CHECK(got == "z");
+    CHECK(a.sndNxt > before);
+}
+
 static void TestTcpRstValidation()
 {
     Engine e;
@@ -3846,6 +3999,7 @@ TestAes();
 TestSnmpV3Privacy();
 TestPimMessage();
 TestPim6Message();
+TestPimAssertGranularity();
     TestDhcp6Message();
     TestHmacTsig();
     TestRipMessage();
@@ -3872,6 +4026,9 @@ TestPim6Message();
     TestTcpRttReset();
     TestTcpDsack();
     TestTcpRstValidation();
+    TestTcpRstSynSent();
+    TestTcpPawsRst();
+    TestTcpZeroWindowGate();
     TestTcpSimultaneous();
     TestTcpPersist();
     TestTcpLimit();

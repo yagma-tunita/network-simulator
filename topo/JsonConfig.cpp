@@ -1188,7 +1188,41 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         if(!first) out << ",";
         first = false;
         out << "{\"router\":" << Quote(kv.first)
-            << ",\"rp\":" << Quote(r->pimRp.ToString()) << "}";
+            << ",\"rp\":" << Quote(r->pimRp.value == 0
+                                   ? std::string("auto")
+                                   : r->pimRp.ToString()) << "}";
+    }
+    out << "],\n";
+
+    out << "  \"pimBsr\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r || !r->pimBsrCandidate) continue;
+        if(!first) out << ",";
+        first = false;
+        out << "{\"router\":" << Quote(kv.first)
+            << ",\"priority\":" << unsigned(r->pimBsrPriority) << "}";
+    }
+    out << "],\n";
+
+    out << "  \"pimCrp\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r) continue;
+        for(const auto &a : r->pimLocalRp)
+        {
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"rp\":" << Quote(a.rp.ToString())
+                << ",\"priority\":" << unsigned(a.priority)
+                << ",\"group\":" << Quote(a.group.ToString())
+                << ",\"prefixLen\":" << unsigned(a.prefixLen) << "}";
+        }
     }
     out << "],\n";
 
@@ -1201,7 +1235,41 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         if(!first) out << ",";
         first = false;
         out << "{\"router\":" << Quote(kv.first)
-            << ",\"rp\":" << Quote(r->pim6Rp.ToString()) << "}";
+            << ",\"rp\":" << Quote(r->pim6Rp.IsAny()
+                                   ? std::string("auto")
+                                   : r->pim6Rp.ToString()) << "}";
+    }
+    out << "],\n";
+
+    out << "  \"pim6Bsr\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r || !r->pim6BsrCandidate) continue;
+        if(!first) out << ",";
+        first = false;
+        out << "{\"router\":" << Quote(kv.first)
+            << ",\"priority\":" << unsigned(r->pim6BsrPriority) << "}";
+    }
+    out << "],\n";
+
+    out << "  \"pim6Crp\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r) continue;
+        for(const auto &a : r->pim6LocalRp)
+        {
+            if(!first) out << ",";
+            first = false;
+            out << "{\"router\":" << Quote(kv.first)
+                << ",\"rp\":" << Quote(a.rp.ToString())
+                << ",\"priority\":" << unsigned(a.priority)
+                << ",\"group\":" << Quote(a.group.ToString())
+                << ",\"prefixLen\":" << unsigned(a.prefixLen) << "}";
+        }
     }
     out << "],\n";
 
@@ -1635,10 +1703,36 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
         for(const auto &p : pim->arr)
             cmds.push_back("pim " + p.S("router") + " on " + p.S("rp"));
 
+    const JVal *pimBsr = root.Get("pimBsr");
+    if(pimBsr && pimBsr->type == JVal::Arr)
+        for(const auto &p : pimBsr->arr)
+            cmds.push_back("pim-bsr " + p.S("router") + " on " +
+                           Int(p.N("priority")));
+
+    const JVal *pimCrp = root.Get("pimCrp");
+    if(pimCrp && pimCrp->type == JVal::Arr)
+        for(const auto &p : pimCrp->arr)
+            cmds.push_back("pim-crp " + p.S("router") + " on " +
+                           p.S("rp") + " " + Int(p.N("priority")) + " " +
+                           p.S("group") + "/" + Int(p.N("prefixLen")));
+
     const JVal *pim6 = root.Get("pim6");
     if(pim6 && pim6->type == JVal::Arr)
         for(const auto &p : pim6->arr)
             cmds.push_back("pim6 " + p.S("router") + " on " + p.S("rp"));
+
+    const JVal *pim6Bsr = root.Get("pim6Bsr");
+    if(pim6Bsr && pim6Bsr->type == JVal::Arr)
+        for(const auto &p : pim6Bsr->arr)
+            cmds.push_back("pim6-bsr " + p.S("router") + " on " +
+                           Int(p.N("priority")));
+
+    const JVal *pim6Crp = root.Get("pim6Crp");
+    if(pim6Crp && pim6Crp->type == JVal::Arr)
+        for(const auto &p : pim6Crp->arr)
+            cmds.push_back("pim6-crp " + p.S("router") + " on " +
+                           p.S("rp") + " " + Int(p.N("priority")) + " " +
+                           p.S("group") + "/" + Int(p.N("prefixLen")));
 
     const JVal *vrfs = root.Get("vrfs");
     if(vrfs && vrfs->type == JVal::Arr)

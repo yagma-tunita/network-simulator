@@ -547,6 +547,17 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             }
             std::cout << "\n";
         }
+        for (const auto &a : r->pimRpSet)
+        {
+            std::cout << "  rp " << a.rp.ToString()
+                      << " priority=" << unsigned(a.priority)
+                      << " group=" << a.group.ToString()
+                      << "/" << unsigned(a.prefixLen) << "\n";
+            std::cout << "  select " << a.group.ToString()
+                      << "/" << unsigned(a.prefixLen)
+                      << " -> " << r->PimRpForGroup(a.group).ToString()
+                      << "\n";
+        }
     }
     else if (cmd == "pim-bsr")
     {
@@ -579,8 +590,8 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             r->pimLocalRp.clear();
             return;
         }
-        if (t.size() != 5)
-            throw std::invalid_argument("pim-crp <router> on <rp-ip> <priority> | clear");
+        if (t.size() != 5 && t.size() != 6)
+            throw std::invalid_argument("pim-crp <router> on <rp-ip> <priority> [group/prefix|default] | clear");
         Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
         if (!r)
             throw std::invalid_argument("'" + t[1] + "' is not a router");
@@ -593,9 +604,23 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         Router::PimRpAdv adv;
         adv.rp = rp;
         adv.priority = uint8_t(prio);
-        r->pimLocalRp.clear();
-        r->pimLocalRp.push_back(adv);
-        r->SendPimBootstrap();
+        if (t.size() == 6)
+        {
+            if (t[5] == "default")
+            {
+                adv.group = Ipv4(0xE0000000u);
+                adv.prefixLen = 4;
+            }
+            else
+            {
+                Ipv4Subnet sub;
+                if (!Ipv4Subnet::TryParse(t[5], sub))
+                    throw std::invalid_argument("invalid PIM group prefix");
+                adv.group = sub.network;
+                adv.prefixLen = sub.prefix;
+            }
+        }
+        r->PimAddCrp(adv);
     }
     else if (cmd == "pim6")
     {
@@ -658,6 +683,17 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             }
             std::cout << "\n";
         }
+        for (const auto &a : r->pim6RpSet)
+        {
+            std::cout << "  rp " << a.rp.ToString()
+                      << " priority=" << unsigned(a.priority)
+                      << " group=" << a.group.ToString()
+                      << "/" << unsigned(a.prefixLen) << "\n";
+            std::cout << "  select " << a.group.ToString()
+                      << "/" << unsigned(a.prefixLen)
+                      << " -> " << r->Pim6RpForGroup(a.group).ToString()
+                      << "\n";
+        }
     }
     else if (cmd == "pim6-bsr")
     {
@@ -690,8 +726,8 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             r->pim6LocalRp.clear();
             return;
         }
-        if (t.size() != 5)
-            throw std::invalid_argument("pim6-crp <router> on <rp-ip6> <priority> | clear");
+        if (t.size() != 5 && t.size() != 6)
+            throw std::invalid_argument("pim6-crp <router> on <rp-ip6> <priority> [group6/prefix|default] | clear");
         Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
         if (!r)
             throw std::invalid_argument("'" + t[1] + "' is not a router");
@@ -706,9 +742,23 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         Router::Pim6RpAdv adv;
         adv.rp = rp;
         adv.priority = uint8_t(prio);
-        r->pim6LocalRp.clear();
-        r->pim6LocalRp.push_back(adv);
-        r->SendPim6Bootstrap();
+        if (t.size() == 6)
+        {
+            if (t[5] == "default")
+            {
+                adv.group = Ipv6("ff00::");
+                adv.prefixLen = 8;
+            }
+            else
+            {
+                Ipv6Subnet sub;
+                if (!Ipv6Subnet::TryParse(t[5], sub))
+                    throw std::invalid_argument("invalid PIM6 group prefix");
+                adv.group = sub.network;
+                adv.prefixLen = sub.prefix;
+            }
+        }
+        r->Pim6AddCrp(adv);
     }
     else if (cmd == "vrf")
     {
