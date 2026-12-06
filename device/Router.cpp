@@ -1092,8 +1092,21 @@ void Router::OnFrame(Port *port, FramePtr frame)
         bool pimForwarded = false;
         if(pimEnabled)
         {
-            auto pit = pimOutPorts.find(pkt.dstIp);
-            if(pit != pimOutPorts.end() && !pit->second.empty())
+            if(pimAssertLoser[pkt.dstIp])
+                return;
+            std::set<Port *> *outs = nullptr;
+            auto sit = pimSgOutPorts.find(pkt.dstIp);
+            if(sit != pimSgOutPorts.end() && !sit->second.empty())
+                outs = &sit->second;
+            else
+            {
+                auto pit = pimOutPorts.find(pkt.dstIp);
+                if(pit != pimOutPorts.end() && !pit->second.empty())
+                    outs = &pit->second;
+            }
+            if(outs && outs->count(port))
+                SendPimAssert(port, pkt.dstIp, pkt.srcIp);
+            if(outs)
             {
                 if(pkt.ttl <= 1)
                 {
@@ -1102,7 +1115,7 @@ void Router::OnFrame(Port *port, FramePtr frame)
                 }
                 pkt.DecTtl();
                 Mac mac = Ipv4MulticastMac(pkt.dstIp);
-                for(Port *out : pit->second)
+                for(Port *out : *outs)
                     if(out && out != port)
                         out->Send(std::make_shared<const EthernetFrame>(
                             mac, out->mac, EthernetFrame::kIPv4,
@@ -1110,15 +1123,25 @@ void Router::OnFrame(Port *port, FramePtr frame)
                 pimForwarded = true;
             }
 
-            if(!PimIsRp())
+            const Route *sr = FindRoute(pkt.srcIp);
+            bool localSource = sr && sr->direct &&
+                               PortForNextHop(pkt.srcIp) == port;
+            if(localSource)
             {
-                const Route *sr = FindRoute(pkt.srcIp);
-                if(sr && sr->direct && PortForNextHop(pkt.srcIp) == port)
+                auto dit = pimDr.find(port);
+                bool isDr = dit == pimDr.end() || dit->second == port->ip;
+                if(!PimIsRp() && isDr)
                 {
                     SendPimRegister(pkt);
                     if(!pimForwarded)
                         return;
                 }
+            }
+            else if(!PimIsRp() && pimSpt.insert(pkt.dstIp).second)
+            {
+                SendPimSourceJoin(pkt.dstIp, pkt.srcIp);
+                SendPimPruneUpstream(pkt.dstIp);
+                ++pimSptJoins;
             }
         }
         if(pimForwarded)
@@ -1393,6 +1416,21 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
         port->CountDrop(DropReason::Parse);
         return;
     }
+    if(pim6Enabled && pkt.nextHeader == IpPacket::kPim)
+    {
+        HandlePim6(port, pkt, frame->src);
+        return;
+    }
+    if(pim6Enabled && pkt.nextHeader == Icmpv6Message::kNextHeader)
+    {
+        Icmpv6Message m;
+        if(Icmpv6Message::TryFromBytes(pkt.payload, pkt.srcIp, pkt.dstIp, m) &&
+           (m.type == 131 || m.type == 132 || m.type == 143))
+        {
+            HandlePim6Mld(port, pkt, m);
+            return;
+        }
+    }
     if(!Acl6Allows(acl6In, pkt))
     {
         port->CountDrop(DropReason::Acl);
@@ -1401,6 +1439,63 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
 
     if(pkt.dstIp.bytes[0] == 0xFF)
     {
+        bool pim6Forwarded = false;
+        if(pim6Enabled)
+        {
+            if(pim6AssertLoser[pkt.dstIp])
+                return;
+            std::set<Port *> *outs = nullptr;
+            auto sit = pim6SgOutPorts.find(pkt.dstIp);
+            if(sit != pim6SgOutPorts.end() && !sit->second.empty())
+                outs = &sit->second;
+            else
+            {
+                auto pit = pim6OutPorts.find(pkt.dstIp);
+                if(pit != pim6OutPorts.end() && !pit->second.empty())
+                    outs = &pit->second;
+            }
+            if(outs && outs->count(port))
+                SendPim6Assert(port, pkt.dstIp, pkt.srcIp);
+            if(outs)
+            {
+                if(pkt.hopLimit <= 1)
+                {
+                    port->CountDrop(DropReason::Ttl);
+                    return;
+                }
+                --pkt.hopLimit;
+                Mac mac = Ipv6MulticastMac(pkt.dstIp);
+                for(Port *out : *outs)
+                    if(out && out != port)
+                        out->Send(std::make_shared<const EthernetFrame>(
+                            mac, out->mac, EthernetFrame::kIPv6,
+                            pkt.ToBytes()));
+                pim6Forwarded = true;
+            }
+
+            const Ipv6Route *sr = FindRoute6(pkt.srcIp);
+            bool localSource = sr && sr->direct && sr->port == port;
+            if(localSource)
+            {
+                auto dit = pim6Dr.find(port);
+                bool isDr = dit == pim6Dr.end() || dit->second == port->ip6;
+                if(!Pim6IsRp() && isDr)
+                {
+                    SendPim6Register(pkt);
+                    if(!pim6Forwarded)
+                        return;
+                }
+            }
+            else if(!Pim6IsRp() && pim6Spt.insert(pkt.dstIp).second)
+            {
+                SendPim6SourceJoin(pkt.dstIp, pkt.srcIp);
+                SendPim6PruneUpstream(pkt.dstIp);
+                ++pim6SptJoins;
+            }
+        }
+        if(pim6Forwarded)
+            return;
+
         auto mit = mroutes6.find(pkt.dstIp);
         if(mit != mroutes6.end())
         {
@@ -1459,6 +1554,11 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
         HandleOspf6(port, pkt, frame->src);
         return;
     }
+    if(pim6Enabled && pkt.nextHeader == IpPacket::kPim)
+    {
+        HandlePim6(port, pkt, frame->src);
+        return;
+    }
     if(pkt.nextHeader == 112)
     {
         HandleVrrp6(port, pkt, frame->src);
@@ -1471,6 +1571,12 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
     Icmpv6Message msg;
     if(!Icmpv6Message::TryFromBytes(pkt.payload, pkt.srcIp, pkt.dstIp, msg))
         return;
+
+    if(pim6Enabled && (msg.type == 131 || msg.type == 132 || msg.type == 143))
+    {
+        HandlePim6Mld(port, pkt, msg);
+        return;
+    }
 
     bool multicast = pkt.dstIp.bytes[0] == 0xFF;
     if(multicast || IsMyIp6(pkt.dstIp))

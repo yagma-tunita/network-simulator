@@ -137,10 +137,13 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   IGMPv2 snooping switches that prune multicast flooding to member ports.
 - Static multicast routing (`mroute`): routers forward joined multicast groups
   from an input interface to explicit output interfaces.
-- PIM-SM (`pim`, `pim-status`): static-RP shared trees with Hello neighbor
-  discovery, IGMP-triggered Join/Prune propagation, Register encapsulation from
-  the source DR to the RP, decapsulation to downstream receivers, and status
-  counters.
+- PIM-SM (`pim`, `pim-status`, `pim6`, `pim6-status`): IPv4/IPv6 static-RP
+  shared trees with Hello neighbor discovery, IGMP/MLD-triggered Join/Prune
+  propagation, Register encapsulation/Register-Stop, source-specific Join/Prune
+  state, last-hop SPT switch with shared-tree prune, Bootstrap/BSR-assisted
+  dynamic RP selection with candidate RPs, Hello-based DR election and neighbor
+  holdtime expiry, Assert winner/loser suppression, periodic Join refresh and
+  state expiry, decapsulation to downstream receivers, and status counters.
 - IPv6 multicast: `join-group6`/`leave-group6` with MLDv1/v2 reports, MLDv2
   snooping switches (`mld-snooping`/`mld-status`), IPv6 multicast sends
   (`multicast6-send`), and static IPv6 multicast routes (`mroute6`).
@@ -931,6 +934,12 @@ mroute6    <router> <group6> <in-dev:idx> <out-dev:idx...> | clear
 mroute6-status <router>
 pim        <router> on <rp-ip> | off          # PIM-SM static RP
 pim-status <router>                           # groups, neighbors, counters
+pim6       <router> on <rp-ip6> | off         # PIM-SM IPv6 static RP
+pim6-status <router>                          # IPv6 groups, neighbors, counters
+pim-bsr    <router> on|off <priority>         # candidate BSR
+pim-crp    <router> on <rp-ip> <priority> | clear
+pim6-bsr   <router> on|off <priority>
+pim6-crp   <router> on <rp-ip6> <priority> | clear
 tcp-listen <device> on|off [port]              # real TCP echo service
 tcp-connect <device> <ip> <port> [text...]     # real TCP client
 tcp-send   <device> <text...>                  # send on an established connection
@@ -1180,7 +1189,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (1000 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (1005 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -1441,7 +1450,7 @@ Implemented:
 - [x] UDP datagrams + host echo service; `map` and `generate tree` for scale
 - [x] IGMPv2 host groups and IGMP snooping multicast pruning
 - [x] MLDv1/v2 IPv6 host groups, MLD snooping, and IPv6 static multicast routing
-- [x] PIM-SM IPv4 shared trees with static RP, Join/Prune, and Register
+- [x] PIM-SM IPv4/IPv6: static/dynamic RP, Join/Prune refresh, Assert, Register/Stop, SPT
 - [x] Static multicast routing (`mroute`) with input/output interface lists
 - [x] Experimental `tcp-lite` (NOT TCP); ACLs; `help <command>`; link impairment;
       TCP checksum/options groundwork

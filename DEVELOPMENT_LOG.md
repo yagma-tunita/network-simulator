@@ -3016,6 +3016,63 @@ Conventions:
 
 ---
 
+## Phase 181 — PIM-SM for IPv6 (2026-12-02)
+
+- Added a PIMv2-over-IPv6 codec with 16-byte encoded addresses and
+  `pim6`/`pim6-status` static-RP configuration.
+- Implemented IPv6 Hello discovery, MLDv1/v2-report-triggered Join/Prune
+  propagation, source-DR Register encapsulation, RP decapsulation, shared-tree
+  forwarding, and `.yn` persistence.
+- Added the `pim6_sm` scenario (IPv6 Register path, prune, save/load) and PIMv6
+  codec unit coverage.
+- Tests: 1005 unit checks, 187 scenarios plus the Lua labs; Linux 231 and Windows
+  209 checks pass; coverage 55.6% project-only; fuzz 200k clean; soak green;
+  perf 12.9M events/s.
+
+---
+
+## Phase 182 — PIM-SM Register-Stop and SPT switch (2026-12-02)
+
+- Split wildcard `(*,G)` and source-specific `(S,G)` Join/Prune state for both
+  IPv4 and IPv6 PIM-SM, with separate output-port maps and propagation keys.
+- RP now joins the source tree on the first Register and sends Register-Stop to
+  the source DR; the DR suppresses further Registers and forwards natively.
+- Last-hop DRs switch to the shortest-path tree by sending an `(S,G)` Join
+  toward the source and pruning the shared-tree branch.
+- Extended `pim-status`/`pim6-status` with `regstops` and `spt` counters.
+- Regression: 1005 unit checks, 187 scenarios; Linux 231 and Windows 209 pass.
+  (Coverage/perf unchanged from Phase 181 within measurement noise.)
+
+---
+
+## Phase 183 — PIM-SM BSR/CRP dynamic RP (2026-12-02)
+
+- Extended PIM Bootstrap payloads for IPv4/IPv6 and added candidate-BSR and
+  candidate-RP configuration (`pim-bsr`/`pim-crp`, `pim6-bsr`/`pim6-crp`).
+- Added `pim ... auto` / `pim6 ... auto`, Bootstrap flooding with BSR
+  priority/IP election, RP-set learning, longest-lived rejoin on RP changes,
+  and dynamic RP selection for Register/Join/SPT paths.
+- Added `pim_sm_bootstrap` and `pim6_sm_bootstrap` scenarios for dynamic RP
+  election plus end-to-end delivery.
+- Regression: 1005 unit checks, 189 scenarios; Linux 233 and Windows 211 pass.
+  Remaining PIM-SM granularity: Assert election and refresh/timeout timers.
+
+---
+
+## Phase 184 — PIM-SM Assert, refresh timers, PIM6 checksum (2026-12-02)
+
+- Added Assert message parsing/sending, loser suppression, and periodic PIM
+  tick processing for IPv4 and IPv6.
+- Join/Prune state now records per-port expiry, refreshes propagated joins every
+  60 seconds, and expires stale state after 180 seconds.
+- Added Hello-priority DR election, neighbor holdtime expiry, and DR-gated
+  Join/Register origination for IPv4/IPv6.
+- Switched PIMv6 checksums to the IPv6 pseudo-header (source, destination,
+  length, next-header) and updated all Hello/Bootstrap/Join/Register sends.
+- Regression: 1005 unit checks, 189 scenarios; Linux 233 and Windows 211 pass.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

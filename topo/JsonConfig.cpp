@@ -1192,6 +1192,19 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     }
     out << "],\n";
 
+    out << "  \"pim6\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Router *r = dynamic_cast<const Router *>(kv.second.get());
+        if(!r || !r->pim6Enabled) continue;
+        if(!first) out << ",";
+        first = false;
+        out << "{\"router\":" << Quote(kv.first)
+            << ",\"rp\":" << Quote(r->pim6Rp.ToString()) << "}";
+    }
+    out << "],\n";
+
     out << "  \"vrfs\": [";
     first = true;
     for(const auto &kv : topo.devices)
@@ -1621,6 +1634,11 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
     if(pim && pim->type == JVal::Arr)
         for(const auto &p : pim->arr)
             cmds.push_back("pim " + p.S("router") + " on " + p.S("rp"));
+
+    const JVal *pim6 = root.Get("pim6");
+    if(pim6 && pim6->type == JVal::Arr)
+        for(const auto &p : pim6->arr)
+            cmds.push_back("pim6 " + p.S("router") + " on " + p.S("rp"));
 
     const JVal *vrfs = root.Get("vrfs");
     if(vrfs && vrfs->type == JVal::Arr)

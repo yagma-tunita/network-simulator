@@ -164,6 +164,12 @@ mroute6    <router> <group6> <in-dev:idx> <out-dev:idx...> | clear
 mroute6-status <router>
 pim        <router> on <rp-ip> | off
 pim-status <router>
+pim6       <router> on <rp-ip6> | off
+pim6-status <router>
+pim-bsr    <router> on|off <priority>
+pim-crp    <router> on <rp-ip> <priority> | clear
+pim6-bsr   <router> on|off <priority>
+pim6-crp   <router> on <rp-ip6> <priority> | clear
 tcp-listen <device> on|off [port]
 tcp-connect <device> <ip> <port> [text...]
 tcp-send   <device> <text...>
@@ -418,11 +424,12 @@ lists group memberships. Routed multicast uses
 5000 hello` sends to the group, `mld-snooping SW1 on` prunes flooding, and
 `mld-status SW1` / `mld6-status PC2` show memberships and receive counts;
 `mroute6 R1 ff3e::1234 R1:0 R1:1` forwards between interfaces. PIM-SM IPv4:
-`pim R1 on 10.0.3.1` and `pim R2 on 10.0.3.1` enable a static RP; receivers use
+`pim R1 on 10.0.3.1` and `pim R2 on 10.0.3.1` enable a static RP, while `pim R2 on auto` + `pim-bsr R2 on 100` + `pim-crp R2 on 10.0.3.1 50` elect a dynamic RP; receivers use
 `igmp-join`, the receiver DR sends Join toward the RP, and source-DR data is
-Register-encapsulated to the RP and decapsulated down the shared tree.
+Register-encapsulated to the RP and decapsulated down the shared tree; the RP sends Register-Stop once the source path is joined, and the last-hop DR switches to the source-specific tree and prunes the shared branch.
 `pim-status R1` shows the RP role, neighbors, groups/out ports, and
-Join/Prune/Register counters. QoS: `qos-mark R1 R1:1 46` remarks egress DSCP;
+Join/Prune/Register/Assert/spt counters; Join state refreshes periodically and
+expires after 180 seconds, and Assert suppresses duplicate forwarders. For IPv6 use `pim6 R1 on 2001:db8:2::2` and `pim6-status`; MLD reports drive Join propagation, Register uses IPv6 PIM encapsulation, and the same Register-Stop/SPT switch behavior applies. QoS: `qos-mark R1 R1:1 46` remarks egress DSCP;
 `qos-remark R1 R1:1 46 34` maps a DSCP class; `qos-police R1 R1:1 1000`
 limits egress packets per second; `qos-shape R1 R1:1 1000` queues excess and
 drains at that rate; `qos-priority R1 R1:1 46` selects the high-priority

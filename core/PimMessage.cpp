@@ -54,6 +54,14 @@ std::vector<uint8_t> PimMessage::ToBytes() const
         out.push_back(action);
         AppendU32(out, source.value);
     }
+    else if(type == kAssert)
+    {
+        AppendU32(out, group.value);
+        AppendU32(out, source.value);
+        out.insert(out.end(), payload.begin(), payload.end());
+    }
+    else if(type == kHello || type == 4)
+        out.insert(out.end(), payload.begin(), payload.end());
     uint16_t c = Checksum(out);
     out[2] = uint8_t(c >> 8);
     out[3] = uint8_t(c);
@@ -73,7 +81,9 @@ bool PimMessage::TryFromBytes(const std::vector<uint8_t> &buf, PimMessage &out)
 
     PimMessage msg;
     msg.type = buf[0] & 0x0F;
-    if(msg.type == kRegister)
+    if(msg.type == kHello)
+        msg.payload.assign(buf.begin() + 4, buf.end());
+    else if(msg.type == kRegister)
     {
         if(buf.size() < 12)
             return false;
@@ -87,6 +97,16 @@ bool PimMessage::TryFromBytes(const std::vector<uint8_t> &buf, PimMessage &out)
             return false;
         msg.group = Ipv4(ReadU32(buf, 4));
         msg.source = Ipv4(ReadU32(buf, 8));
+    }
+    else if(msg.type == 4)
+        msg.payload.assign(buf.begin() + 4, buf.end());
+    else if(msg.type == kAssert)
+    {
+        if(buf.size() < 12)
+            return false;
+        msg.group = Ipv4(ReadU32(buf, 4));
+        msg.source = Ipv4(ReadU32(buf, 8));
+        msg.payload.assign(buf.begin() + 12, buf.end());
     }
     else if(msg.type == kJoinPrune)
     {

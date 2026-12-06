@@ -412,3 +412,7 @@ Initial product build.
 - TCP PLPMTUD (tcp-plpmtud): binary-search probe segments, validated PMTU growth to the link MTU, black-hole fallback, and jumbo MTU support up to 9000 bytes.
 - SNMPv3 authPriv: AES-128-CFB privacy, RFC 3414 privacy-key localization, salt handling, snmp-v3/get3 priv options, and snmp-set3p.
 - PIM-SM IPv4 (pim/pim-status): static RP, Hello neighbors, IGMP-triggered Join/Prune, source-DR Register encapsulation, RP decapsulation, shared-tree forwarding, and persistence.
+- PIM-SM for IPv6 (pim6/pim6-status): static RP, MLD-triggered Join/Prune, Register encapsulation/decapsulation, shared-tree forwarding, and persistence.
+- PIM-SM state machine completion: Register-Stop, source-specific Join/Prune state, last-hop SPT switch with shared-tree prune, and regstop/spt counters for IPv4 and IPv6.
+- PIM-SM dynamic RP: BSR Bootstrap flooding, candidate-RP advertisement/election, pim auto mode, pim-bsr/pim-crp and IPv6 equivalents.
+- PIM-SM completion: Assert loser suppression/sending, 60s Join refresh with 180s expiry, and IPv6 PIM pseudo-header checksums.

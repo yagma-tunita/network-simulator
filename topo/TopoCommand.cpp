@@ -501,7 +501,13 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             return;
         }
         if (t[2] != "on" || t.size() != 4)
-            throw std::invalid_argument("pim <router> on <rp-ip>");
+            throw std::invalid_argument("pim <router> on <rp-ip|auto>");
+        if(t[3] == "auto")
+        {
+            r->SetPim(true, Ipv4::Any());
+            r->SendPimBootstrap();
+            return;
+        }
         Ipv4 rp(t[3]);
         if(rp.value == 0)
             throw std::invalid_argument("PIM RP must be a unicast IPv4 address");
@@ -516,13 +522,16 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::invalid_argument("'" + t[1] + "' is not a router");
         std::cout << "pim " << t[1]
                   << " enabled=" << (r->pimEnabled ? "on" : "off")
-                  << " rp=" << r->pimRp.ToString()
+                  << " rp=" << r->PimActiveRp().ToString()
+                  << " bsr=" << r->pimBsr.ToString()
                   << " role=" << (r->PimIsRp() ? "rp" : "dr")
                   << " neighbors=" << r->pimNeighbors.size()
                   << " joins=" << r->pimJoins
                   << " prunes=" << r->pimPrunes
                   << " registers=" << r->pimRegisters
-                  << " register-rx=" << r->pimRegisterRx << "\n";
+                  << " register-rx=" << r->pimRegisterRx
+                  << " regstops=" << r->pimRegStops
+                  << " spt=" << r->pimSptJoins << "\n";
         for (const auto &kv : r->pimOutPorts)
         {
             std::cout << "  group " << kv.first.ToString() << " out=";
@@ -538,6 +547,168 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             }
             std::cout << "\n";
         }
+    }
+    else if (cmd == "pim-bsr")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument("pim-bsr <router> on|off <priority>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t[2] == "off")
+        {
+            r->pimBsrCandidate = false;
+            return;
+        }
+        if (t[2] != "on")
+            throw std::invalid_argument("pim-bsr <router> on|off <priority>");
+        unsigned prio = std::stoul(t[3]);
+        if (prio > 255)
+            throw std::invalid_argument("PIM BSR priority must be 0..255");
+        r->pimBsrCandidate = true;
+        r->pimBsrPriority = uint8_t(prio);
+        r->SendPimBootstrap();
+    }
+    else if (cmd == "pim-crp")
+    {
+        if (t.size() == 3 && t[2] == "clear")
+        {
+            Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+            if (!r)
+                throw std::invalid_argument("'" + t[1] + "' is not a router");
+            r->pimLocalRp.clear();
+            return;
+        }
+        if (t.size() != 5)
+            throw std::invalid_argument("pim-crp <router> on <rp-ip> <priority> | clear");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t[2] != "on")
+            throw std::invalid_argument("pim-crp <router> on <rp-ip> <priority>");
+        Ipv4 rp(t[3]);
+        unsigned prio = std::stoul(t[4]);
+        if (rp.value == 0 || prio > 255)
+            throw std::invalid_argument("invalid PIM candidate RP");
+        Router::PimRpAdv adv;
+        adv.rp = rp;
+        adv.priority = uint8_t(prio);
+        r->pimLocalRp.clear();
+        r->pimLocalRp.push_back(adv);
+        r->SendPimBootstrap();
+    }
+    else if (cmd == "pim6")
+    {
+        if (t.size() < 3)
+            throw std::invalid_argument("pim6 <router> on <rp-ip6> | off");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t[2] == "off")
+        {
+            if (t.size() != 3)
+                throw std::invalid_argument("pim6 <router> off");
+            r->SetPim6(false, Ipv6());
+            return;
+        }
+        if (t[2] != "on" || t.size() != 4)
+            throw std::invalid_argument("pim6 <router> on <rp-ip6|auto>");
+        if(t[3] == "auto")
+        {
+            r->SetPim6(true, Ipv6());
+            r->SendPim6Bootstrap();
+            return;
+        }
+        Ipv6 rp;
+        if (!Ipv6::TryParse(t[3], rp) || rp.IsAny())
+            throw std::invalid_argument("PIM6 RP must be an IPv6 address");
+        r->SetPim6(true, rp);
+    }
+    else if (cmd == "pim6-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("pim6-status <router>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        std::cout << "pim6 " << t[1]
+                  << " enabled=" << (r->pim6Enabled ? "on" : "off")
+                  << " rp=" << r->Pim6ActiveRp().ToString()
+                  << " bsr=" << r->pim6Bsr.ToString()
+                  << " role=" << (r->Pim6IsRp() ? "rp" : "dr")
+                  << " neighbors=" << r->pim6Neighbors.size()
+                  << " joins=" << r->pim6Joins
+                  << " prunes=" << r->pim6Prunes
+                  << " registers=" << r->pim6Registers
+                  << " register-rx=" << r->pim6RegisterRx
+                  << " regstops=" << r->pim6RegStops
+                  << " spt=" << r->pim6SptJoins << "\n";
+        for (const auto &kv : r->pim6OutPorts)
+        {
+            std::cout << "  group " << kv.first.ToString() << " out=";
+            bool firstPort = true;
+            for (Port *p : kv.second)
+            {
+                std::size_t idx = 0;
+                for (std::size_t i = 0; i < r->portList.size(); ++i)
+                    if (r->portList[i] == p) { idx = i; break; }
+                if (!firstPort) std::cout << ",";
+                firstPort = false;
+                std::cout << "p" << idx;
+            }
+            std::cout << "\n";
+        }
+    }
+    else if (cmd == "pim6-bsr")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument("pim6-bsr <router> on|off <priority>");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t[2] == "off")
+        {
+            r->pim6BsrCandidate = false;
+            return;
+        }
+        if (t[2] != "on")
+            throw std::invalid_argument("pim6-bsr <router> on|off <priority>");
+        unsigned prio = std::stoul(t[3]);
+        if (prio > 255)
+            throw std::invalid_argument("PIM6 BSR priority must be 0..255");
+        r->pim6BsrCandidate = true;
+        r->pim6BsrPriority = uint8_t(prio);
+        r->SendPim6Bootstrap();
+    }
+    else if (cmd == "pim6-crp")
+    {
+        if (t.size() == 3 && t[2] == "clear")
+        {
+            Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+            if (!r)
+                throw std::invalid_argument("'" + t[1] + "' is not a router");
+            r->pim6LocalRp.clear();
+            return;
+        }
+        if (t.size() != 5)
+            throw std::invalid_argument("pim6-crp <router> on <rp-ip6> <priority> | clear");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        if (t[2] != "on")
+            throw std::invalid_argument("pim6-crp <router> on <rp-ip6> <priority>");
+        Ipv6 rp;
+        if (!Ipv6::TryParse(t[3], rp) || rp.IsAny())
+            throw std::invalid_argument("invalid PIM6 candidate RP");
+        unsigned prio = std::stoul(t[4]);
+        if (prio > 255)
+            throw std::invalid_argument("invalid PIM6 candidate RP");
+        Router::Pim6RpAdv adv;
+        adv.rp = rp;
+        adv.priority = uint8_t(prio);
+        r->pim6LocalRp.clear();
+        r->pim6LocalRp.push_back(adv);
+        r->SendPim6Bootstrap();
     }
     else if (cmd == "vrf")
     {

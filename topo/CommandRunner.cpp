@@ -264,8 +264,14 @@ namespace
             { "mroute-status", "mroute-status <router>" },
             { "mroute6", "mroute6 <router> <group6> <in-dev:idx> <out-dev:idx...> | clear" },
             { "mroute6-status", "mroute6-status <router>" },
-            { "pim", "pim <router> on <rp-ip> | off" },
+            { "pim", "pim <router> on <rp-ip|auto> | off" },
             { "pim-status", "pim-status <router>" },
+            { "pim-bsr", "pim-bsr <router> on|off <priority>" },
+            { "pim-crp", "pim-crp <router> on <rp-ip> <priority> | clear" },
+            { "pim6", "pim6 <router> on <rp-ip6|auto> | off" },
+            { "pim6-status", "pim6-status <router>" },
+            { "pim6-bsr", "pim6-bsr <router> on|off <priority>" },
+            { "pim6-crp", "pim6-crp <router> on <rp-ip6> <priority> | clear" },
             { "vrf", "vrf <router> create <name> | vrf <router> <dev:idx> <name|default>" },
             { "vrf-route", "vrf-route <router> <vrf> <dst/p> <next-hop>" },
             { "vrf-status", "vrf-status <router>" },
@@ -1172,8 +1178,14 @@ void PrintHelp()
         "  mroute-status <router>\n"
         "  mroute6    <router> <group6> <in-dev:idx> <out-dev:idx...> | clear\n"
         "  mroute6-status <router>\n"
-        "  pim        <router> on <rp-ip> | off\n"
+        "  pim        <router> on <rp-ip|auto> | off\n"
         "  pim-status <router>\n"
+        "  pim-bsr    <router> on|off <priority>\n"
+        "  pim-crp    <router> on <rp-ip> <priority> | clear\n"
+        "  pim6       <router> on <rp-ip6|auto> | off\n"
+        "  pim6-status <router>\n"
+        "  pim6-bsr   <router> on|off <priority>\n"
+        "  pim6-crp   <router> on <rp-ip6> <priority> | clear\n"
         "  vrf        <router> create <name> | <dev:idx> <name|default>\n"
         "  vrf-route  <router> <vrf> <dst/p> <next-hop>\n"
         "  vrf-status <router>\n"

@@ -16,6 +16,7 @@
 #include "core/IpsecAh.hpp"
 #include "core/Aes.hpp"
 #include "core/PimMessage.hpp"
+#include "core/Pim6Message.hpp"
 #include "core/Dhcp6Message.hpp"
 #include "core/Mac.hpp"
 #include "core/ARP.hpp"
@@ -2369,6 +2370,30 @@ static void TestPimMessage()
     CHECK(!PimMessage::TryFromBytes(rb, out));
 }
 
+static void TestPim6Message()
+{
+    Pim6Message join;
+    join.type = Pim6Message::kJoinPrune;
+    join.action = 1;
+    join.group = Ipv6("ff3e::1234");
+    join.upstream = Ipv6("2001:db8::1");
+    join.source = Ipv6();
+    Pim6Message out;
+    CHECK(Pim6Message::TryFromBytes(join.ToBytes(), out));
+    CHECK(out == join);
+
+    Pim6Message reg;
+    reg.type = Pim6Message::kRegister;
+    reg.group = Ipv6("ff3e::99");
+    reg.source = Ipv6("2001:db8::2");
+    reg.payload = { 9, 8, 7 };
+    std::vector<uint8_t> rb = reg.ToBytes();
+    CHECK(Pim6Message::TryFromBytes(rb, out));
+    CHECK(out == reg);
+    rb[10] ^= 0x01;
+    CHECK(!Pim6Message::TryFromBytes(rb, out));
+}
+
 static void TestDhcp6Message()
 {
     Dhcp6Message m;
@@ -3820,6 +3845,7 @@ TestIpsecAh();
 TestAes();
 TestSnmpV3Privacy();
 TestPimMessage();
+TestPim6Message();
     TestDhcp6Message();
     TestHmacTsig();
     TestRipMessage();
