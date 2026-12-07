@@ -1,5 +1,6 @@
 #include "Ospf6Packet.hpp"
 #include "ByteIO.hpp"
+#include "Checksum.hpp"
 #include <algorithm>
 
 using namespace ByteIO;
@@ -87,74 +88,18 @@ uint16_t Ospf6Packet::LsaChecksum(const std::vector<uint8_t> &lsa)
 {
     if(lsa.size() < 20)
         return 0;
-
-    int c0 = 0;
-    int c1 = 0;
-    for(std::size_t i = 2; i < lsa.size(); ++i)
-    {
-        c0 = (c0 + lsa[i]) % 255;
-        c1 = (c1 + c0) % 255;
-    }
-
-    int len = int(lsa.size());
-    int x = ((len - 17) * c0 - c1) % 255;
-    if(x <= 0)
-        x += 255;
-    int y = 510 - c0 - x;
-    while(y > 255)
-        y -= 255;
-
-    return uint16_t((x << 8) | y);
+    return Checksum::Fletcher(lsa, 2);
 }
 
 uint16_t Ospf6Packet::PacketChecksum(const std::vector<uint8_t> &pkt)
 {
-    uint32_t sum = 0;
-    std::size_t len = pkt.size();
-
-    for(std::size_t i = 0; i < len; i += 2)
-    {
-        if(i >= 12 && i < 14)
-            continue;
-        uint16_t w = uint16_t(pkt[i]) << 8;
-        if(i + 1 < len)
-            w |= pkt[i + 1];
-        sum += w;
-    }
-    while(sum >> 16)
-        sum = (sum & 0xFFFF) + (sum >> 16);
-    return uint16_t(~sum);
+    return Checksum::ComputeSkipping(pkt, 12, 2);
 }
 
 uint16_t Ospf6Packet::PacketChecksum(const std::vector<uint8_t> &pkt,
                                      const Ipv6 &src, const Ipv6 &dst)
 {
-    uint32_t sum = 0;
-    auto add16 = [&sum](uint16_t w) { sum += w; };
-
-    for(std::size_t i = 0; i < 16; i += 2)
-        add16(uint16_t(uint16_t(src.bytes[i]) << 8 | src.bytes[i + 1]));
-    for(std::size_t i = 0; i < 16; i += 2)
-        add16(uint16_t(uint16_t(dst.bytes[i]) << 8 | dst.bytes[i + 1]));
-
-    uint32_t len = uint32_t(pkt.size());
-    add16(uint16_t(len >> 16));
-    add16(uint16_t(len));
-    add16(0);
-    add16(89);
-
-    for(std::size_t i = 0; i < pkt.size(); i += 2)
-    {
-        if(i >= 12 && i < 14)
-            continue;
-        uint16_t w = uint16_t(pkt[i]) << 8;
-        if(i + 1 < pkt.size())
-            w |= pkt[i + 1];
-        add16(w);
-    }
-    while(sum >> 16)
-        sum = (sum & 0xFFFF) + (sum >> 16);
-    return uint16_t(~sum);
+    return Checksum::Compute6Skipping(pkt, src, dst, 89, 12, 2);
 }
 
 std::vector<uint8_t> Ospf6Packet::EncodeLsa(const Ospf6Lsa &lsa)

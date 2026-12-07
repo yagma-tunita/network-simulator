@@ -1,5 +1,6 @@
 #include "OspfPacket.hpp"
 #include "ByteIO.hpp"
+#include "Checksum.hpp"
 #include "Md5.hpp"
 #include "Sha.hpp"
 #include <cstddef>
@@ -120,24 +121,7 @@ uint16_t OspfPacket::LsaChecksum(const std::vector<uint8_t> &lsa)
 {
     if(lsa.size() < 20)
         return 0;
-
-    int c0 = 0;
-    int c1 = 0;
-    for(std::size_t i = 2; i < lsa.size(); ++i)
-    {
-        c0 = (c0 + lsa[i]) % 255;
-        c1 = (c1 + c0) % 255;
-    }
-
-    int len = int(lsa.size());
-    int x = ((len - 17) * c0 - c1) % 255;
-    if(x <= 0)
-        x += 255;
-    int y = 510 - c0 - x;
-    while(y > 255)
-        y -= 255;
-
-    return uint16_t((x << 8) | y);
+    return Checksum::Fletcher(lsa, 2);
 }
 
 uint16_t OspfPacket::PacketChecksum(const std::vector<uint8_t> &pkt)
@@ -158,10 +142,7 @@ uint16_t OspfPacket::PacketChecksum(const std::vector<uint8_t> &pkt)
         sum += w;
     }
 
-    while(sum >> 16)
-        sum = (sum & 0xFFFFu) + (sum >> 16);
-
-    return uint16_t(~sum);
+    return Checksum::Finish(sum);
 }
 
 std::vector<uint8_t> OspfPacket::EncodeLsa(const OspfLsa &lsa)

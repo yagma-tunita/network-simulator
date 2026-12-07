@@ -13,8 +13,14 @@
 #include "core/IgmpMessage.hpp"
 #include "core/SnmpMessage.hpp"
 #include "core/SnmpV3Message.hpp"
+#include "core/Ber.hpp"
+#include "core/Checksum.hpp"
 #include "core/IpsecAh.hpp"
 #include "core/Aes.hpp"
+#include "core/ByteIO.hpp"
+#include <filesystem>
+#include "device/router/PimNbrUtil.hpp"
+#include "device/router/PimRpUtil.hpp"
 #include "core/PimMessage.hpp"
 #include "core/Pim6Message.hpp"
 #include "core/Dhcp6Message.hpp"
@@ -76,6 +82,11 @@ static void check(bool cond, const char *expr, const char *file, int line)
 }
 
 #define CHECK(x) check((x), #x, __FILE__, __LINE__)
+
+static std::string TmpPath(const char *name)
+{
+    return (std::filesystem::temp_directory_path() / name).string();
+}
 
 namespace
 {
@@ -692,7 +703,7 @@ static void TestPcapCaps()
     PcapWriter w;
     w.maxFrames = 2;
     w.maxBytes = 1024;
-    CHECK(w.Open("/tmp/yanas_unit.pcap"));
+    CHECK(w.Open(TmpPath("yanas_unit.pcap").c_str()));
     std::vector<uint8_t> frame(10, 0);
     w.Write(0, frame);
     w.Write(1, frame);
@@ -700,7 +711,7 @@ static void TestPcapCaps()
     CHECK(w.overflow);
     CHECK(w.Count() == 2);
     w.Close();
-    std::remove("/tmp/yanas_unit.pcap");
+    std::remove(TmpPath("yanas_unit.pcap").c_str());
 }
 
 static void TestJsonRoundTrip()
@@ -719,12 +730,12 @@ static void TestJsonRoundTrip()
     LayoutMap layout;
     layout["A"] = std::make_pair(10, 20);
     std::string err;
-    CHECK(SaveTopologyJson(t, "/tmp/yanas_unit.yn", layout, err));
+    CHECK(SaveTopologyJson(t, TmpPath("yanas_unit.yn").c_str(), layout, err));
 
     std::vector<std::string> cmds;
     LayoutMap parsed;
     std::string err2;
-    CHECK(ParseConfigJson("/tmp/yanas_unit.yn", cmds, parsed, err2));
+    CHECK(ParseConfigJson(TmpPath("yanas_unit.yn").c_str(), cmds, parsed, err2));
     CHECK(!cmds.empty());
     CHECK(parsed.count("A") == 1);
     bool hasIpv6 = false;
@@ -732,8 +743,8 @@ static void TestJsonRoundTrip()
         if(c == "set-ip6 A:0 2001:db8::1/64")
             hasIpv6 = true;
     CHECK(hasIpv6);
-    CHECK(!ParseConfigJson("/tmp/yanas_missing.yn", cmds, parsed, err2));
-    std::remove("/tmp/yanas_unit.yn");
+    CHECK(!ParseConfigJson(TmpPath("yanas_missing.yn").c_str(), cmds, parsed, err2));
+    std::remove(TmpPath("yanas_unit.yn").c_str());
 }
 
 static void TestCommandRunner()
@@ -863,21 +874,21 @@ static void TestExport()
     t.Connect("A", 0, "S", 0);
 
     std::string err;
-    CHECK(ExportDot(t, "/tmp/yn_unit.dot", err));
-    CHECK(ExportSvg(t, "/tmp/yn_unit.svg", err));
+    CHECK(ExportDot(t, TmpPath("yn_unit.dot").c_str(), err));
+    CHECK(ExportSvg(t, TmpPath("yn_unit.svg").c_str(), err));
 
-    std::ifstream dot("/tmp/yn_unit.dot");
+    std::ifstream dot(TmpPath("yn_unit.dot").c_str());
     std::stringstream ds;
     ds << dot.rdbuf();
     CHECK(ds.str().find("graph") != std::string::npos);
 
-    std::ifstream svg("/tmp/yn_unit.svg");
+    std::ifstream svg(TmpPath("yn_unit.svg").c_str());
     std::stringstream ss;
     ss << svg.rdbuf();
     CHECK(ss.str().find("<svg") != std::string::npos);
 
-    std::remove("/tmp/yn_unit.dot");
-    std::remove("/tmp/yn_unit.svg");
+    std::remove(TmpPath("yn_unit.dot").c_str());
+    std::remove(TmpPath("yn_unit.svg").c_str());
 }
 
 static void TestTraceroute()
@@ -2285,6 +2296,144 @@ static void TestIpsecAh()
                                  "md5", "secret", out));
 }
 
+static void TestByteIO()
+{
+    std::vector<uint8_t> b;
+    ByteIO::AppendU8(b, 0xAB);
+    ByteIO::AppendU16(b, 0x1234);
+    ByteIO::AppendU32(b, 0x89ABCDEFu);
+    ByteIO::AppendIpv4(b, Ipv4("10.1.2.3"));
+    ByteIO::AppendMac(b, Mac(0x00, 0x11, 0x22, 0x33, 0x44, 0x55));
+    CHECK(b.size() == 1 + 2 + 4 + 4 + 6);
+    CHECK(ByteIO::ReadU8(b, 0) == 0xAB);
+    CHECK(ByteIO::ReadU16(b, 1) == 0x1234);
+    CHECK(ByteIO::ReadU32(b, 3) == 0x89ABCDEFu);
+    CHECK(ByteIO::ReadIpv4(b, 7) == Ipv4("10.1.2.3"));
+    CHECK(ByteIO::ReadMac(b, 11) == Mac(0x00, 0x11, 0x22, 0x33, 0x44, 0x55));
+
+    std::vector<uint8_t> z;
+    ByteIO::AppendU16(z, 0);
+    ByteIO::AppendU32(z, 0);
+    CHECK(ByteIO::ReadU16(z, 0) == 0);
+    CHECK(ByteIO::ReadU32(z, 2) == 0);
+    ByteIO::AppendU32(z, 0xFFFFFFFFu);
+    CHECK(ByteIO::ReadU32(z, 6) == 0xFFFFFFFFu);
+}
+
+static void TestPimUtil()
+{
+    struct N { Ipv4 ip; uint8_t priority = 1; uint64_t expires = 0; };
+    std::map<Port *, std::vector<N>> nbrs;
+    PimNbrUtil::Hear(nbrs, nullptr, Ipv4("10.0.0.2"), 10, 100);
+    PimNbrUtil::Hear(nbrs, nullptr, Ipv4("10.0.0.3"), 20, 100);
+    PimNbrUtil::Hear(nbrs, nullptr, Ipv4("10.0.0.2"), 30, 200);
+    CHECK(nbrs[nullptr].size() == 2);
+    Ipv4 dr = PimNbrUtil::Elect(nbrs[nullptr], Ipv4("10.0.0.1"), 1,
+        [](const Ipv4 &a, const Ipv4 &b) { return a.value < b.value; });
+    CHECK(dr == Ipv4("10.0.0.2"));
+    PimNbrUtil::Expire(nbrs, 250);
+    CHECK(nbrs[nullptr].size() == 1);
+
+    struct Adv { Ipv4 rp, group; uint8_t priority = 0, prefixLen = 0; };
+    std::vector<Adv> set;
+    Adv a; a.rp = Ipv4("10.0.0.2"); a.group = Ipv4("224.0.0.0");
+    a.priority = 10; a.prefixLen = 4;
+    Adv b = a; b.rp = Ipv4("10.0.0.3"); b.priority = 20;
+    PimRp::Upsert(set, a);
+    PimRp::Upsert(set, b);
+    CHECK(set.size() == 2);
+    auto contains = [](const Ipv4 &g, uint8_t len, const Ipv4 &target) {
+        uint32_t mask = len ? (~0u << (32 - len)) : 0;
+        return (g.value & mask) == (target.value & mask);
+    };
+    const Adv *best = PimRp::BestForGroup(set, Ipv4("239.1.1.1"),
+        contains, [](const Ipv4 &x, const Ipv4 &y) { return x.value < y.value; });
+    CHECK(best != nullptr);
+    CHECK(best->rp == Ipv4("10.0.0.3"));
+    CHECK(PimRp::SameSet(set, set));
+    CHECK(PimRp::Hash(Ipv4("239.1.1.1"), Ipv4("10.0.0.2")) ==
+          PimRp::Hash(Ipv4("239.1.1.1"), Ipv4("10.0.0.2")));
+
+    std::vector<Adv> empty;
+    CHECK(PimRp::BestForGroup(empty, Ipv4("239.1.1.1"), contains,
+        [](const Ipv4 &x, const Ipv4 &y) { return x.value < y.value; }) == nullptr);
+    Adv narrow = b;
+    narrow.group = Ipv4("239.1.0.0");
+    narrow.prefixLen = 16;
+    PimRp::Upsert(set, narrow);
+    const Adv *longest = PimRp::BestForGroup(set, Ipv4("239.1.1.1"), contains,
+        [](const Ipv4 &x, const Ipv4 &y) { return x.value < y.value; });
+    CHECK(longest != nullptr);
+    CHECK(longest->prefixLen == 16);
+    Adv update = narrow;
+    update.priority = 99;
+    PimRp::Upsert(set, update);
+    CHECK(set.size() == 3);
+    std::vector<Adv> other = set;
+    other[0].priority = uint8_t(other[0].priority + 1);
+    CHECK(!PimRp::SameSet(set, other));
+    CHECK(PimRp::Hash(Ipv6("ff3e::1"), Ipv6("2001:db8::1")) ==
+          PimRp::Hash(Ipv6("ff3e::1"), Ipv6("2001:db8::1")));
+}
+
+static void TestSwitchSnoop()
+{
+    Engine e;
+    Topology t;
+    t.SetEngine(&e);
+    t.AddSwitch("S");
+    Port *p0 = t.AddPort("S", Mac("02:00:00:00:00:01"));
+    Port *p1 = t.AddPort("S", Mac("02:00:00:00:00:02"));
+    Switch *s = dynamic_cast<Switch *>(t.FindDevice("S"));
+    CHECK(s != nullptr);
+
+    Ipv4 g4("239.1.1.1");
+    IgmpMessage rep;
+    rep.type = IgmpMessage::kReport;
+    rep.group = g4;
+    IpPacket ip(Ipv4("10.0.0.1"), g4, IpPacket::kIgmp, rep.ToBytes());
+    s->HandleIgmp(p0, 7, ip);
+    CHECK((s->igmpMembers[{ 7, g4 }].count(p0) == 1));
+    IgmpMessage leave;
+    leave.type = IgmpMessage::kLeave;
+    leave.group = g4;
+    IpPacket ip2(Ipv4("10.0.0.1"), g4, IpPacket::kIgmp, leave.ToBytes());
+    s->HandleIgmp(p0, 7, ip2);
+    CHECK((s->igmpMembers.count({ 7, g4 }) == 0));
+
+    Ipv6 src("fe80::1"), dst("ff02::16");
+    Ipv6 g6("ff3e::1234");
+    Icmpv6Message m1;
+    m1.type = 131;
+    m1.payload.assign(g6.bytes.begin(), g6.bytes.end());
+    Ipv6Packet p1pkt(src, g6, 58, m1.ToBytes(src, g6));
+    s->HandleMld(p1, p1pkt);
+    CHECK(s->mldMembers[g6].count(p1) == 1);
+    Icmpv6Message m2;
+    m2.type = 132;
+    m2.payload.assign(g6.bytes.begin(), g6.bytes.end());
+    Ipv6Packet p2pkt(src, g6, 58, m2.ToBytes(src, g6));
+    s->HandleMld(p1, p2pkt);
+    CHECK(s->mldMembers.count(g6) == 0);
+
+    Icmpv6Message v2;
+    v2.type = 143;
+    v2.seq = 1;
+    v2.payload = { 2, 0, 0, 0 };
+    v2.payload.insert(v2.payload.end(), g6.bytes.begin(), g6.bytes.end());
+    Ipv6Packet p3pkt(src, dst, 58, v2.ToBytes(src, dst));
+    s->HandleMld(p1, p3pkt);
+    CHECK(s->mldMembers[g6].count(p1) == 1);
+    Icmpv6Message v3;
+    v3.type = 143;
+    v3.seq = 1;
+    v3.payload = { 3, 0, 0, 0 };
+    v3.payload.insert(v3.payload.end(), g6.bytes.begin(), g6.bytes.end());
+    Ipv6Packet p4pkt(src, dst, 58, v3.ToBytes(src, dst));
+    s->HandleMld(p1, p4pkt);
+    CHECK(s->mldMembers.count(g6) == 0);
+}
+
 static void TestAes()
 {
     std::array<uint8_t, 16> key{}, plain{}, expected{};
@@ -2368,6 +2517,27 @@ static void TestPimMessage()
     CHECK(out == reg);
     rb[5] ^= 0xFF;
     CHECK(!PimMessage::TryFromBytes(rb, out));
+
+    PimMessage stop;
+    stop.type = PimMessage::kRegisterStop;
+    stop.group = Ipv4("239.3.3.3");
+    stop.source = Ipv4("10.0.0.9");
+    CHECK(PimMessage::TryFromBytes(stop.ToBytes(), out));
+    CHECK(out == stop);
+
+    PimMessage asrt;
+    asrt.type = PimMessage::kAssert;
+    asrt.group = Ipv4("239.4.4.4");
+    asrt.source = Ipv4("10.0.0.10");
+    asrt.payload = { 0, 0, 0, 7 };
+    CHECK(PimMessage::TryFromBytes(asrt.ToBytes(), out));
+    CHECK(out == asrt);
+
+    PimMessage boot;
+    boot.type = 4;
+    boot.payload = { 1, 2, 3, 4, 5, 6 };
+    CHECK(PimMessage::TryFromBytes(boot.ToBytes(), out));
+    CHECK(out == boot);
 }
 
 static void TestPim6Message()
@@ -2392,6 +2562,27 @@ static void TestPim6Message()
     CHECK(out == reg);
     rb[10] ^= 0x01;
     CHECK(!Pim6Message::TryFromBytes(rb, out));
+
+    Pim6Message stop;
+    stop.type = Pim6Message::kRegisterStop;
+    stop.group = Ipv6("ff3e::7");
+    stop.source = Ipv6("2001:db8::7");
+    CHECK(Pim6Message::TryFromBytes(stop.ToBytes(), out));
+    CHECK(out == stop);
+
+    Pim6Message asrt;
+    asrt.type = Pim6Message::kAssert;
+    asrt.group = Ipv6("ff3e::8");
+    asrt.source = Ipv6("2001:db8::8");
+    asrt.payload = { 9, 9, 9, 9 };
+    CHECK(Pim6Message::TryFromBytes(asrt.ToBytes(), out));
+    CHECK(out == asrt);
+
+    Pim6Message boot;
+    boot.type = 4;
+    boot.payload = { 7, 7, 7, 7 };
+    CHECK(Pim6Message::TryFromBytes(boot.ToBytes(), out));
+    CHECK(out == boot);
 }
 
 static void TestPimAssertGranularity()
@@ -3938,6 +4129,939 @@ static void TestTcpEcn()
     CHECK(b.ecnEnabled);
 }
 
+static void TestChecksum()
+{
+    CHECK(Checksum::Compute(std::vector<uint8_t>{}) == 0xFFFF);
+    CHECK(Checksum::Compute(std::vector<uint8_t>{0x00}) == 0xFFFF);
+    CHECK(Checksum::Compute(std::vector<uint8_t>{0xFF}) == 0x00FF);
+    CHECK(Checksum::Compute(std::vector<uint8_t>{0xFF, 0xFF}) == 0x0000);
+    CHECK(Checksum::Compute(std::vector<uint8_t>{0x12, 0x34, 0x56}) == 0x97CB);
+    CHECK(Checksum::Finish(0) == 0xFFFF);
+    CHECK(Checksum::Finish(0xFFFF) == 0x0000);
+    CHECK(Checksum::Finish(0x12345) == 0xDCB9);
+
+    std::vector<uint8_t> data{0x00, 0x01, 0xF2, 0x03, 0xF4, 0xF5, 0xF6, 0xF7};
+    uint16_t c = Checksum::Compute(data);
+    std::vector<uint8_t> full = data;
+    full.push_back(uint8_t(c >> 8));
+    full.push_back(uint8_t(c));
+    CHECK(Checksum::Compute(full) == 0x0000);
+
+    std::vector<uint8_t> skip{0x11, 0x22, 0x33, 0x44, 0x55, 0x66};
+    std::vector<uint8_t> zero = skip;
+    zero[2] = 0;
+    zero[3] = 0;
+    CHECK(Checksum::ComputeSkipping(skip, 2, 2) == Checksum::Compute(zero));
+    CHECK(Checksum::Sum(skip) == (0x1122u + 0x3344u + 0x5566u));
+    CHECK(Checksum::Sum(0x0001u, skip.data(), skip.size()) ==
+          0x0001u + 0x1122u + 0x3344u + 0x5566u);
+
+    std::vector<uint8_t> odd{0xAB, 0xCD, 0xEF};
+    CHECK(Checksum::Sum(odd) == (0xABCDu + 0xEF00u));
+
+    Ipv4 s4("192.0.2.1");
+    Ipv4 d4("198.51.100.7");
+    CHECK(Checksum::PseudoHeader4(s4, d4, 6, 20) ==
+          (0xC000u + 0x0201u + 0xC633u + 0x6407u + 6u + 20u));
+    std::vector<uint8_t> body{0x00, 0x01, 0x00, 0x02};
+    uint32_t acc4 = Checksum::PseudoHeader4(s4, d4, 6, uint16_t(body.size()));
+    acc4 = Checksum::Sum(acc4, body.data(), body.size());
+    CHECK(Checksum::Compute4(body, s4, d4, 6) == Checksum::Finish(acc4));
+
+    Ipv6 s6("2001:db8::1");
+    Ipv6 d6("2001:db8::2");
+    uint32_t expect6 = 0;
+    for(std::size_t i = 0; i < 16; i += 2)
+        expect6 += (uint32_t(s6.bytes[i]) << 8) | s6.bytes[i + 1];
+    for(std::size_t i = 0; i < 16; i += 2)
+        expect6 += (uint32_t(d6.bytes[i]) << 8) | d6.bytes[i + 1];
+    expect6 += 8u + 58u;
+    CHECK(Checksum::PseudoHeader6(s6, d6, 8, 58) == expect6);
+
+    std::vector<uint8_t> b6{0x80, 0x00, 0xAA, 0xBB};
+    uint32_t acc6 = Checksum::PseudoHeader6(s6, d6, uint32_t(b6.size()), 58);
+    acc6 = Checksum::Sum(acc6, b6.data(), b6.size());
+    CHECK(Checksum::Compute6(b6, s6, d6, 58) == Checksum::Finish(acc6));
+    std::vector<uint8_t> zero6{0x00, 0x00, 0xAA, 0xBB};
+    CHECK(Checksum::Compute6Skipping(b6, s6, d6, 58, 0, 2) ==
+          Checksum::Compute6(zero6, s6, d6, 58));
+
+    CHECK(Checksum::Fletcher(std::vector<uint8_t>{}, 2) == 0xFFFF);
+    CHECK(Checksum::Fletcher(std::vector<uint8_t>{0, 0, 1, 0}, 2) == 0xF00E);
+}
+
+static void TestBer()
+{
+    std::vector<uint8_t> out;
+    Ber::AppendLength(out, 0);
+    Ber::AppendLength(out, 127);
+    Ber::AppendLength(out, 128);
+    Ber::AppendLength(out, 300);
+    Ber::AppendLength(out, 0x123456);
+    CHECK(out == std::vector<uint8_t>(
+        {0x00, 0x7F, 0x81, 0x80, 0x82, 0x01, 0x2C, 0x83, 0x12, 0x34, 0x56}));
+
+    std::vector<uint8_t> tlv;
+    Ber::AppendTLV(tlv, 0x04, {1, 2, 3});
+    CHECK(tlv == std::vector<uint8_t>({0x04, 0x03, 1, 2, 3}));
+    std::size_t off = 0, start = 0, len = 0;
+    CHECK(Ber::ReadTLV(tlv, off, 0x04, start, len));
+    CHECK(start == 2 && len == 3 && off == 5);
+    off = 0;
+    CHECK(!Ber::ReadTLV(tlv, off, 0x05, start, len));
+    off = 0;
+    CHECK(!Ber::ReadTLV(std::vector<uint8_t>{0x04}, off, 0x04, start, len));
+    off = 0;
+    CHECK(!Ber::ReadTLV(std::vector<uint8_t>{0x04, 0x05, 1}, off, 0x04,
+                        start, len));
+
+    std::size_t o = 0, l = 0;
+    CHECK(Ber::ReadLength(std::vector<uint8_t>{0x82, 0x01, 0x2C}, o, l));
+    CHECK(l == 300 && o == 3);
+    o = 0;
+    CHECK(!Ber::ReadLength(std::vector<uint8_t>{0x80}, o, l));
+    o = 0;
+    CHECK(!Ber::ReadLength(std::vector<uint8_t>{0x85, 1, 2, 3, 4, 5}, o, l));
+    o = 0;
+    CHECK(!Ber::ReadLength(std::vector<uint8_t>{0x82, 0x01}, o, l));
+    o = 5;
+    CHECK(!Ber::ReadLength(std::vector<uint8_t>{0x00, 0, 0, 0, 0}, o, l));
+
+    std::vector<uint8_t> i0;
+    Ber::AppendInt(i0, 0);
+    CHECK(i0 == std::vector<uint8_t>({0x02, 0x01, 0x00}));
+    std::vector<uint8_t> i127;
+    Ber::AppendInt(i127, 127);
+    CHECK(i127 == std::vector<uint8_t>({0x02, 0x01, 0x7F}));
+    std::vector<uint8_t> i128;
+    Ber::AppendInt(i128, 128);
+    CHECK(i128 == std::vector<uint8_t>({0x02, 0x02, 0x00, 0x80}));
+    std::vector<uint8_t> i256;
+    Ber::AppendInt(i256, 256);
+    CHECK(i256 == std::vector<uint8_t>({0x02, 0x02, 0x01, 0x00}));
+    std::vector<uint8_t> iNeg;
+    Ber::AppendInt(iNeg, -1);
+    CHECK(iNeg == std::vector<uint8_t>({0x02, 0x04, 0xFF, 0xFF, 0xFF, 0xFF}));
+    std::vector<uint8_t> iMin;
+    Ber::AppendInt(iMin, -2147483647);
+    CHECK(iMin == std::vector<uint8_t>({0x02, 0x04, 0x80, 0x00, 0x00, 0x01}));
+
+    std::vector<uint8_t> tagged;
+    Ber::AppendIntTag(tagged, 0x41, 5);
+    CHECK(tagged == std::vector<uint8_t>({0x41, 0x01, 0x05}));
+
+    int32_t v = 0;
+    CHECK(Ber::ReadInt(std::vector<uint8_t>{0x00, 0x80}, 0, 2, v));
+    CHECK(v == 128);
+    CHECK(Ber::ReadInt(std::vector<uint8_t>{0x7F}, 0, 1, v));
+    CHECK(v == 127);
+    CHECK(Ber::ReadInt(std::vector<uint8_t>{0xFF}, 0, 1, v));
+    CHECK(v == int32_t(0x808080FFu));
+    CHECK(Ber::ReadInt(std::vector<uint8_t>{0xFF}, 0, 1, v, false));
+    CHECK(v == 255);
+    CHECK(Ber::ReadInt(std::vector<uint8_t>{0x80}, 0, 1, v));
+    CHECK(v == int32_t(0x80808080u));
+    CHECK(Ber::ReadInt(std::vector<uint8_t>{0xFF, 0xFF}, 0, 2, v));
+    CHECK(v == int32_t(0x8080FFFFu));
+    CHECK(Ber::ReadInt(std::vector<uint8_t>{0xFF, 0xFF}, 0, 2, v, false));
+    CHECK(v == 65535);
+    CHECK(!Ber::ReadInt(std::vector<uint8_t>{0x00}, 0, 0, v));
+    CHECK(!Ber::ReadInt(std::vector<uint8_t>(5, 0), 0, 5, v));
+}
+
+static void TestPimParsingEdges()
+{
+    auto fix = [](std::vector<uint8_t> b)
+    {
+        b[2] = 0;
+        b[3] = 0;
+        uint16_t c = Checksum::Compute(b);
+        b[2] = uint8_t(c >> 8);
+        b[3] = uint8_t(c);
+        return b;
+    };
+
+    PimMessage out;
+    PimMessage rs;
+    rs.type = PimMessage::kRegisterStop;
+    rs.group = Ipv4("239.5.5.5");
+    rs.source = Ipv4("10.9.9.9");
+    CHECK(PimMessage::TryFromBytes(rs.ToBytes(), out));
+    CHECK(out == rs);
+
+    PimMessage as;
+    as.type = PimMessage::kAssert;
+    as.group = Ipv4("239.6.6.6");
+    as.source = Ipv4("10.6.6.6");
+    as.payload = {0, 0, 0, 7};
+    CHECK(PimMessage::TryFromBytes(as.ToBytes(), out));
+    CHECK(out == as);
+
+    PimMessage crp;
+    crp.type = PimMessage::kCandidateRp;
+    crp.upstream = Ipv4("10.1.1.1");
+    crp.action = 42;
+    crp.group = Ipv4("239.7.0.0");
+    crp.payload = {16};
+    CHECK(PimMessage::TryFromBytes(crp.ToBytes(), out));
+    CHECK(out == crp);
+
+    PimMessage crpDefault;
+    crpDefault.type = PimMessage::kCandidateRp;
+    crpDefault.upstream = Ipv4("10.1.1.2");
+    crpDefault.group = Ipv4("239.8.0.0");
+    std::vector<uint8_t> crpb = crpDefault.ToBytes();
+    CHECK(crpb.back() == 4);
+    CHECK(PimMessage::TryFromBytes(crpb, out));
+    CHECK(out.payload == std::vector<uint8_t>({4}));
+
+    PimMessage boot;
+    boot.type = 4;
+    boot.payload = {1, 2, 3, 4, 5, 6, 7};
+    CHECK(PimMessage::TryFromBytes(boot.ToBytes(), out));
+    CHECK(out.payload == boot.payload);
+
+    PimMessage hello;
+    hello.type = PimMessage::kHello;
+    hello.payload = {9, 8, 7};
+    CHECK(PimMessage::TryFromBytes(hello.ToBytes(), out));
+    CHECK(out.payload == hello.payload);
+
+    PimMessage jp;
+    jp.type = PimMessage::kJoinPrune;
+    jp.action = 0;
+    jp.upstream = Ipv4("10.2.2.2");
+    jp.group = Ipv4("239.9.9.9");
+    jp.source = Ipv4("10.3.3.3");
+    CHECK(PimMessage::TryFromBytes(jp.ToBytes(), out));
+    CHECK(out == jp);
+
+    std::vector<uint8_t> bad = hello.ToBytes();
+    bad[0] = 0x10;
+    CHECK(!PimMessage::TryFromBytes(bad, out));
+    CHECK(!PimMessage::TryFromBytes(std::vector<uint8_t>{0x20, 0, 0, 0}, out));
+    CHECK(!PimMessage::TryFromBytes(std::vector<uint8_t>{0x20, 0, 0}, out));
+
+    std::vector<uint8_t> regShort(8, 0);
+    regShort[0] = 0x21;
+    CHECK(!PimMessage::TryFromBytes(fix(regShort), out));
+    std::vector<uint8_t> stopShort(8, 0);
+    stopShort[0] = 0x22;
+    CHECK(!PimMessage::TryFromBytes(fix(stopShort), out));
+    std::vector<uint8_t> assertShort(8, 0);
+    assertShort[0] = 0x25;
+    CHECK(!PimMessage::TryFromBytes(fix(assertShort), out));
+    std::vector<uint8_t> jpShort(16, 0);
+    jpShort[0] = 0x23;
+    CHECK(!PimMessage::TryFromBytes(fix(jpShort), out));
+    std::vector<uint8_t> crpShort(13, 0);
+    crpShort[0] = 0x28;
+    CHECK(!PimMessage::TryFromBytes(fix(crpShort), out));
+}
+
+static void TestPim6ParsingEdges()
+{
+    auto fix = [](std::vector<uint8_t> b)
+    {
+        b[2] = 0;
+        b[3] = 0;
+        uint16_t c = Checksum::Compute(b);
+        b[2] = uint8_t(c >> 8);
+        b[3] = uint8_t(c);
+        return b;
+    };
+
+    Pim6Message out;
+    Pim6Message rs;
+    rs.type = Pim6Message::kRegisterStop;
+    rs.group = Ipv6("ff3e::55");
+    rs.source = Ipv6("2001:db8::55");
+    CHECK(Pim6Message::TryFromBytes(rs.ToBytes(), out));
+    CHECK(out == rs);
+
+    Pim6Message as;
+    as.type = Pim6Message::kAssert;
+    as.group = Ipv6("ff3e::66");
+    as.source = Ipv6("2001:db8::66");
+    as.payload = {0, 0, 0, 9};
+    CHECK(Pim6Message::TryFromBytes(as.ToBytes(), out));
+    CHECK(out == as);
+
+    Pim6Message crp;
+    crp.type = Pim6Message::kCandidateRp;
+    crp.upstream = Ipv6("2001:db8::1");
+    crp.action = 7;
+    crp.group = Ipv6("ff3e::700");
+    crp.payload = {32};
+    CHECK(Pim6Message::TryFromBytes(crp.ToBytes(), out));
+    CHECK(out == crp);
+
+    Pim6Message boot;
+    boot.type = 4;
+    boot.payload = {1, 2, 3, 4};
+    CHECK(Pim6Message::TryFromBytes(boot.ToBytes(), out));
+    CHECK(out.payload == boot.payload);
+
+    Pim6Message jp;
+    jp.type = Pim6Message::kJoinPrune;
+    jp.action = 1;
+    jp.upstream = Ipv6("2001:db8::2");
+    jp.group = Ipv6("ff3e::99");
+    jp.source = Ipv6("2001:db8::3");
+    CHECK(Pim6Message::TryFromBytes(jp.ToBytes(), out));
+    CHECK(out == jp);
+
+    Ipv6 s("2001:db8::10");
+    Ipv6 d("ff02::d");
+    Pim6Message hello;
+    hello.type = Pim6Message::kHello;
+    hello.payload = {5, 6, 7};
+    std::vector<uint8_t> hb = hello.ToBytes(&s, &d);
+    CHECK(Pim6Message::TryFromBytes(hb, out, &s, &d));
+    CHECK(out.payload == hello.payload);
+    hb[5] ^= 0x01;
+    CHECK(!Pim6Message::TryFromBytes(hb, out, &s, &d));
+
+    std::vector<uint8_t> bad = hello.ToBytes();
+    bad[0] = 0x10;
+    CHECK(!Pim6Message::TryFromBytes(bad, out));
+    CHECK(!Pim6Message::TryFromBytes(std::vector<uint8_t>{0x20, 0, 0}, out));
+
+    std::vector<uint8_t> regShort(35, 0);
+    regShort[0] = 0x21;
+    CHECK(!Pim6Message::TryFromBytes(fix(regShort), out));
+    std::vector<uint8_t> stopShort(35, 0);
+    stopShort[0] = 0x22;
+    CHECK(!Pim6Message::TryFromBytes(fix(stopShort), out));
+    std::vector<uint8_t> assertShort(35, 0);
+    assertShort[0] = 0x25;
+    CHECK(!Pim6Message::TryFromBytes(fix(assertShort), out));
+    std::vector<uint8_t> jpShort(52, 0);
+    jpShort[0] = 0x23;
+    CHECK(!Pim6Message::TryFromBytes(fix(jpShort), out));
+    std::vector<uint8_t> crpShort(37, 0);
+    crpShort[0] = 0x28;
+    CHECK(!Pim6Message::TryFromBytes(fix(crpShort), out));
+}
+
+static void TestSnmpBerEdges()
+{
+    SnmpMessage m;
+    m.version = 1;
+    m.community = std::string(130, 'c');
+    m.pduType = SnmpMessage::kGetResponse;
+    m.requestId = -12345;
+    m.errorStatus = 2;
+    m.errorIndex = 1;
+
+    SnmpVarbind vb0;
+    vb0.oid = {1, 3, 6, 1, 2, 1, 1, 1, 0};
+    vb0.valueType = SnmpMessage::kNull;
+    SnmpVarbind vb1;
+    vb1.oid = {1, 3, 6, 1, 2, 1, 1, 5, 0};
+    vb1.valueType = SnmpMessage::kInteger;
+    vb1.intValue = -5;
+    SnmpVarbind vb2;
+    vb2.oid = {1, 3, 6, 1, 4, 1, 9, 1, 0};
+    vb2.valueType = SnmpMessage::kOctetString;
+    vb2.stringValue = std::string(200, 'x');
+    SnmpVarbind vb3;
+    vb3.oid = {1, 3, 6, 1, 4, 1, 9, 2, 0};
+    vb3.valueType = SnmpMessage::kOid;
+    vb3.oidValue = {1, 3, 6, 1, 4, 1, 9, 2, 1};
+    m.varbinds = {vb0, vb1, vb2, vb3};
+
+    std::vector<uint8_t> b = m.ToBytes();
+    SnmpMessage out;
+    CHECK(SnmpMessage::TryFromBytes(b, out));
+    CHECK(out.community == m.community);
+    CHECK(out.requestId == -12345);
+    CHECK(out.varbinds.size() == 4);
+    CHECK(out.varbinds[0].valueType == SnmpMessage::kNull);
+    CHECK(out.varbinds[1].intValue == -5);
+    CHECK(out.varbinds[2].stringValue == vb2.stringValue);
+    CHECK(out.varbinds[3].oidValue == vb3.oidValue);
+
+    std::vector<uint8_t> pdu = m.PduToBytes();
+    SnmpMessage po;
+    CHECK(SnmpMessage::PduFromBytes(pdu, po));
+    CHECK(po.varbinds.size() == 4);
+    CHECK(po.varbinds[1].intValue == -5);
+
+    CHECK(!SnmpMessage::TryFromBytes(std::vector<uint8_t>{0x31, 0x00}, out));
+    CHECK(!SnmpMessage::TryFromBytes(std::vector<uint8_t>{0x30}, out));
+    CHECK(!SnmpMessage::PduFromBytes(std::vector<uint8_t>{}, po));
+    CHECK(!SnmpMessage::PduFromBytes(std::vector<uint8_t>{0xA2, 0x05}, po));
+    CHECK(!SnmpMessage::TryFromBytes(std::vector<uint8_t>{0x30, 0x80, 0x00},
+                                     out));
+    CHECK(!SnmpMessage::TryFromBytes(
+        std::vector<uint8_t>{0x30, 0x85, 0, 0, 0, 0, 0}, out));
+
+    CHECK(!SnmpV3Message::LooksLike(
+        std::vector<uint8_t>{0x30, 0x03, 0x02, 0x01, 0x01}));
+    SnmpV3Message v3;
+    CHECK(!SnmpV3Message::TryFromBytes(std::vector<uint8_t>{}, v3));
+    CHECK(!SnmpV3Message::TryFromBytes(std::vector<uint8_t>{0x30, 0x00}, v3));
+}
+
+static void TestOspfChecksumEdges()
+{
+    CHECK(OspfPacket::LsaChecksum(std::vector<uint8_t>(5, 0)) == 0);
+    CHECK(Ospf6Packet::LsaChecksum(std::vector<uint8_t>(5, 0)) == 0);
+    CHECK(OspfPacket::PacketChecksum(std::vector<uint8_t>(30, 0)) == 0xFFFF);
+    CHECK(Ospf6Packet::PacketChecksum(std::vector<uint8_t>(20, 0)) == 0xFFFF);
+
+    std::vector<uint8_t> fl(24, 1);
+    CHECK(OspfPacket::LsaChecksum(fl) == Ospf6Packet::LsaChecksum(fl));
+
+    Ipv6 s("2001:db8::1");
+    Ipv6 d("2001:db8::2");
+    std::vector<uint8_t> pkt(24, 0);
+    uint16_t c6 = Ospf6Packet::PacketChecksum(pkt, s, d);
+    uint32_t acc = Checksum::PseudoHeader6(s, d, uint32_t(pkt.size()), 89);
+    acc = Checksum::Sum(acc, pkt.data(), pkt.size(), 12, 2);
+    CHECK(c6 == Checksum::Finish(acc));
+}
+
+static void TestPimRouterCoverage()
+{
+    Engine e;
+    Topology t;
+    t.SetEngine(&e);
+    t.AddRouter("R");
+    t.AddPort("R", Mac("22:22:22:22:22:01"), Ipv4("10.0.0.1"), 24);
+    t.AddPort("R", Mac("22:22:22:22:22:02"), Ipv4("10.0.1.1"), 24);
+    Router *r = dynamic_cast<Router *>(t.FindDevice("R"));
+    CHECK(r != nullptr);
+    Port *p0 = r->portList[0];
+    Port *p1 = r->portList[1];
+
+    CHECK(!r->PimIsRp());
+    CHECK(!r->PimIsRpForGroup(Ipv4("239.1.1.1")));
+
+    r->SetPim(true, Ipv4::Any());
+    CHECK(r->pimEnabled);
+    CHECK(!r->PimIsRp());
+    CHECK(r->PimActiveRp().value == 0);
+    CHECK(r->PimRpForGroup(Ipv4("239.1.1.1")).value == 0);
+    CHECK(!r->PimIsRpForGroup(Ipv4("239.1.1.1")));
+
+    Router::PimRpAdv a1;
+    a1.rp = Ipv4("10.0.0.1");
+    a1.priority = 10;
+    a1.group = Ipv4("239.0.0.0");
+    a1.prefixLen = 8;
+    Router::PimRpAdv a2;
+    a2.rp = Ipv4("10.0.1.1");
+    a2.priority = 20;
+    a2.group = Ipv4("239.1.0.0");
+    a2.prefixLen = 16;
+    Router::PimRpAdv a3;
+    a3.rp = Ipv4("10.0.1.2");
+    a3.priority = 20;
+    a3.group = Ipv4("239.1.0.0");
+    a3.prefixLen = 16;
+    r->pimRpSet = {a1, a2, a3};
+    CHECK(r->PimActiveRp() == Ipv4("10.0.1.2"));
+    Ipv4 rp = r->PimRpForGroup(Ipv4("239.1.2.3"));
+    CHECK(rp == Ipv4("10.0.1.1") || rp == Ipv4("10.0.1.2"));
+    CHECK(r->PimRpForGroup(Ipv4("239.5.5.5")) == Ipv4("10.0.0.1"));
+    CHECK(r->PimIsRpForGroup(Ipv4("239.5.5.5")));
+    CHECK(r->PimIsRp());
+
+    r->pimBsr = Ipv4::Any();
+    r->pimLocalRp.clear();
+    r->PimAddCrp(a1);
+    CHECK(r->pimLocalRp.size() == 1);
+    Router::PimRpAdv a1b = a1;
+    a1b.priority = 99;
+    r->PimAddCrp(a1b);
+    CHECK(r->pimLocalRp.size() == 1);
+    CHECK(r->pimLocalRp[0].priority == 99);
+
+    r->pimBsr = Ipv4("10.0.0.1");
+    r->PimAddCrp(a1b);
+
+    r->pimBsrCandidate = true;
+    r->pimLocalRp = {a1, a2};
+    r->SendPimBootstrap();
+    CHECK(r->pimBootstraps == 1);
+    CHECK(r->pimBsr == Ipv4("10.0.0.1"));
+
+    r->AddRoute(Ipv4Subnet("192.0.2.0/24"), Ipv4("10.0.0.2"), false);
+    r->pimBsr = Ipv4("192.0.2.1");
+    r->pimRpSet.clear();
+    r->pimLocalRp = {a1};
+    r->SendPimLocalCrps();
+
+    Router::PimRpAdv remote;
+    remote.rp = Ipv4("192.0.2.1");
+    remote.priority = 1;
+    remote.group = Ipv4("239.0.0.0");
+    remote.prefixLen = 8;
+    r->pimRpSet = {remote};
+
+    r->SendPimJoinUpstream(Ipv4("239.9.9.9"));
+    r->SendPimJoinUpstream(Ipv4("239.9.9.9"));
+    r->SendPimPruneUpstream(Ipv4("239.9.9.9"));
+    r->SendPimSourceJoin(Ipv4("239.9.9.9"), Ipv4("10.0.1.50"));
+    r->SendPimSourceJoin(Ipv4("239.9.9.9"), Ipv4("10.0.1.50"));
+    r->SendPimSourcePrune(Ipv4("239.9.9.9"), Ipv4("10.0.1.50"));
+
+    r->SendPimAssert(p1, Ipv4("239.9.9.9"), Ipv4("10.0.1.50"));
+    r->SendPimAssert(nullptr, Ipv4("239.9.9.9"), Ipv4("10.0.1.50"));
+
+    PimMessage arbitrary;
+    arbitrary.type = PimMessage::kHello;
+    r->SendPim(Ipv4("203.0.113.1"), arbitrary, 1);
+
+    IpPacket inner(Ipv4("10.0.1.50"), Ipv4("239.9.9.9"), 17, {1, 2, 3});
+    r->pimRegStopped.clear();
+    r->SendPimRegister(inner);
+    CHECK(r->pimRegisters == 1);
+    r->pimRegStopped.insert({inner.srcIp, inner.dstIp});
+    r->SendPimRegister(inner);
+    r->pimRegStopped.clear();
+    r->SendPimNullRegister(Ipv4("239.9.9.9"), Ipv4("10.0.1.50"));
+
+    r->pimOutPorts[Ipv4("239.9.9.9")].insert(p1);
+    r->pimExpiry[{Ipv4("239.9.9.9"), p1}] = 0;
+    r->pimSgExpiry[{Ipv4("239.9.9.9"), p1}] = 0;
+    r->pimRegStopped.insert({Ipv4("239.9.9.9"), Ipv4("10.0.1.50")});
+    r->pimLocalRp = {a1};
+    r->pimBsr = Ipv4("192.0.2.1");
+    r->PimTick(r->pimGen);
+
+    r->pimBsr = Ipv4::Any();
+    r->pimRpSet.clear();
+    r->pimNeighbors.clear();
+    PimMessage hello;
+    hello.type = PimMessage::kHello;
+    hello.payload = {1};
+    IpPacket hip(Ipv4("10.0.1.9"), Ipv4("224.0.0.13"), IpPacket::kPim,
+                 hello.ToBytes());
+    r->HandlePim(p1, hip, Mac());
+    CHECK(r->pimNeighbors.count(Ipv4("10.0.1.9")) == 1);
+
+    std::vector<uint8_t> boot;
+    Ipv4 bsr("192.0.2.1");
+    for(int i = 0; i < 4; ++i)
+        boot.push_back(uint8_t(bsr.value >> (24 - 8 * i)));
+    boot.push_back(5);
+    boot.push_back(1);
+    for(int i = 0; i < 4; ++i)
+        boot.push_back(uint8_t(remote.rp.value >> (24 - 8 * i)));
+    boot.push_back(remote.priority);
+    for(int i = 0; i < 4; ++i)
+        boot.push_back(uint8_t(remote.group.value >> (24 - 8 * i)));
+    boot.push_back(remote.prefixLen);
+    PimMessage bm;
+    bm.type = 4;
+    bm.payload = boot;
+    IpPacket bip(Ipv4("10.0.1.9"), Ipv4("224.0.0.13"), IpPacket::kPim,
+                 bm.ToBytes());
+    r->pimBsr = Ipv4::Any();
+    r->pimRpSet.clear();
+    r->HandlePim(p1, bip, Mac());
+    CHECK(r->pimBootstrapRx == 1);
+    CHECK(r->pimBsr == bsr);
+    CHECK(r->pimRpSet.size() == 1);
+
+    r->pimBsrCandidate = true;
+    r->pimBsr = Ipv4("10.0.0.1");
+    r->pimLocalRp.clear();
+    PimMessage crp;
+    crp.type = PimMessage::kCandidateRp;
+    crp.upstream = Ipv4("10.0.1.2");
+    crp.action = 7;
+    crp.group = Ipv4("239.4.0.0");
+    crp.payload = {16};
+    IpPacket cip(Ipv4("10.0.1.9"), Ipv4("224.0.0.13"), IpPacket::kPim,
+                 crp.ToBytes());
+    r->HandlePim(p1, cip, Mac());
+    CHECK(r->pimLocalRp.size() == 1);
+
+    PimMessage smallBoot;
+    smallBoot.type = 4;
+    smallBoot.payload = {1, 2};
+    IpPacket sbip(Ipv4("10.0.1.9"), Ipv4("224.0.0.13"), IpPacket::kPim,
+                  smallBoot.ToBytes());
+    r->HandlePim(p1, sbip, Mac());
+
+    PimMessage as;
+    as.type = PimMessage::kAssert;
+    as.group = Ipv4("239.9.9.9");
+    as.source = Ipv4("10.0.1.50");
+    IpPacket aip(Ipv4("10.0.1.9"), Ipv4("224.0.0.13"), IpPacket::kPim,
+                 as.ToBytes());
+    r->HandlePim(p1, aip, Mac());
+
+    PimMessage reg;
+    reg.type = PimMessage::kRegister;
+    reg.group = Ipv4("239.9.9.9");
+    reg.source = Ipv4("10.0.1.50");
+    reg.payload = {1, 2, 3};
+    IpPacket rip(Ipv4("10.0.1.9"), Ipv4("192.0.2.1"), IpPacket::kPim,
+                 reg.ToBytes());
+    r->HandlePim(p1, rip, Mac());
+
+    r->pimRp = Ipv4("10.0.0.1");
+    IpPacket innerValid(Ipv4("10.0.1.50"), Ipv4("239.9.9.9"), 17, {9, 9});
+    innerValid.ttl = 1;
+    reg.payload = innerValid.ToBytes();
+    PimMessage regOk = reg;
+    IpPacket rip2(Ipv4("10.0.1.9"), Ipv4("192.0.2.1"), IpPacket::kPim,
+                  regOk.ToBytes());
+    r->pimRegStopped.clear();
+    r->HandlePim(p1, rip2, Mac());
+    CHECK(r->pimRegisterRx == 1);
+
+    innerValid.ttl = 5;
+    reg.payload = innerValid.ToBytes();
+    r->pimOutPorts[Ipv4("239.9.9.9")].insert(p0);
+    PimMessage regFwd = reg;
+    IpPacket rip3(Ipv4("10.0.1.9"), Ipv4("192.0.2.1"), IpPacket::kPim,
+                  regFwd.ToBytes());
+    r->HandlePim(p1, rip3, Mac());
+
+    PimMessage stop;
+    stop.type = PimMessage::kRegisterStop;
+    stop.group = Ipv4("239.9.9.9");
+    stop.source = Ipv4("10.0.1.50");
+    IpPacket stip(Ipv4("10.0.1.9"), Ipv4("192.0.2.1"), IpPacket::kPim,
+                  stop.ToBytes());
+    r->HandlePim(p1, stip, Mac());
+    CHECK(r->pimRegStops == 1);
+
+    r->pimRp = Ipv4::Any();
+    r->pimRpSet = {remote};
+    PimMessage join;
+    join.type = PimMessage::kJoinPrune;
+    join.action = 1;
+    join.group = Ipv4("239.9.8.8");
+    join.upstream = Ipv4("10.0.0.2");
+    IpPacket jip(Ipv4("10.0.1.9"), Ipv4("192.0.2.1"), IpPacket::kPim,
+                 join.ToBytes());
+    r->HandlePim(p1, jip, Mac());
+    CHECK(r->pimJoins == 1);
+
+    PimMessage joinSrc = join;
+    joinSrc.source = Ipv4("10.0.1.50");
+    IpPacket jsip(Ipv4("10.0.1.9"), Ipv4("192.0.2.1"), IpPacket::kPim,
+                  joinSrc.ToBytes());
+    r->HandlePim(p1, jsip, Mac());
+
+    PimMessage prune = join;
+    prune.action = 0;
+    IpPacket prip(Ipv4("10.0.1.9"), Ipv4("192.0.2.1"), IpPacket::kPim,
+                  prune.ToBytes());
+    r->HandlePim(p1, prip, Mac());
+    CHECK(r->pimPrunes == 1);
+
+    PimMessage pruneSrc = joinSrc;
+    pruneSrc.action = 0;
+    IpPacket psip(Ipv4("10.0.1.9"), Ipv4("192.0.2.1"), IpPacket::kPim,
+                  pruneSrc.ToBytes());
+    r->HandlePim(p1, psip, Mac());
+
+    IgmpMessage igmp;
+    igmp.type = IgmpMessage::kReport;
+    igmp.group = Ipv4("239.9.7.7");
+    IpPacket iip(Ipv4("10.0.1.9"), Ipv4("239.9.7.7"), 2, igmp.ToBytes());
+    r->HandlePimIgmp(p1, iip);
+    CHECK(r->pimOutPorts.count(Ipv4("239.9.7.7")) == 1);
+
+    IgmpMessage igmpBad;
+    igmpBad.type = IgmpMessage::kReport;
+    igmpBad.group = Ipv4("10.1.1.1");
+    IpPacket ibip(Ipv4("10.0.1.9"), Ipv4("10.1.1.1"), 2, igmpBad.ToBytes());
+    r->HandlePimIgmp(p1, ibip);
+
+    IgmpMessage leave;
+    leave.type = IgmpMessage::kLeave;
+    leave.group = Ipv4("239.9.7.7");
+    IpPacket lip(Ipv4("10.0.1.9"), Ipv4("239.9.7.7"), 2, leave.ToBytes());
+    r->HandlePimIgmp(p1, lip);
+    CHECK(r->pimOutPorts.count(Ipv4("239.9.7.7")) == 0);
+
+    r->SetPim(false, Ipv4::Any());
+    CHECK(!r->pimEnabled);
+}
+
+static void TestPim6RouterCoverage()
+{
+    Engine e;
+    Topology t;
+    t.SetEngine(&e);
+    t.AddRouter("R");
+    t.AddPort("R", Mac("22:22:22:22:23:01"), Ipv4("10.0.0.1"), 24);
+    t.AddPort("R", Mac("22:22:22:22:23:02"), Ipv4("10.0.1.1"), 24);
+    Router *r = dynamic_cast<Router *>(t.FindDevice("R"));
+    CHECK(r != nullptr);
+    Port *p0 = r->portList[0];
+    Port *p1 = r->portList[1];
+    p0->hasIp6 = true;
+    p0->ip6 = Ipv6("2001:db8:1::1");
+    p0->prefix6 = 64;
+    p1->hasIp6 = true;
+    p1->ip6 = Ipv6("2001:db8:2::1");
+    p1->prefix6 = 64;
+    r->RebuildConnected6();
+
+    CHECK(!r->Pim6IsRp());
+    CHECK(!r->Pim6IsRpForGroup(Ipv6("ff3e::1")));
+
+    r->SetPim6(true, Ipv6());
+    CHECK(r->pim6Enabled);
+    CHECK(!r->Pim6IsRp());
+    CHECK(r->Pim6ActiveRp().IsAny());
+    CHECK(r->Pim6RpForGroup(Ipv6("ff3e::1")).IsAny());
+
+    Router::Pim6RpAdv a1;
+    a1.rp = Ipv6("2001:db8:1::1");
+    a1.priority = 10;
+    a1.group = Ipv6("ff00::");
+    a1.prefixLen = 8;
+    Router::Pim6RpAdv a2;
+    a2.rp = Ipv6("2001:db8:2::1");
+    a2.priority = 20;
+    a2.group = Ipv6("ff3e::");
+    a2.prefixLen = 16;
+    r->pim6RpSet = {a1, a2};
+    CHECK(r->Pim6ActiveRp() == Ipv6("2001:db8:2::1"));
+    CHECK(r->Pim6RpForGroup(Ipv6("ff3e::9")) == Ipv6("2001:db8:2::1"));
+    CHECK(r->Pim6IsRpForGroup(Ipv6("ff3e::9")));
+    CHECK(r->Pim6IsRp());
+
+    r->pim6Bsr = Ipv6();
+    r->pim6LocalRp.clear();
+    r->Pim6AddCrp(a1);
+    CHECK(r->pim6LocalRp.size() == 1);
+    Router::Pim6RpAdv a1b = a1;
+    a1b.priority = 77;
+    r->Pim6AddCrp(a1b);
+    CHECK(r->pim6LocalRp.size() == 1);
+    CHECK(r->pim6LocalRp[0].priority == 77);
+
+    r->pim6Bsr = Ipv6("2001:db8:1::1");
+    r->Pim6AddCrp(a1b);
+
+    r->pim6BsrCandidate = true;
+    r->pim6LocalRp = {a1, a2};
+    r->SendPim6Bootstrap();
+    CHECK(r->pim6Bootstraps == 1);
+    CHECK(r->pim6Bsr == Ipv6("2001:db8:1::1"));
+
+    r->AddRoute6(Ipv6Subnet(Ipv6("2001:db8:aaaa::"), 64),
+                 Ipv6("2001:db8:1::99"), false, nullptr);
+    r->pim6Bsr = Ipv6("2001:db8:aaaa::1");
+    r->pim6RpSet.clear();
+    r->pim6LocalRp = {a1};
+    r->SendPim6LocalCrps();
+
+    Router::Pim6RpAdv remote;
+    remote.rp = Ipv6("2001:db8:aaaa::1");
+    remote.priority = 1;
+    remote.group = Ipv6("ff00::");
+    remote.prefixLen = 8;
+    r->pim6RpSet = {remote};
+
+    r->SendPim6JoinUpstream(Ipv6("ff3e::9"));
+    r->SendPim6JoinUpstream(Ipv6("ff3e::9"));
+    r->SendPim6PruneUpstream(Ipv6("ff3e::9"));
+    r->SendPim6SourceJoin(Ipv6("ff3e::9"), Ipv6("2001:db8:2::50"));
+    r->SendPim6SourceJoin(Ipv6("ff3e::9"), Ipv6("2001:db8:2::50"));
+    r->SendPim6SourcePrune(Ipv6("ff3e::9"), Ipv6("2001:db8:2::50"));
+
+    r->SendPim6Assert(p1, Ipv6("ff3e::9"), Ipv6("2001:db8:2::50"));
+    r->SendPim6Assert(nullptr, Ipv6("ff3e::9"), Ipv6("2001:db8:2::50"));
+
+    Pim6Message arbitrary;
+    arbitrary.type = Pim6Message::kHello;
+    r->SendPim6(Ipv6("2001:db8:bbbb::1"), arbitrary, 1);
+
+    Ipv6Packet inner(Ipv6("2001:db8:2::50"), Ipv6("ff3e::9"), 17, {1, 2, 3});
+    r->pim6RegStopped.clear();
+    r->SendPim6Register(inner);
+    CHECK(r->pim6Registers == 1);
+    r->pim6RegStopped.insert({inner.srcIp, inner.dstIp});
+    r->SendPim6Register(inner);
+    r->pim6RegStopped.clear();
+    r->SendPim6NullRegister(Ipv6("ff3e::9"), Ipv6("2001:db8:2::50"));
+
+    r->pim6Nbrs[p0].push_back(Router::Pim6Nbr{Ipv6("2001:db8:1::9"), 5, 0});
+    r->pim6Nbrs[p0].push_back(Router::Pim6Nbr{Ipv6("2001:db8:1::8"), 5, 100});
+    r->pim6OutPorts[Ipv6("ff3e::9")].insert(p1);
+    r->pim6Expiry[{Ipv6("ff3e::9"), p1}] = 0;
+    r->pim6SgExpiry[{Ipv6("ff3e::9"), p1}] = 0;    r->pim6RegStopped.insert({Ipv6("ff3e::9"), Ipv6("2001:db8:2::50")});
+    r->pim6LocalRp = {a1};
+    r->pim6Bsr = Ipv6("2001:db8:aaaa::1");
+    r->Pim6Tick(r->pim6Gen);
+    CHECK(r->pim6Dr.count(p0) == 1);
+
+    r->pim6Bsr = Ipv6();
+    r->pim6RpSet.clear();
+    r->pim6Neighbors.clear();
+    Ipv6 ps("2001:db8:2::9");
+    Ipv6 pd("ff02::d");
+    Pim6Message hello;
+    hello.type = Pim6Message::kHello;
+    hello.payload = {1};
+    Ipv6Packet hip(ps, pd, IpPacket::kPim, hello.ToBytes(&ps, &pd));
+    r->HandlePim6(p1, hip, Mac());
+    CHECK(r->pim6Neighbors.count(ps) == 1);
+
+    std::vector<uint8_t> boot;
+    for(uint8_t x : remote.rp.bytes)
+        boot.push_back(x);
+    boot.push_back(5);
+    boot.push_back(1);
+    for(uint8_t x : remote.rp.bytes)
+        boot.push_back(x);
+    boot.push_back(remote.priority);
+    for(uint8_t x : remote.group.bytes)
+        boot.push_back(x);
+    boot.push_back(remote.prefixLen);
+    Pim6Message bm;
+    bm.type = 4;
+    bm.payload = boot;
+    Ipv6Packet bip(ps, pd, IpPacket::kPim, bm.ToBytes(&ps, &pd));
+    r->pim6Bsr = Ipv6();
+    r->pim6RpSet.clear();
+    r->HandlePim6(p1, bip, Mac());
+    CHECK(r->pim6BootstrapRx == 1);
+    CHECK(r->pim6RpSet.size() == 1);
+
+    r->pim6BsrCandidate = true;
+    r->pim6Bsr = Ipv6("2001:db8:1::1");
+    r->pim6LocalRp.clear();
+    Pim6Message crp;
+    crp.type = Pim6Message::kCandidateRp;
+    crp.upstream = Ipv6("2001:db8:2::1");
+    crp.action = 7;
+    crp.group = Ipv6("ff3e::");
+    crp.payload = {16};
+    Ipv6Packet cip(ps, pd, IpPacket::kPim, crp.ToBytes(&ps, &pd));
+    r->HandlePim6(p1, cip, Mac());
+    CHECK(r->pim6LocalRp.size() == 1);
+
+    Pim6Message smallBoot;
+    smallBoot.type = 4;
+    smallBoot.payload = {1, 2};
+    Ipv6Packet sbip(ps, pd, IpPacket::kPim, smallBoot.ToBytes(&ps, &pd));
+    r->HandlePim6(p1, sbip, Mac());
+
+    Pim6Message as;
+    as.type = Pim6Message::kAssert;
+    as.group = Ipv6("ff3e::9");
+    as.source = Ipv6("2001:db8:2::50");
+    Ipv6Packet aip(ps, pd, IpPacket::kPim, as.ToBytes(&ps, &pd));
+    r->HandlePim6(p1, aip, Mac());
+
+    Pim6Message reg;
+    reg.type = Pim6Message::kRegister;
+    reg.group = Ipv6("ff3e::9");
+    reg.source = Ipv6("2001:db8:2::50");
+    reg.payload = {1, 2, 3};
+    Ipv6Packet rip(ps, Ipv6("2001:db8:aaaa::1"), IpPacket::kPim,
+                    reg.ToBytes(&ps, &pd));
+    r->HandlePim6(p1, rip, Mac());
+
+    r->pim6Rp = Ipv6("2001:db8:1::1");
+    Ipv6Packet innerValid(Ipv6("2001:db8:2::50"), Ipv6("ff3e::9"), 17, {9, 9});
+    innerValid.hopLimit = 1;
+    reg.payload = innerValid.ToBytes();
+    Pim6Message regOk = reg;
+    Ipv6Packet rip2(ps, pd, IpPacket::kPim, regOk.ToBytes(&ps, &pd));
+    r->pim6RegStopped.clear();
+    r->HandlePim6(p1, rip2, Mac());
+    CHECK(r->pim6RegisterRx == 1);
+
+    innerValid.hopLimit = 5;
+    reg.payload = innerValid.ToBytes();
+    r->pim6OutPorts[Ipv6("ff3e::9")].insert(p0);
+    Pim6Message regFwd = reg;
+    Ipv6Packet rip3(ps, pd, IpPacket::kPim, regFwd.ToBytes(&ps, &pd));
+    r->HandlePim6(p1, rip3, Mac());
+
+    Pim6Message stop;
+    stop.type = Pim6Message::kRegisterStop;
+    stop.group = Ipv6("ff3e::9");
+    stop.source = Ipv6("2001:db8:2::50");
+    Ipv6Packet stip(ps, pd, IpPacket::kPim, stop.ToBytes(&ps, &pd));
+    r->HandlePim6(p1, stip, Mac());
+    CHECK(r->pim6RegStops == 1);
+
+    r->pim6Rp = Ipv6();
+    r->pim6RpSet = {remote};
+    Pim6Message join;
+    join.type = Pim6Message::kJoinPrune;
+    join.action = 1;
+    join.group = Ipv6("ff3e::8");
+    join.upstream = Ipv6("2001:db8:1::99");
+    Ipv6Packet jip(ps, pd, IpPacket::kPim, join.ToBytes(&ps, &pd));
+    r->HandlePim6(p1, jip, Mac());
+    CHECK(r->pim6Joins == 1);
+
+    Pim6Message joinSrc = join;
+    joinSrc.source = Ipv6("2001:db8:2::50");
+    Ipv6Packet jsip(ps, pd, IpPacket::kPim, joinSrc.ToBytes(&ps, &pd));
+    r->HandlePim6(p1, jsip, Mac());
+
+    Pim6Message prune = join;
+    prune.action = 0;
+    Ipv6Packet prip(ps, pd, IpPacket::kPim, prune.ToBytes(&ps, &pd));
+    r->HandlePim6(p1, prip, Mac());
+    CHECK(r->pim6Prunes == 1);
+
+    Pim6Message pruneSrc = joinSrc;
+    pruneSrc.action = 0;
+    Ipv6Packet psip(ps, pd, IpPacket::kPim, pruneSrc.ToBytes(&ps, &pd));
+    r->HandlePim6(p1, psip, Mac());
+
+    Ipv6 group131("ff3e::131");
+    Icmpv6Message mld;
+    mld.type = 131;
+    mld.payload.assign(group131.bytes.begin(), group131.bytes.end());
+    Ipv6Packet mip(ps, pd, 58, mld.ToBytes(ps, pd));
+    r->HandlePim6Mld(p1, mip, mld);
+    CHECK(r->pim6OutPorts.count(group131) == 1);
+
+    Ipv6 group132 = group131;
+    Icmpv6Message mldLeave;
+    mldLeave.type = 132;
+    mldLeave.payload.assign(group132.bytes.begin(), group132.bytes.end());
+    Ipv6Packet mip2(ps, pd, 58, mldLeave.ToBytes(ps, pd));
+    r->HandlePim6Mld(p1, mip2, mldLeave);
+    CHECK(r->pim6OutPorts.count(group132) == 0);
+
+    Ipv6 group143("ff3e::143");
+    std::vector<uint8_t> rec;
+    rec.push_back(1);
+    rec.push_back(0);
+    rec.push_back(0);
+    rec.push_back(0);
+    for(uint8_t x : group143.bytes)
+        rec.push_back(x);
+    Icmpv6Message mldReport;
+    mldReport.type = 143;
+    mldReport.payload = rec;
+    Ipv6Packet mip3(ps, pd, 58, mldReport.ToBytes(ps, pd));
+    r->HandlePim6Mld(p1, mip3, mldReport);
+    CHECK(r->pim6OutPorts.count(group143) == 1);
+
+    rec[0] = 3;
+    Icmpv6Message mldDone;
+    mldDone.type = 143;
+    mldDone.payload = rec;
+    Ipv6Packet mip4(ps, pd, 58, mldDone.ToBytes(ps, pd));
+    r->HandlePim6Mld(p1, mip4, mldDone);
+    CHECK(r->pim6OutPorts.count(group143) == 0);
+
+    r->SetPim6(false, Ipv6());
+    CHECK(!r->pim6Enabled);
+}
+
 int main()
 {
     TestIpv4();
@@ -3997,9 +5121,20 @@ TestSnmpV3Message();
 TestIpsecAh();
 TestAes();
 TestSnmpV3Privacy();
-TestPimMessage();
-TestPim6Message();
-TestPimAssertGranularity();
+    TestPimMessage();
+    TestPim6Message();
+TestByteIO();
+TestPimUtil();
+TestSwitchSnoop();
+    TestChecksum();
+    TestBer();
+    TestPimParsingEdges();
+    TestPim6ParsingEdges();
+    TestSnmpBerEdges();
+    TestOspfChecksumEdges();
+    TestPimRouterCoverage();
+    TestPim6RouterCoverage();
+    TestPimAssertGranularity();
     TestDhcp6Message();
     TestHmacTsig();
     TestRipMessage();

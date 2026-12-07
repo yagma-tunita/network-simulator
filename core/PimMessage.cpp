@@ -1,33 +1,8 @@
 #include "PimMessage.hpp"
+#include "ByteIO.hpp"
+#include "Checksum.hpp"
 
-namespace
-{
-    void AppendU32(std::vector<uint8_t> &out, uint32_t v)
-    {
-        out.push_back(uint8_t(v >> 24));
-        out.push_back(uint8_t(v >> 16));
-        out.push_back(uint8_t(v >> 8));
-        out.push_back(uint8_t(v));
-    }
-
-    uint32_t ReadU32(const std::vector<uint8_t> &buf, std::size_t off)
-    {
-        return (uint32_t(buf[off]) << 24) | (uint32_t(buf[off + 1]) << 16) |
-               (uint32_t(buf[off + 2]) << 8) | uint32_t(buf[off + 3]);
-    }
-
-    uint16_t Checksum(const std::vector<uint8_t> &buf)
-    {
-        uint32_t sum = 0;
-        for(std::size_t i = 0; i + 1 < buf.size(); i += 2)
-            sum += (uint32_t(buf[i]) << 8) | buf[i + 1];
-        if(buf.size() & 1)
-            sum += uint32_t(buf.back()) << 8;
-        while(sum >> 16)
-            sum = (sum & 0xFFFF) + (sum >> 16);
-        return uint16_t(~sum);
-    }
-}
+using namespace ByteIO;
 
 std::vector<uint8_t> PimMessage::ToBytes() const
 {
@@ -69,7 +44,7 @@ std::vector<uint8_t> PimMessage::ToBytes() const
     }
     else if(type == kHello || type == 4)
         out.insert(out.end(), payload.begin(), payload.end());
-    uint16_t c = Checksum(out);
+    uint16_t c = Checksum::Compute(out);
     out[2] = uint8_t(c >> 8);
     out[3] = uint8_t(c);
     return out;
@@ -83,7 +58,7 @@ bool PimMessage::TryFromBytes(const std::vector<uint8_t> &buf, PimMessage &out)
     uint16_t stored = (uint16_t(check[2]) << 8) | check[3];
     check[2] = 0;
     check[3] = 0;
-    if(Checksum(check) != stored)
+    if(Checksum::Compute(check) != stored)
         return false;
 
     PimMessage msg;

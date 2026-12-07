@@ -25,6 +25,19 @@ jobs:
       - name: Go tool tests
         run: make gotest
 
+  cmake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install CMake/Ninja
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+      - name: Configure
+        run: cmake --preset ninja
+      - name: Build
+        run: cmake --build --preset ninja
+      - name: Unit tests
+        run: ctest --preset ninja --output-on-failure
+
   check:
     runs-on: ubuntu-latest
     steps:

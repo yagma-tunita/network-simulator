@@ -1,4 +1,5 @@
 #include "SnmpV3Message.hpp"
+#include "Ber.hpp"
 #include "Hmac.hpp"
 #include "Md5.hpp"
 #include "Sha.hpp"
@@ -7,105 +8,6 @@
 
 namespace
 {
-    void AppendLength(std::vector<uint8_t> &out, std::size_t len)
-    {
-        if(len < 0x80)
-        {
-            out.push_back(uint8_t(len));
-            return;
-        }
-        std::vector<uint8_t> bytes;
-        while(len)
-        {
-            bytes.insert(bytes.begin(), uint8_t(len & 0xFF));
-            len >>= 8;
-        }
-        out.push_back(uint8_t(0x80 | bytes.size()));
-        out.insert(out.end(), bytes.begin(), bytes.end());
-    }
-
-    void AppendTLV(std::vector<uint8_t> &out, uint8_t tag,
-                   const std::vector<uint8_t> &value)
-    {
-        out.push_back(tag);
-        AppendLength(out, value.size());
-        out.insert(out.end(), value.begin(), value.end());
-    }
-
-    void AppendInt(std::vector<uint8_t> &out, int32_t v)
-    {
-        std::vector<uint8_t> bytes;
-        int64_t value = v;
-        if(value >= 0)
-        {
-            if(value == 0)
-                bytes.push_back(0);
-            else
-            {
-                while(value)
-                {
-                    bytes.insert(bytes.begin(), uint8_t(value & 0xFF));
-                    value >>= 8;
-                }
-                if(bytes[0] & 0x80)
-                    bytes.insert(bytes.begin(), 0);
-            }
-        }
-        else
-        {
-            for(int i = 0; i < 4; ++i)
-                bytes.insert(bytes.begin(), uint8_t((v >> (8 * i)) & 0xFF));
-        }
-        AppendTLV(out, SnmpMessage::kInteger, bytes);
-    }
-
-    bool ReadLength(const std::vector<uint8_t> &buf, std::size_t &off,
-                    std::size_t &len)
-    {
-        if(off >= buf.size())
-            return false;
-        uint8_t first = buf[off++];
-        if((first & 0x80) == 0)
-        {
-            len = first;
-            return true;
-        }
-        std::size_t n = first & 0x7F;
-        if(n == 0 || n > 4 || off + n > buf.size())
-            return false;
-        len = 0;
-        for(std::size_t i = 0; i < n; ++i)
-            len = (len << 8) | buf[off++];
-        return true;
-    }
-
-    bool ReadTLV(const std::vector<uint8_t> &buf, std::size_t &off,
-                 uint8_t expected, std::size_t &start, std::size_t &len)
-    {
-        if(off >= buf.size() || buf[off] != expected)
-            return false;
-        ++off;
-        if(!ReadLength(buf, off, len))
-            return false;
-        start = off;
-        if(off + len > buf.size())
-            return false;
-        off += len;
-        return true;
-    }
-
-    bool ReadInt(const std::vector<uint8_t> &buf, std::size_t start,
-                 std::size_t len, int32_t &out)
-    {
-        if(len == 0 || len > 4)
-            return false;
-        uint32_t v = 0;
-        for(std::size_t i = 0; i < len; ++i)
-            v = (v << 8) | buf[start + i];
-        out = int32_t(v);
-        return true;
-    }
-
     std::vector<uint8_t> ReadOctets(const std::vector<uint8_t> &buf,
                                     std::size_t start, std::size_t len)
     {
@@ -118,33 +20,33 @@ namespace
                         std::size_t &authStart, std::size_t &authLen)
     {
         std::size_t off = 0, start = 0, len = 0;
-        if(!ReadTLV(buf, off, 0x30, start, len))
+        if(!Ber::ReadTLV(buf, off, 0x30, start, len))
             return false;
         std::size_t cur = start;
         int32_t version = 0;
-        if(!ReadTLV(buf, cur, SnmpMessage::kInteger, start, len) ||
-           !ReadInt(buf, start, len, version) || version != 3)
+        if(!Ber::ReadTLV(buf, cur, SnmpMessage::kInteger, start, len) ||
+           !Ber::ReadInt(buf, start, len, version, false) || version != 3)
             return false;
-        if(!ReadTLV(buf, cur, 0x30, start, len))
+        if(!Ber::ReadTLV(buf, cur, 0x30, start, len))
             return false;
-        if(!ReadTLV(buf, cur, SnmpMessage::kOctetString, start, len))
+        if(!Ber::ReadTLV(buf, cur, SnmpMessage::kOctetString, start, len))
             return false;
         std::size_t secBase = start;
         std::vector<uint8_t> sec = ReadOctets(buf, start, len);
 
         std::size_t so = 0;
-        if(!ReadTLV(sec, so, 0x30, start, len))
+        if(!Ber::ReadTLV(sec, so, 0x30, start, len))
             return false;
         std::size_t scur = start;
-        if(!ReadTLV(sec, scur, SnmpMessage::kOctetString, start, len))
+        if(!Ber::ReadTLV(sec, scur, SnmpMessage::kOctetString, start, len))
             return false;
-        if(!ReadTLV(sec, scur, SnmpMessage::kInteger, start, len))
+        if(!Ber::ReadTLV(sec, scur, SnmpMessage::kInteger, start, len))
             return false;
-        if(!ReadTLV(sec, scur, SnmpMessage::kInteger, start, len))
+        if(!Ber::ReadTLV(sec, scur, SnmpMessage::kInteger, start, len))
             return false;
-        if(!ReadTLV(sec, scur, SnmpMessage::kOctetString, start, len))
+        if(!Ber::ReadTLV(sec, scur, SnmpMessage::kOctetString, start, len))
             return false;
-        if(!ReadTLV(sec, scur, SnmpMessage::kOctetString, authStart, authLen))
+        if(!Ber::ReadTLV(sec, scur, SnmpMessage::kOctetString, authStart, authLen))
             return false;
         authStart += secBase;
         return true;
@@ -165,12 +67,12 @@ namespace
 bool SnmpV3Message::LooksLike(const std::vector<uint8_t> &buf)
 {
     std::size_t off = 0, start = 0, len = 0;
-    if(!ReadTLV(buf, off, 0x30, start, len))
+    if(!Ber::ReadTLV(buf, off, 0x30, start, len))
         return false;
     std::size_t cur = start;
     int32_t version = 0;
-    return ReadTLV(buf, cur, SnmpMessage::kInteger, start, len) &&
-           ReadInt(buf, start, len, version) && version == 3;
+    return Ber::ReadTLV(buf, cur, SnmpMessage::kInteger, start, len) &&
+           Ber::ReadInt(buf, start, len, version, false) && version == 3;
 }
 
 std::vector<uint8_t> SnmpV3Message::LocalizeKey(
@@ -213,41 +115,41 @@ std::vector<uint8_t> SnmpV3Message::ToBytes(
     const std::vector<uint8_t> &privKey) const
 {
     std::vector<uint8_t> secBody;
-    AppendTLV(secBody, SnmpMessage::kOctetString, security.engineId);
-    AppendInt(secBody, security.boots);
-    AppendInt(secBody, security.time);
-    AppendTLV(secBody, SnmpMessage::kOctetString,
+    Ber::AppendTLV(secBody, SnmpMessage::kOctetString, security.engineId);
+    Ber::AppendInt(secBody, security.boots);
+    Ber::AppendInt(secBody, security.time);
+    Ber::AppendTLV(secBody, SnmpMessage::kOctetString,
               std::vector<uint8_t>(security.user.begin(),
                                    security.user.end()));
     std::vector<uint8_t> auth = security.authParams;
     if((flags & kAuthFlag) && auth.size() != 12)
         auth.assign(12, 0);
-    AppendTLV(secBody, SnmpMessage::kOctetString, auth);
-    AppendTLV(secBody, SnmpMessage::kOctetString, security.privParams);
+    Ber::AppendTLV(secBody, SnmpMessage::kOctetString, auth);
+    Ber::AppendTLV(secBody, SnmpMessage::kOctetString, security.privParams);
 
     std::vector<uint8_t> secOctets;
-    AppendTLV(secOctets, 0x30, secBody);
+    Ber::AppendTLV(secOctets, 0x30, secBody);
 
     std::vector<uint8_t> globalBody;
-    AppendInt(globalBody, msgId);
-    AppendInt(globalBody, maxSize);
-    AppendTLV(globalBody, SnmpMessage::kOctetString, { flags });
-    AppendInt(globalBody, securityModel);
+    Ber::AppendInt(globalBody, msgId);
+    Ber::AppendInt(globalBody, maxSize);
+    Ber::AppendTLV(globalBody, SnmpMessage::kOctetString, { flags });
+    Ber::AppendInt(globalBody, securityModel);
     std::vector<uint8_t> global;
-    AppendTLV(global, 0x30, globalBody);
+    Ber::AppendTLV(global, 0x30, globalBody);
 
     std::vector<uint8_t> scopedBody;
-    AppendTLV(scopedBody, SnmpMessage::kOctetString, contextEngineId);
-    AppendTLV(scopedBody, SnmpMessage::kOctetString, contextName);
+    Ber::AppendTLV(scopedBody, SnmpMessage::kOctetString, contextEngineId);
+    Ber::AppendTLV(scopedBody, SnmpMessage::kOctetString, contextName);
     std::vector<uint8_t> pduBytes = pdu.PduToBytes();
     scopedBody.insert(scopedBody.end(), pduBytes.begin(), pduBytes.end());
     std::vector<uint8_t> scoped;
-    AppendTLV(scoped, 0x30, scopedBody);
+    Ber::AppendTLV(scoped, 0x30, scopedBody);
 
     std::vector<uint8_t> body;
-    AppendInt(body, 3);
+    Ber::AppendInt(body, 3);
     body.insert(body.end(), global.begin(), global.end());
-    AppendTLV(body, SnmpMessage::kOctetString, secOctets);
+    Ber::AppendTLV(body, SnmpMessage::kOctetString, secOctets);
     if((flags & kPrivFlag) && privKey.size() >= 16)
     {
         std::array<uint8_t, 16> key{};
@@ -265,13 +167,13 @@ std::vector<uint8_t> SnmpV3Message::ToBytes(
             iv[8 + i] = i < security.privParams.size()
                 ? security.privParams[i] : 0;
         std::vector<uint8_t> cipher = AesCfbEncrypt(key, iv, scoped);
-        AppendTLV(body, SnmpMessage::kOctetString, cipher);
+        Ber::AppendTLV(body, SnmpMessage::kOctetString, cipher);
     }
     else
         body.insert(body.end(), scoped.begin(), scoped.end());
 
     std::vector<uint8_t> out;
-    AppendTLV(out, 0x30, body);
+    Ber::AppendTLV(out, 0x30, body);
 
     if((flags & kAuthFlag) && !authKey.empty())
     {
@@ -298,60 +200,60 @@ bool SnmpV3Message::TryFromBytes(const std::vector<uint8_t> &buf,
                                  const std::vector<uint8_t> &privKey)
 {
     std::size_t off = 0, start = 0, len = 0;
-    if(!ReadTLV(buf, off, 0x30, start, len))
+    if(!Ber::ReadTLV(buf, off, 0x30, start, len))
         return false;
     std::size_t cur = start;
     int32_t version = 0;
-    if(!ReadTLV(buf, cur, SnmpMessage::kInteger, start, len) ||
-       !ReadInt(buf, start, len, version) || version != 3)
+    if(!Ber::ReadTLV(buf, cur, SnmpMessage::kInteger, start, len) ||
+       !Ber::ReadInt(buf, start, len, version, false) || version != 3)
         return false;
 
     std::size_t gStart = 0, gLen = 0;
-    if(!ReadTLV(buf, cur, 0x30, gStart, gLen))
+    if(!Ber::ReadTLV(buf, cur, 0x30, gStart, gLen))
         return false;
     std::size_t gc = gStart;
     int32_t msgId = 0, maxSize = 0, secModel = 0;
-    if(!ReadTLV(buf, gc, SnmpMessage::kInteger, start, len) ||
-       !ReadInt(buf, start, len, msgId))
+    if(!Ber::ReadTLV(buf, gc, SnmpMessage::kInteger, start, len) ||
+       !Ber::ReadInt(buf, start, len, msgId, false))
         return false;
-    if(!ReadTLV(buf, gc, SnmpMessage::kInteger, start, len) ||
-       !ReadInt(buf, start, len, maxSize))
+    if(!Ber::ReadTLV(buf, gc, SnmpMessage::kInteger, start, len) ||
+       !Ber::ReadInt(buf, start, len, maxSize, false))
         return false;
     std::size_t flagStart = 0, flagLen = 0;
-    if(!ReadTLV(buf, gc, SnmpMessage::kOctetString, flagStart, flagLen) ||
+    if(!Ber::ReadTLV(buf, gc, SnmpMessage::kOctetString, flagStart, flagLen) ||
        flagLen < 1)
         return false;
     uint8_t flags = buf[flagStart];
-    if(!ReadTLV(buf, gc, SnmpMessage::kInteger, start, len) ||
-       !ReadInt(buf, start, len, secModel))
+    if(!Ber::ReadTLV(buf, gc, SnmpMessage::kInteger, start, len) ||
+       !Ber::ReadInt(buf, start, len, secModel, false))
         return false;
 
     std::size_t secStart = 0, secLen = 0;
-    if(!ReadTLV(buf, cur, SnmpMessage::kOctetString, secStart, secLen))
+    if(!Ber::ReadTLV(buf, cur, SnmpMessage::kOctetString, secStart, secLen))
         return false;
     std::vector<uint8_t> sec = ReadOctets(buf, secStart, secLen);
     std::size_t so = 0;
-    if(!ReadTLV(sec, so, 0x30, start, len))
+    if(!Ber::ReadTLV(sec, so, 0x30, start, len))
         return false;
     std::size_t sc = start;
     SnmpV3Security security;
-    if(!ReadTLV(sec, sc, SnmpMessage::kOctetString, start, len))
+    if(!Ber::ReadTLV(sec, sc, SnmpMessage::kOctetString, start, len))
         return false;
     security.engineId = ReadOctets(sec, start, len);
-    if(!ReadTLV(sec, sc, SnmpMessage::kInteger, start, len) ||
-       !ReadInt(sec, start, len, security.boots))
+    if(!Ber::ReadTLV(sec, sc, SnmpMessage::kInteger, start, len) ||
+       !Ber::ReadInt(sec, start, len, security.boots, false))
         return false;
-    if(!ReadTLV(sec, sc, SnmpMessage::kInteger, start, len) ||
-       !ReadInt(sec, start, len, security.time))
+    if(!Ber::ReadTLV(sec, sc, SnmpMessage::kInteger, start, len) ||
+       !Ber::ReadInt(sec, start, len, security.time, false))
         return false;
-    if(!ReadTLV(sec, sc, SnmpMessage::kOctetString, start, len))
+    if(!Ber::ReadTLV(sec, sc, SnmpMessage::kOctetString, start, len))
         return false;
     security.user.assign(sec.begin() + std::ptrdiff_t(start),
                          sec.begin() + std::ptrdiff_t(start + len));
-    if(!ReadTLV(sec, sc, SnmpMessage::kOctetString, start, len))
+    if(!Ber::ReadTLV(sec, sc, SnmpMessage::kOctetString, start, len))
         return false;
     security.authParams = ReadOctets(sec, start, len);
-    if(!ReadTLV(sec, sc, SnmpMessage::kOctetString, start, len))
+    if(!Ber::ReadTLV(sec, sc, SnmpMessage::kOctetString, start, len))
         return false;
     security.privParams = ReadOctets(sec, start, len);
 
@@ -372,7 +274,7 @@ bool SnmpV3Message::TryFromBytes(const std::vector<uint8_t> &buf,
         if(privKey.size() < 16)
             return false;
         std::size_t cipherStart = 0, cipherLen = 0;
-        if(!ReadTLV(buf, cur, SnmpMessage::kOctetString, cipherStart, cipherLen))
+        if(!Ber::ReadTLV(buf, cur, SnmpMessage::kOctetString, cipherStart, cipherLen))
             return false;
         std::vector<uint8_t> cipher = ReadOctets(buf, cipherStart, cipherLen);
         std::array<uint8_t, 16> key{};
@@ -391,7 +293,7 @@ bool SnmpV3Message::TryFromBytes(const std::vector<uint8_t> &buf,
                 ? security.privParams[i] : 0;
         std::vector<uint8_t> plain = AesCfbDecrypt(key, iv, cipher);
         std::size_t po = 0, ps = 0, pl = 0;
-        if(!ReadTLV(plain, po, 0x30, ps, pl))
+        if(!Ber::ReadTLV(plain, po, 0x30, ps, pl))
             return false;
         scopedContent.assign(plain.begin() + std::ptrdiff_t(ps),
                              plain.begin() + std::ptrdiff_t(ps + pl));
@@ -399,7 +301,7 @@ bool SnmpV3Message::TryFromBytes(const std::vector<uint8_t> &buf,
     else
     {
         std::size_t scopedStart = 0, scopedLen = 0;
-        if(!ReadTLV(buf, cur, 0x30, scopedStart, scopedLen))
+        if(!Ber::ReadTLV(buf, cur, 0x30, scopedStart, scopedLen))
             return false;
         scopedContent.assign(buf.begin() + std::ptrdiff_t(scopedStart),
                              buf.begin() + std::ptrdiff_t(scopedStart + scopedLen));
@@ -408,10 +310,10 @@ bool SnmpV3Message::TryFromBytes(const std::vector<uint8_t> &buf,
     std::size_t scc = 0;
     std::size_t scopedEnd = scopedContent.size();
     std::vector<uint8_t> contextEngineId, contextName;
-    if(!ReadTLV(scopedContent, scc, SnmpMessage::kOctetString, start, len))
+    if(!Ber::ReadTLV(scopedContent, scc, SnmpMessage::kOctetString, start, len))
         return false;
     contextEngineId = ReadOctets(scopedContent, start, len);
-    if(!ReadTLV(scopedContent, scc, SnmpMessage::kOctetString, start, len))
+    if(!Ber::ReadTLV(scopedContent, scc, SnmpMessage::kOctetString, start, len))
         return false;
     contextName = ReadOctets(scopedContent, start, len);
 

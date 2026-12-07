@@ -9,6 +9,8 @@
 #include "../../engine/Clock.hpp"
 #include "../../engine/Scheduler.hpp"
 #include "../../engine/Event.hpp"
+#include "PimRpUtil.hpp"
+#include "PimNbrUtil.hpp"
 #include <memory>
 #include <algorithm>
 
@@ -27,14 +29,6 @@ namespace
     {
         return Mac(0x33, 0x33, ip.bytes[12], ip.bytes[13],
                    ip.bytes[14], ip.bytes[15]);
-    }
-
-    uint32_t Pim6RpHash(const Ipv6 &group, const Ipv6 &rp)
-    {
-        uint32_t h = 0;
-        for(int i = 0; i < 16; ++i)
-            h = (h * 33u) ^ uint32_t(group.bytes[i] ^ rp.bytes[i]);
-        return h;
     }
 }
 
@@ -72,30 +66,12 @@ Ipv6 Router::Pim6RpForGroup(const Ipv6 &group) const
 {
     if(!pim6Rp.IsAny())
         return pim6Rp;
-    const Pim6RpAdv *best = nullptr;
-    for(const Pim6RpAdv &a : pim6RpSet)
-    {
-        if(!Ipv6Subnet(a.group, a.prefixLen).Contains(group))
-            continue;
-        if(!best || a.prefixLen > best->prefixLen)
+    const Pim6RpAdv *best = PimRp::BestForGroup(pim6RpSet, group,
+        [](const Ipv6 &net, uint8_t prefixLen, const Ipv6 &needle)
         {
-            best = &a;
-            continue;
-        }
-        if(a.prefixLen < best->prefixLen)
-            continue;
-        if(a.priority > best->priority)
-        {
-            best = &a;
-            continue;
-        }
-        if(a.priority < best->priority)
-            continue;
-        uint32_t ha = Pim6RpHash(group, a.rp);
-        uint32_t hb = Pim6RpHash(group, best->rp);
-        if(ha < hb || (ha == hb && a.rp < best->rp))
-            best = &a;
-    }
+            return Ipv6Subnet(net, prefixLen).Contains(needle);
+        },
+        [](const Ipv6 &a, const Ipv6 &b) { return a < b; });
     return best ? best->rp : Ipv6();
 }
 
@@ -107,17 +83,7 @@ bool Router::Pim6IsRpForGroup(const Ipv6 &group) const
 
 void Router::Pim6AddCrp(const Pim6RpAdv &adv)
 {
-    bool found = false;
-    for(Pim6RpAdv &a : pim6LocalRp)
-        if(a.rp == adv.rp && a.group == adv.group &&
-           a.prefixLen == adv.prefixLen)
-        {
-            a.priority = adv.priority;
-            found = true;
-            break;
-        }
-    if(!found)
-        pim6LocalRp.push_back(adv);
+    PimRp::Upsert(pim6LocalRp, adv);
     if(pim6Bsr.IsAny())
     {
         SendPim6Bootstrap();
@@ -198,25 +164,11 @@ void Router::Pim6Tick(uint64_t gen)
         else
             ++it;
     }
-    for(auto &kv : pim6Nbrs)
-        kv.second.erase(std::remove_if(kv.second.begin(), kv.second.end(),
-            [&](const Pim6Nbr &n) { return n.expires <= now; }),
-            kv.second.end());
+    PimNbrUtil::Expire(pim6Nbrs, now);
     for(Port *p : portList)
-    {
-        if(!p->hasIp6)
-            continue;
-        Ipv6 winner = p->ip6;
-        uint8_t bestPri = pim6DrPriority;
-        for(const Pim6Nbr &n : pim6Nbrs[p])
-            if(n.priority > bestPri ||
-               (n.priority == bestPri && winner < n.ip))
-            {
-                winner = n.ip;
-                bestPri = n.priority;
-            }
-        pim6Dr[p] = winner;
-    }
+        if(p->hasIp6)
+            pim6Dr[p] = PimNbrUtil::Elect(pim6Nbrs[p], p->ip6, pim6DrPriority,
+                [](const Ipv6 &a, const Ipv6 &b) { return a < b; });
     pim6Joined.clear();
     for(const auto &kv : pim6OutPorts)
         if(!Pim6IsRpForGroup(kv.first))
@@ -511,12 +463,7 @@ void Router::HandlePim6(Port *ingress, const Ipv6Packet &pkt, const Mac &)
             adv.prefixLen = msg.payload[off + 33];
             incoming.push_back(adv);
         }
-        bool sameSet = incoming.size() == pim6RpSet.size();
-        for(std::size_t i = 0; sameSet && i < incoming.size(); ++i)
-            sameSet = incoming[i].rp == pim6RpSet[i].rp &&
-                      incoming[i].priority == pim6RpSet[i].priority &&
-                      incoming[i].group == pim6RpSet[i].group &&
-                      incoming[i].prefixLen == pim6RpSet[i].prefixLen;
+        bool sameSet = PimRp::SameSet(incoming, pim6RpSet);
         bool better = pim6Bsr.IsAny() || prio > pim6LearnedBsrPriority ||
                       (prio == pim6LearnedBsrPriority && pim6Bsr < bsr);
         if(!better && (bsr != pim6Bsr ||
@@ -554,17 +501,7 @@ void Router::HandlePim6(Port *ingress, const Ipv6Packet &pkt, const Mac &)
         adv.priority = msg.action;
         adv.group = msg.group;
         adv.prefixLen = msg.payload[0];
-        bool found = false;
-        for(Pim6RpAdv &a : pim6LocalRp)
-            if(a.rp == adv.rp && a.group == adv.group &&
-               a.prefixLen == adv.prefixLen)
-            {
-                a.priority = adv.priority;
-                found = true;
-                break;
-            }
-        if(!found)
-            pim6LocalRp.push_back(adv);
+        PimRp::Upsert(pim6LocalRp, adv);
         SendPim6Bootstrap();
         return;
     }

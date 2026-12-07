@@ -48,7 +48,7 @@ UNIT_BIN := $(BUILD)/unit_tests
 FUZZ_SRC := tests/fuzz_parsers.cpp
 FUZZ_BIN := $(BUILD)/fuzz_parsers
 
-.PHONY: all clean test unit fuzz san tidy dist install coverage soak perf check tools gotest pcapcheck
+.PHONY: all clean test unit fuzz san tidy dist install coverage coverage-fast soak perf check tools gotest pcapcheck
 
 TIDY ?= clang-tidy
 
@@ -68,13 +68,13 @@ $(BUILD)/lua/%.o: $(LUA_DIR)/%.c
 $(LUA_LIB): $(LUA_OBJS)
 	$(AR) rcs $@ $^
 
-$(UNIT_BIN): $(UNIT_SRC) $(LIB_SRCS)
+$(UNIT_BIN): $(UNIT_SRC) $(LIB_SRCS) app/LineEditor.cpp
 	@mkdir -p $(BUILD)
-	$(CXX) $(SANFLAGS) $(UNIT_SRC) $(LIB_SRCS) -o $@
+	$(CXX) $(SANFLAGS) $(UNIT_SRC) $(LIB_SRCS) app/LineEditor.cpp -o $@
 
-$(FUZZ_BIN): $(FUZZ_SRC) $(LIB_SRCS)
+$(FUZZ_BIN): $(FUZZ_SRC) $(LIB_SRCS) app/LineEditor.cpp
 	@mkdir -p $(BUILD)
-	$(CXX) $(SANFLAGS) $(FUZZ_SRC) $(LIB_SRCS) -o $@
+	$(CXX) $(SANFLAGS) $(FUZZ_SRC) $(LIB_SRCS) app/LineEditor.cpp -o $@
 
 unit: $(UNIT_BIN)
 	./$(UNIT_BIN)
@@ -113,6 +113,9 @@ install: $(TARGET)
 
 coverage:
 	bash tests/coverage.sh
+
+coverage-fast:
+	COV_TEST_TIMEOUT=3 COVERAGE_MIN=70 bash tests/coverage.sh
 
 soak:
 	bash tests/soak.sh

@@ -9,6 +9,8 @@
 #include "../../engine/Clock.hpp"
 #include "../../engine/Scheduler.hpp"
 #include "../../engine/Event.hpp"
+#include "PimRpUtil.hpp"
+#include "PimNbrUtil.hpp"
 #include <memory>
 #include <algorithm>
 
@@ -29,18 +31,6 @@ namespace
                    uint8_t((ip.value >> 16) & 0x7F),
                    uint8_t((ip.value >> 8) & 0xFF),
                    uint8_t(ip.value & 0xFF));
-    }
-
-    uint32_t PimRpHash(uint32_t group, uint32_t rp)
-    {
-        uint32_t h = 0;
-        for(int i = 0; i < 4; ++i)
-        {
-            uint8_t g = uint8_t(group >> (8 * i));
-            uint8_t r = uint8_t(rp >> (8 * i));
-            h = (h * 33u) ^ uint32_t(g ^ r);
-        }
-        return h;
     }
 }
 
@@ -77,30 +67,12 @@ Ipv4 Router::PimRpForGroup(const Ipv4 &group) const
 {
     if(pimRp.value != 0)
         return pimRp;
-    const PimRpAdv *best = nullptr;
-    for(const PimRpAdv &a : pimRpSet)
-    {
-        if(!Ipv4Subnet(a.group, a.prefixLen).Contains(group))
-            continue;
-        if(!best || a.prefixLen > best->prefixLen)
+    const PimRpAdv *best = PimRp::BestForGroup(pimRpSet, group,
+        [](const Ipv4 &net, uint8_t prefixLen, const Ipv4 &needle)
         {
-            best = &a;
-            continue;
-        }
-        if(a.prefixLen < best->prefixLen)
-            continue;
-        if(a.priority > best->priority)
-        {
-            best = &a;
-            continue;
-        }
-        if(a.priority < best->priority)
-            continue;
-        uint32_t ha = PimRpHash(group.value, a.rp.value);
-        uint32_t hb = PimRpHash(group.value, best->rp.value);
-        if(ha < hb || (ha == hb && a.rp.value < best->rp.value))
-            best = &a;
-    }
+            return Ipv4Subnet(net, prefixLen).Contains(needle);
+        },
+        [](const Ipv4 &a, const Ipv4 &b) { return a.value < b.value; });
     return best ? best->rp : Ipv4();
 }
 
@@ -112,17 +84,7 @@ bool Router::PimIsRpForGroup(const Ipv4 &group) const
 
 void Router::PimAddCrp(const PimRpAdv &adv)
 {
-    bool found = false;
-    for(PimRpAdv &a : pimLocalRp)
-        if(a.rp == adv.rp && a.group == adv.group &&
-           a.prefixLen == adv.prefixLen)
-        {
-            a.priority = adv.priority;
-            found = true;
-            break;
-        }
-    if(!found)
-        pimLocalRp.push_back(adv);
+    PimRp::Upsert(pimLocalRp, adv);
     if(pimBsr.value == 0)
     {
         SendPimBootstrap();
@@ -179,6 +141,11 @@ void Router::PimTick(uint64_t gen)
     if(gen != pimGen)
         return;
     uint64_t now = clock ? clock->Now() : 0;
+    PimNbrUtil::Expire(pimNbrs, now);
+    for(Port *p : portList)
+        if(p->hasIp)
+            pimDr[p] = PimNbrUtil::Elect(pimNbrs[p], p->ip, pimDrPriority,
+                [](const Ipv4 &a, const Ipv4 &b) { return a.value < b.value; });
     for(auto it = pimExpiry.begin(); it != pimExpiry.end();)
     {
         if(it->second <= now)
@@ -455,6 +422,9 @@ void Router::HandlePim(Port *ingress, const IpPacket &pkt, const Mac &)
     if(msg.type == PimMessage::kHello)
     {
         pimNeighbors.insert(pkt.srcIp);
+        uint8_t prio = msg.payload.empty() ? 1 : msg.payload[0];
+        PimNbrUtil::Hear(pimNbrs, ingress, pkt.srcIp, prio,
+                     clock ? clock->Now() : 0);
         return;
     }
 
@@ -488,12 +458,7 @@ void Router::HandlePim(Port *ingress, const IpPacket &pkt, const Mac &)
             adv.prefixLen = msg.payload[off + 9];
             incoming.push_back(adv);
         }
-        bool sameSet = incoming.size() == pimRpSet.size();
-        for(std::size_t i = 0; sameSet && i < incoming.size(); ++i)
-            sameSet = incoming[i].rp == pimRpSet[i].rp &&
-                      incoming[i].priority == pimRpSet[i].priority &&
-                      incoming[i].group == pimRpSet[i].group &&
-                      incoming[i].prefixLen == pimRpSet[i].prefixLen;
+        bool sameSet = PimRp::SameSet(incoming, pimRpSet);
         bool better = pimBsr.value == 0 ||
                       prio > pimLearnedBsrPriority ||
                       (prio == pimLearnedBsrPriority &&
@@ -532,17 +497,7 @@ void Router::HandlePim(Port *ingress, const IpPacket &pkt, const Mac &)
         adv.priority = msg.action;
         adv.group = msg.group;
         adv.prefixLen = msg.payload[0];
-        bool found = false;
-        for(PimRpAdv &a : pimLocalRp)
-            if(a.rp == adv.rp && a.group == adv.group &&
-               a.prefixLen == adv.prefixLen)
-            {
-                a.priority = adv.priority;
-                found = true;
-                break;
-            }
-        if(!found)
-            pimLocalRp.push_back(adv);
+        PimRp::Upsert(pimLocalRp, adv);
         SendPimBootstrap();
         return;
     }

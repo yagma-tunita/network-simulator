@@ -30,6 +30,8 @@
 #include <cstdint>
 #include <cstddef>
 
+void PrintCheatSheet();
+
 namespace
 {
     using Tokens = std::vector<std::string>;
@@ -252,7 +254,9 @@ namespace
             || c == "new" || c == "demo" || c == "state" || c == "guide"
             || c == "wizard" || c == "doctor" || c == "version"
             || c == "history" || c == "clear"
-            || c == "search" || c == "find";
+            || c == "search" || c == "find"
+            || c == "cheatsheet" || c == "quickstart" || c == "cheat"
+            || c == "about" || c == "info";
     }
 
     struct HelpItem { const char *name; const char *usage; };
@@ -490,6 +494,8 @@ namespace
             { "version", "version" },
             { "history", "history [count]" },
             { "search", "search <keyword> (alias: find)" },
+            { "cheatsheet", "cheatsheet (aliases: quickstart, cheat)" },
+            { "about", "about (alias: info)" },
             { "clear", "clear" },
             { "quit", "quit | exit" }
     };
@@ -1012,6 +1018,21 @@ namespace
             std::cout << YANAS_NAME << " " << YANAS_VERSION << " (" << YANAS_CHANNEL << ")\n";
             return;
         }
+        if (c == "about" || c == "info")
+        {
+            std::cout << YANAS_NAME << " " << YANAS_VERSION << " ("
+                      << YANAS_CHANNEL << ")\n"
+                      << "pure-terminal deterministic network simulator\n"
+                      << "license: GNU GPLv3 or later\n"
+                      << "docs: README.md, docs/QUICKSTART.md, docs/USER_GUIDE.md\n"
+                      << "start: cheatsheet | guide list | search <keyword>\n";
+            return;
+        }
+        if (c == "cheatsheet" || c == "quickstart" || c == "cheat")
+        {
+            PrintCheatSheet();
+            return;
+        }
         if (c == "history")
         {
             std::vector<std::string> h = LineEditor::History();
@@ -1234,6 +1255,24 @@ std::string StateSnapshot(Topology &topo, Engine &engine)
 {
     return StateJson(topo, engine);
 }
+
+    void PrintCheatSheet()
+    {
+        std::cout <<
+            "yanas net quick cheatsheet\n"
+            "  start:      guide two-host | guide switch | guide ospf6\n"
+            "  build:      add-device PC1 end | add-port PC1 aa:aa:aa:aa:aa:01 10.0.0.1/24\n"
+            "              connect PC1:0 PC2:0 | set-gateway PC1 10.0.0.254\n"
+            "  run:        run 100 | wait 50 | step | trace PC1 10.0.0.2\n"
+            "  check:      ping PC1 10.0.0.2 | show routes R1 | doctor\n"
+            "  routing:    ospf R1 on | ospf6 R1 on | bgp R1 on | rip R1 on\n"
+            "  services:   dhcp-server SRV on ... | dns-server SRV on | nat R1 ...\n"
+            "  multicast:  igmp-join PC2 239.1.1.1 | pim R1 on <rp> | pim6 R1 on <rp6>\n"
+            "  tcp:        tcp-listen PC2 on 80 | tcp-connect PC1 10.0.0.2 80 hi\n"
+            "  discover:   help topics | help <cmd> | search <keyword> | history\n"
+            "  scene:      save lab.yn | load lab.yn | new | demo\n"
+            "Tip: Tab completes commands/devices/ports; errors show an example.\n";
+    }
 
 void PrintHelp()
 {

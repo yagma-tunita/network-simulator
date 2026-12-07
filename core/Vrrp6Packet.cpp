@@ -1,39 +1,9 @@
 #include "Vrrp6Packet.hpp"
 #include "ByteIO.hpp"
+#include "Checksum.hpp"
 #include <cstddef>
 
 using namespace ByteIO;
-
-namespace
-{
-    uint16_t Checksum(const std::vector<uint8_t> &buf, const Ipv6 &src,
-                      const Ipv6 &dst)
-    {
-        uint32_t sum = 0;
-        auto add16 = [&sum](uint16_t w) { sum += w; };
-        for(std::size_t i = 0; i < 16; i += 2)
-            add16(uint16_t(uint16_t(src.bytes[i]) << 8 | src.bytes[i + 1]));
-        for(std::size_t i = 0; i < 16; i += 2)
-            add16(uint16_t(uint16_t(dst.bytes[i]) << 8 | dst.bytes[i + 1]));
-        uint32_t len = uint32_t(buf.size());
-        add16(uint16_t(len >> 16));
-        add16(uint16_t(len));
-        add16(0);
-        add16(112);
-        for(std::size_t i = 0; i < buf.size(); i += 2)
-        {
-            if(i >= 6 && i < 8)
-                continue;
-            uint16_t w = uint16_t(buf[i]) << 8;
-            if(i + 1 < buf.size())
-                w |= buf[i + 1];
-            add16(w);
-        }
-        while(sum >> 16)
-            sum = (sum & 0xFFFFu) + (sum >> 16);
-        return uint16_t(~sum & 0xFFFFu);
-    }
-}
 
 std::vector<uint8_t> Vrrp6Packet::ToBytes(const Ipv6 &src,
                                           const Ipv6 &dst) const
@@ -50,7 +20,7 @@ std::vector<uint8_t> Vrrp6Packet::ToBytes(const Ipv6 &src,
         for(uint8_t b : a.bytes)
             AppendU8(out, b);
 
-    uint16_t c = Checksum(out, src, dst);
+    uint16_t c = Checksum::Compute6Skipping(out, src, dst, 112, 6, 2);
     out[6] = uint8_t(c >> 8);
     out[7] = uint8_t(c);
     return out;
@@ -69,7 +39,8 @@ bool Vrrp6Packet::TryFromBytes(const std::vector<uint8_t> &buf,
     if(n == 0 || buf.size() < 8 + std::size_t(n) * 16)
         return false;
     uint16_t stored = ReadU16(buf, 6);
-    if(stored != 0 && Checksum(buf, src, dst) != stored)
+    if(stored != 0 &&
+       Checksum::Compute6Skipping(buf, src, dst, 112, 6, 2) != stored)
         return false;
 
     out = Vrrp6Packet();

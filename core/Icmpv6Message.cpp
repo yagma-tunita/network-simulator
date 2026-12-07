@@ -1,44 +1,9 @@
 #include "Icmpv6Message.hpp"
 #include "ByteIO.hpp"
+#include "Checksum.hpp"
 #include <cstddef>
 
 using namespace ByteIO;
-
-namespace
-{
-    uint16_t Checksum16(const std::vector<uint8_t> &buf)
-    {
-        uint32_t sum = 0;
-        std::size_t i = 0;
-        for(; i + 1 < buf.size(); i += 2)
-            sum += (uint32_t(buf[i]) << 8) | buf[i + 1];
-        if(i < buf.size())
-            sum += uint32_t(buf[i]) << 8;
-        while(sum >> 16)
-            sum = (sum & 0xFFFFu) + (sum >> 16);
-        return uint16_t(~sum & 0xFFFFu);
-    }
-
-    std::vector<uint8_t> PseudoHeader(const Ipv6 &src, const Ipv6 &dst,
-                                      const std::vector<uint8_t> &msg)
-    {
-        std::vector<uint8_t> buf;
-        buf.reserve(40 + msg.size());
-        for(uint8_t b : src.bytes)
-            buf.push_back(b);
-        for(uint8_t b : dst.bytes)
-            buf.push_back(b);
-        std::vector<uint8_t> len;
-        AppendU32(len, uint32_t(msg.size()));
-        buf.insert(buf.end(), len.begin(), len.end());
-        buf.push_back(0);
-        buf.push_back(0);
-        buf.push_back(0);
-        buf.push_back(Icmpv6Message::kNextHeader);
-        buf.insert(buf.end(), msg.begin(), msg.end());
-        return buf;
-    }
-}
 
 std::vector<uint8_t> Icmpv6Message::ToBytes(const Ipv6 &src,
                                             const Ipv6 &dst) const
@@ -66,7 +31,7 @@ std::vector<uint8_t> Icmpv6Message::ToBytes(const Ipv6 &src,
             buf.push_back(b);
     }
 
-    uint16_t c = Checksum16(PseudoHeader(src, dst, buf));
+    uint16_t c = Checksum::Compute6(buf, src, dst, kNextHeader);
     buf[2] = uint8_t(c >> 8);
     buf[3] = uint8_t(c);
     return buf;
@@ -83,7 +48,7 @@ bool Icmpv6Message::TryFromBytes(const std::vector<uint8_t> &buf,
     uint16_t stored = ReadU16(check, 2);
     check[2] = 0;
     check[3] = 0;
-    if(Checksum16(PseudoHeader(src, dst, check)) != stored)
+    if(Checksum::Compute6(check, src, dst, kNextHeader) != stored)
         return false;
 
     out = Icmpv6Message();

@@ -2,7 +2,7 @@
 set -e
 cd "$(dirname "$0")/.." || exit 1
 
-THRESHOLD="${COVERAGE_MIN:-54}"
+THRESHOLD="${COVERAGE_MIN:-78}"
 COV="${COV_BUILD:-build/cov}"
 EXE="$COV/netsim"
 
@@ -16,13 +16,13 @@ fi
 
 run() {
     [ -e "$1" ] || return 0
-    timeout 30 "$EXE" "$1" >/dev/null 2>&1 || true
+    timeout "${COV_TEST_TIMEOUT:-10}" "$EXE" "$1" >/dev/null 2>&1 || true
 }
 
 for t in tests/*.txt tests/*.lua tests/config.yn; do
     run "$t"
 done
-printf 'demo\nstate\nquit\n' | timeout 30 "$EXE" >/dev/null 2>&1 || true
+printf 'demo\nstate\nquit\n' | timeout "${COV_TEST_TIMEOUT:-10}" "$EXE" >/dev/null 2>&1 || true
 bash tests/cli_test.sh >/dev/null 2>&1 || true
 "$EXE" --json tests/auto_ping.txt >/dev/null 2>&1 || true
 "$EXE" --log /tmp/yn_cov_log.jsonl tests/auto_ping.txt >/dev/null 2>&1 || true
@@ -31,7 +31,7 @@ mkdir -p "$COV"
 if g++ -std=c++17 -O0 -g --coverage -iquote . \
         tests/unit/unit_tests.cpp \
         "$COV"/obj/core/*.o "$COV"/obj/device/*.o "$COV"/obj/device/end/*.o "$COV"/obj/device/router/*.o "$COV"/obj/link/*.o \
-        "$COV"/obj/engine/*.o "$COV"/obj/topo/*.o "$COV"/obj/netstack/*.o \
+        "$COV"/obj/engine/*.o "$COV"/obj/topo/*.o "$COV"/obj/netstack/*.o "$COV"/obj/app/LineEditor.o \
         -o "$COV"/cov_unit --coverage -lm >/tmp/yn_cov_unit.log 2>&1; then
     ./"$COV"/cov_unit >/dev/null 2>&1 || true
 else
@@ -42,15 +42,24 @@ else
 fi
 
 rm -f ./*.gcov
-( cd "$COV" && gcov obj/core/*.gcno obj/device/*.gcno obj/device/end/*.gcno obj/device/router/*.gcno obj/link/*.gcno obj/engine/*.gcno obj/topo/*.gcno obj/netstack/*.gcno ) >/tmp/yn_gcov.txt 2>&1 || true
+for d in core device device/end device/router link engine topo netstack app; do
+    gcov -o "$COV/obj/$d" "$COV"/obj/$d/*.gcno
+done >/tmp/yn_gcov.txt 2>&1 || true
 
 awk -v THRESH="$THRESHOLD" '
   /^File / {
     infile = ($0 !~ /\/usr\// && $0 !~ /third_party\// && $0 !~ /\/usr\/lib\//);
+    havefile = 1;
     next;
   }
-  !infile { next }
+  /No executable lines/ {
+    havefile = 0;
+    next;
+  }
   /Lines executed:/ {
+    if(!havefile) next;
+    havefile = 0;
+    if(!infile) next;
     p=$2; sub(/.*:/,"",p); sub(/%/,"",p); t=$4+0;
     executed += (p+0)*t/100.0; total += t;
   }
@@ -63,5 +72,6 @@ awk -v THRESH="$THRESHOLD" '
 ' /tmp/yn_gcov.txt
 
 rc=$?
-rm -f tests/netsim_test.pcap tests/netsim_tcp_test.pcap tests/netsim_saved.yn tests/netsim_ipv6_saved.yn tests/netsim_acl_saved.yn tests/netsim_acl6_saved.yn tests/netsim_nat_saved.yn tests/netsim_span_saved.yn tests/netsim_bgp_saved.yn tests/netsim_bgp_filter_saved.yn tests/netsim_bgp_asf_saved.yn tests/netsim_bgp_prepend_saved.yn tests/netsim_bgp_comm_saved.yn tests/netsim_bgp_max_saved.yn tests/netsim_lldp_saved.yn tests/netsim_bgp_rr_saved.yn tests/netsim_vrrp_saved.yn tests/netsim_portsec_saved.yn tests/netsim_lacp_saved.yn tests/netsim_stpguard_saved.yn tests/netsim_slaac_saved.yn tests/netsim_bgp_comm_saved2.yn tests/netsim_bgp_rt_saved.yn tests/netsim_pbr_saved.yn tests/netsim_igmp_saved.yn tests/netsim_snmp_saved.yn tests/netsim_snmp_v2_saved.yn tests/netsim_snmp_v3_saved.yn tests/netsim_snmp_v3_priv_saved.yn tests/netsim_qos_saved.yn tests/netsim_qospol_saved.yn tests/netsim_qosrem_saved.yn tests/netsim_dhcp6_saved.yn tests/netsim_dhcp6pd_saved.yn tests/netsim_mroute6_saved.yn tests/netsim_bgp_agg_saved.yn tests/netsim_mroute_saved.yn tests/netsim_pim_sm_saved.yn tests/netsim_pim6_sm_saved.yn tests/netsim_pim_sm_reload.yn tests/netsim_pim6_sm_reload.yn tests/netsim_vrf_saved.yn tests/ospf6_saved.yn tests/netsim_ospf6_ipsec_saved.yn tests/bgp6_saved.yn
+rm -f ./*.gcov
+rm -f tests/netsim_test.pcap tests/netsim_tcp_test.pcap tests/netsim_saved.yn tests/netsim_ipv6_saved.yn tests/netsim_acl_saved.yn tests/netsim_acl6_saved.yn tests/netsim_nat_saved.yn tests/netsim_span_saved.yn tests/netsim_bgp_saved.yn tests/netsim_bgp_filter_saved.yn tests/netsim_bgp_asf_saved.yn tests/netsim_bgp_prepend_saved.yn tests/netsim_bgp_comm_saved.yn tests/netsim_bgp_max_saved.yn tests/netsim_lldp_saved.yn tests/netsim_bgp_rr_saved.yn tests/netsim_vrrp_saved.yn tests/netsim_portsec_saved.yn tests/netsim_lacp_saved.yn tests/netsim_stpguard_saved.yn tests/netsim_slaac_saved.yn tests/netsim_bgp_comm_saved2.yn tests/netsim_bgp_rt_saved.yn tests/netsim_pbr_saved.yn tests/netsim_igmp_saved.yn tests/netsim_snmp_saved.yn tests/netsim_snmp_v2_saved.yn tests/netsim_snmp_v3_saved.yn tests/netsim_snmp_v3_priv_saved.yn tests/netsim_qos_saved.yn tests/netsim_qospol_saved.yn tests/netsim_qosrem_saved.yn tests/netsim_dhcp6_saved.yn tests/netsim_dhcp6pd_saved.yn tests/netsim_mroute6_saved.yn tests/netsim_bgp_agg_saved.yn tests/netsim_mroute_saved.yn tests/netsim_pim_sm_saved.yn tests/netsim_pim6_sm_saved.yn tests/netsim_vrf_saved.yn tests/ospf6_saved.yn tests/netsim_ospf6_ipsec_saved.yn tests/bgp6_saved.yn
 exit "$rc"

@@ -1,28 +1,9 @@
 #include "TcpSegment.hpp"
 #include "ByteIO.hpp"
+#include "Checksum.hpp"
 #include <stdexcept>
 
 using namespace ByteIO;
-
-namespace
-{
-    uint32_t SumBytes(uint32_t sum, const uint8_t *data, std::size_t len)
-    {
-        std::size_t i = 0;
-        for(; i + 1 < len; i += 2)
-            sum += (uint32_t(data[i]) << 8) | uint32_t(data[i + 1]);
-        if(i < len)
-            sum += uint32_t(data[i]) << 8;
-        return sum;
-    }
-
-    uint16_t Fold(uint32_t sum)
-    {
-        while(sum >> 16)
-            sum = (sum & 0xFFFF) + (sum >> 16);
-        return uint16_t(~sum & 0xFFFF);
-    }
-}
 
 bool TcpSegment::operator==(const TcpSegment &o) const
 {
@@ -66,25 +47,7 @@ std::vector<uint8_t> TcpSegment::ToBytes() const
 uint16_t TcpSegment::ComputeChecksum(const Ipv4 &src, const Ipv4 &dst) const
 {
     std::vector<uint8_t> seg = ToBytes();
-
-    uint8_t s[4] = {
-        uint8_t((src.value >> 24) & 0xFF), uint8_t((src.value >> 16) & 0xFF),
-        uint8_t((src.value >> 8) & 0xFF),  uint8_t(src.value & 0xFF)
-    };
-    uint8_t d[4] = {
-        uint8_t((dst.value >> 24) & 0xFF), uint8_t((dst.value >> 16) & 0xFF),
-        uint8_t((dst.value >> 8) & 0xFF),  uint8_t(dst.value & 0xFF)
-    };
-
-    uint32_t sum = 0;
-    sum += (uint32_t(s[0]) << 8) | uint32_t(s[1]);
-    sum += (uint32_t(s[2]) << 8) | uint32_t(s[3]);
-    sum += (uint32_t(d[0]) << 8) | uint32_t(d[1]);
-    sum += (uint32_t(d[2]) << 8) | uint32_t(d[3]);
-    sum += 6;
-    sum += uint32_t(seg.size());
-    sum = SumBytes(sum, seg.data(), seg.size());
-    return Fold(sum);
+    return Checksum::Compute4(seg, src, dst, 6);
 }
 
 std::vector<uint8_t> TcpSegment::ToBytes(const Ipv4 &src, const Ipv4 &dst) const

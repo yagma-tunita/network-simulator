@@ -3124,8 +3124,48 @@ Conventions:
   unknown devices/ports/routes, and help-text/autocomplete updates.
 - Added context-aware Tab completion for `help`, `guide`, `show`, and
   `tcp-congestion`, plus `cls`/`hist` aliases.
-- Added `search <keyword>`/`find` usage-text discovery.
+- Added `about`/`info` identity command, `search <keyword>`/`find` usage-text discovery and
+  `cheatsheet`/`quickstart`/`cheat` quick reference.
 - Regression: 1025 unit checks, 191 scenarios; Linux 237 and Windows 215 pass.
+
+---
+
+## Phase 188 — Modularization and coverage (2026-12-06)
+
+- Extracted shared `core/Checksum` (Internet checksum + IPv6 pseudo-header),
+  `core/Ber` (SNMP BER/TLV helpers), `device/router/PimRpUtil.hpp`, and
+  `device/router/PimNbrUtil.hpp`; replaced duplicated codecs, RP selection, and
+  PIM neighbor/DR election logic.
+- Fixed the coverage harness source lookup and added `app/` objects; coverage is
+  now measured against actual project lines.
+- Added codec/edge unit tests; coverage rose from the old harness result to
+  **81.4% (20044/24626 project lines)**.
+- Added ByteIO and PIM utility/codec unit coverage; regression: 1254 unit
+  checks, 191 scenarios; Linux 237 and Windows 215 pass.
+- Decided against a full PIM state-machine template: the IPv4/IPv6 message and
+  port types differ enough that the refactor would add risk without much gain.
+  Shared neighbor/DR, RP selection, checksum, and BER helpers cover the low-risk
+  duplication.
+- Engineering fixes: configurable coverage test timeout, `make coverage-fast`,
+  gcov artifact cleanup, and no longer deleting tracked PIM reload fixtures.
+
+---
+
+## Phase 189 — CMake presets, CTest, CI (2026-12-06)
+
+- Added `CMakePresets.json` (default/ninja/mingw), CMake install rules, and a
+  CTest `unit` target; Windows CMake build and CTest verified.
+- Added a CMake/Ninja CI job and made unit-test temp paths cross-platform.
+- Added ByteIO/PIM utility coverage; 1254 unit checks pass.
+
+---
+
+## Phase 190 — Coverage gate raised to 78% (2026-12-06)
+
+- Raised the default coverage gate from 54% to 78% (current standard-mode
+  coverage 81.4%); `make coverage-fast` keeps a 70% floor because its 3s test
+  timeout intentionally truncates long scenarios.
+- Updated README quality-gate documentation.
 
 ---
 

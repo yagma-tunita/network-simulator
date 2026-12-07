@@ -771,12 +771,15 @@ powershell -ExecutionPolicy Bypass -File win\build.ps1   # -> netsim.exe
 Both executables embed Lua 5.4 statically and carry an icon, version resource, and
 DPI-aware manifest. See Packaging below.
 
-Or with CMake:
+Or with CMake presets (unit tests included through CTest):
 
 ```sh
-cmake -S . -B build
-cmake --build build
+cmake --preset default
+cmake --build --preset default
+ctest --preset default --output-on-failure
 ```
+
+Use `--preset ninja` on systems with Ninja, or `--preset mingw` on Windows MinGW.
 
 Or directly with `g++`:
 
@@ -852,7 +855,8 @@ example `show routes R1`, `show arp PC1`, `show ipv6 route R1`, or
 `help <prefix>` lists matching commands, `help topics` groups
 commands by area, unknown commands suggest the closest name, and errors add
 context hints (`devices`/`map`/`ports`/`routes`). `history [n]` shows recent
-commands and `clear` clears the terminal; `search <keyword>` finds commands by usage text.
+commands and `clear` clears the terminal; `search <keyword>` finds commands by usage text, and `cheatsheet`
+(aliases `quickstart`/`cheat`) prints a compact terminal quick reference.
 `--json` emits NDJSON (one record per command plus a final
 `summary` carrying the `state`); `--log <file>` also appends those records. Both
 require a file argument.
@@ -1246,7 +1250,7 @@ any issue.
 `make pcapcheck` runs an offline TCP capture through `ynpcap`; `make check`
 includes it alongside the coverage, soak, and perf gates.
 
-`make check` adds a coverage gate (about 58% now, floor 54%), a bounded-memory soak
+`make check` adds a coverage gate (about 81% now, floor 78%), a bounded-memory soak
 (256 MiB address-space cap with STP reconvergence), a throughput floor, and the
 offline PCAP conformance gate.
 
@@ -1539,8 +1543,8 @@ Planned:
 
 - [x] TCP: deterministic reference capture corpus for offline PCAP conformance
       (no live networking or TAP bridge).
-- [ ] Scale/engineering: `--jobs` parallel scenarios, `src/` restructure, CMake
-      presets, three-platform CI.
+- [x] CMake presets, install rules, CMake/CTest CI job, three-platform CI.
+- [ ] Scale/engineering: `--jobs` parallel scenarios and `src/` restructure.
 - [ ] clang-tidy enforcement (advisory CI job present; needs tuning / compile DB)
 - [x] Observability: per-port drop-reason breakdown (`drop-stats`)
 - [ ] Event allocator/pool — only if a real workload justifies it (single-thread

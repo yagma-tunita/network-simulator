@@ -429,3 +429,6 @@ Initial product build.
 - UX: history command, clear command, context-aware error hints, and help text updates.
 - UX: context-aware Tab completion for help/guide/show/tcp-congestion, and cls/hist aliases.
 - UX: search/find command for usage-text discovery.
+- UX: cheatsheet/quickstart/cheat terminal quick-reference command.
+- UX: about/info command (version, terminal-only positioning, docs pointers).
+- Engineering: CMake presets (default/ninja/mingw), install rules, CTest unit target, CMake CI job, and cross-platform temp paths in unit tests.

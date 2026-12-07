@@ -1,4 +1,5 @@
 #include "Pim6Message.hpp"
+#include "Checksum.hpp"
 
 namespace
 {
@@ -13,31 +14,6 @@ namespace
         for(std::size_t i = 0; i < 16; ++i)
             addr.bytes[i] = buf[off + i];
         return addr;
-    }
-
-    uint16_t Checksum(const std::vector<uint8_t> &buf,
-                      const Ipv6 *src = nullptr, const Ipv6 *dst = nullptr)
-    {
-        uint32_t sum = 0;
-        auto add = [&](const std::vector<uint8_t> &b) {
-            for(std::size_t i = 0; i + 1 < b.size(); i += 2)
-                sum += (uint32_t(b[i]) << 8) | b[i + 1];
-            if(b.size() & 1)
-                sum += uint32_t(b.back()) << 8;
-        };
-        if(src && dst)
-        {
-            add(std::vector<uint8_t>(src->bytes.begin(), src->bytes.end()));
-            add(std::vector<uint8_t>(dst->bytes.begin(), dst->bytes.end()));
-            uint32_t len = uint32_t(buf.size());
-            sum += (len >> 16) & 0xFFFF;
-            sum += len & 0xFFFF;
-            sum += 103;
-        }
-        add(buf);
-        while(sum >> 16)
-            sum = (sum & 0xFFFF) + (sum >> 16);
-        return uint16_t(~sum);
     }
 }
 
@@ -82,7 +58,9 @@ std::vector<uint8_t> Pim6Message::ToBytes(const Ipv6 *src,
     }
     else if(type == kHello || type == 4)
         out.insert(out.end(), payload.begin(), payload.end());
-    uint16_t c = Checksum(out, src, dst);
+    uint16_t c = (src && dst)
+        ? Checksum::Compute6(out, *src, *dst, 103)
+        : Checksum::Compute(out);
     out[2] = uint8_t(c >> 8);
     out[3] = uint8_t(c);
     return out;
@@ -98,7 +76,10 @@ bool Pim6Message::TryFromBytes(const std::vector<uint8_t> &buf,
     uint16_t stored = (uint16_t(check[2]) << 8) | check[3];
     check[2] = 0;
     check[3] = 0;
-    if(Checksum(check, src, dst) != stored)
+    uint16_t computed = (src && dst)
+        ? Checksum::Compute6(check, *src, *dst, 103)
+        : Checksum::Compute(check);
+    if(computed != stored)
         return false;
 
     Pim6Message msg;
