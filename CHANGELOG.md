@@ -432,3 +432,6 @@ Initial product build.
 - UX: cheatsheet/quickstart/cheat terminal quick-reference command.
 - UX: about/info command (version, terminal-only positioning, docs pointers).
 - Engineering: CMake presets (default/ninja/mingw), install rules, CTest unit target, CMake CI job, and cross-platform temp paths in unit tests.
+- Engineering: parallel scenario runner (`tests/run_tests_parallel.sh`, `make test-parallel`, `-j N`) with isolated per-worker scene copies.
+- Engineering: Windows parallel scenario runner and CI use (run_tests_parallel.ps1 -Jobs).
+- Security: save warns when `.yn` contains plaintext SNMP/IPsec credentials; SECURITY.md documents the boundary.

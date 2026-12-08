@@ -994,6 +994,24 @@ namespace
                       << "' ready; try 'state', 'show routes R1', or 'save lab.yn'\n";
     }
 
+    bool HasPlaintextSecrets(Topology &topo)
+    {
+        for(const auto &kv : topo.devices)
+        {
+            const Device *d = kv.second.get();
+            if(!d)
+                continue;
+            if(!d->snmpV3Pass.empty())
+                return true;
+            const Router *r = dynamic_cast<const Router *>(d);
+            if(r)
+                for(const auto &av : r->ospf6AuthCfg)
+                    if(!av.second.key.empty())
+                        return true;
+        }
+        return false;
+    }
+
     void RunControl(CommandContext &ctx, const Tokens &t)
     {
         const std::string &c = t[0];
@@ -1230,6 +1248,9 @@ namespace
             if (!SaveTopologyJson(*ctx.topo, t[1], layout, err))
                 throw std::invalid_argument(err);
             std::cout << "saved to " << t[1] << "\n";
+            if(HasPlaintextSecrets(*ctx.topo))
+                std::cout << "note: scene includes plaintext SNMP/IPsec credentials; "
+                             "protect the file (chmod 600) or avoid committing it\n";
             return;
         }
         if (c == "load")

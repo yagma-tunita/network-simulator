@@ -22,6 +22,9 @@ than opening a public issue. Include steps to reproduce and the affected version
   (`load`/`save`/`state`) and write pcap capture files. Treat untrusted scripts
   and scenes as untrusted input. For strict isolation, run in a container or use
   `--no-lua`.
+- **Secrets in scenes.** `.yn` persistence stores protocol credentials (for
+  example SNMPv3 and IPv6 IPsec keys) in plaintext. Protect scene files
+  (`chmod 600`) and do not commit real credentials.
 - **Network.** This build is terminal-only; there is no listening network service.
 
 ## Not in scope

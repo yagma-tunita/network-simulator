@@ -3169,6 +3169,23 @@ Conventions:
 
 ---
 
+## Phase 191 — Parallel scenario runner (2026-12-06)
+
+- Added `tests/run_tests_parallel.sh -j N` and `make test-parallel`, using
+  isolated per-worker copies of `tests/` to avoid save/load races.
+- Added `tests/run_tests_parallel.ps1 -Jobs N` (isolated worker copies) and
+  switched Windows CI to it; verified 215 PASS / 0 FAIL.
+- Verified `-j 4` and `make test-parallel JOBS=2`: 237 PASS / 0 FAIL.
+
+---
+
+## Phase 192 — Secret-handling warning (2026-12-06)
+
+- `save` now warns when a scene contains plaintext SNMPv3/IPsec credentials;
+  SECURITY.md documents the plaintext-scene caveat.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

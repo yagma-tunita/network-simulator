@@ -89,11 +89,11 @@ jobs:
         run: |
           $env:Path = "C:\msys64\mingw64\bin;$env:Path"
           & .\win\build.ps1
-      - name: Scenario tests (PowerShell)
+      - name: Scenario tests (PowerShell, parallel)
         shell: powershell
         run: |
           $env:Path = "C:\msys64\mingw64\bin;$env:Path"
-          powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1
+          powershell -ExecutionPolicy Bypass -File tests\run_tests_parallel.ps1 -Jobs 4
       - name: Go tool tests
         shell: powershell
         run: |

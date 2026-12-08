@@ -1544,7 +1544,9 @@ Planned:
 - [x] TCP: deterministic reference capture corpus for offline PCAP conformance
       (no live networking or TAP bridge).
 - [x] CMake presets, install rules, CMake/CTest CI job, three-platform CI.
-- [ ] Scale/engineering: `--jobs` parallel scenarios and `src/` restructure.
+- [x] Parallel scenario runner: `-j`/`make test-parallel` (bash) and
+  `run_tests_parallel.ps1 -Jobs N` (Windows).
+- [ ] Scale/engineering: `src/` restructure.
 - [ ] clang-tidy enforcement (advisory CI job present; needs tuning / compile DB)
 - [x] Observability: per-port drop-reason breakdown (`drop-stats`)
 - [ ] Event allocator/pool — only if a real workload justifies it (single-thread

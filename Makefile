@@ -48,7 +48,7 @@ UNIT_BIN := $(BUILD)/unit_tests
 FUZZ_SRC := tests/fuzz_parsers.cpp
 FUZZ_BIN := $(BUILD)/fuzz_parsers
 
-.PHONY: all clean test unit fuzz san tidy dist install coverage coverage-fast soak perf check tools gotest pcapcheck
+.PHONY: all clean test test-parallel unit fuzz san tidy dist install coverage coverage-fast soak perf check tools gotest pcapcheck
 
 TIDY ?= clang-tidy
 
@@ -113,6 +113,9 @@ install: $(TARGET)
 
 coverage:
 	bash tests/coverage.sh
+
+test-parallel: $(TARGET)
+	bash tests/run_tests_parallel.sh -j $${JOBS:-4}
 
 coverage-fast:
 	COV_TEST_TIMEOUT=3 COVERAGE_MIN=70 bash tests/coverage.sh
