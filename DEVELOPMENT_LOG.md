@@ -3412,6 +3412,23 @@ Conventions:
 
 ---
 
+## Phase 216 — Interactive line editor UX (2026-12-10)
+
+- Replaced the single-line `\r\x1b[K` redraw with a terminal-width-aware
+  multi-row renderer that tracks the current input row, clears the old region,
+  and restores the cursor to the exact edit position. Long commands no longer
+  corrupt the prompt or make the cursor jump.
+- Parsed complete ANSI CSI/SS3 sequences on Unix so Ctrl/Alt/Shift+arrow,
+  Home/End, Delete and Page keys cannot leak bytes such as `;5D` into the
+  command buffer.
+- Added word navigation and deletion (Ctrl/Alt+Left/Right, Ctrl+W,
+  Ctrl+Backspace), Ctrl+L screen clear, Ctrl+P/N history, and draft restoration
+  when moving past the newest history entry.
+- Completion output now redraws the input cleanly below its candidate list.
+- Added an interactive key hint and documented terminal scrollback behavior.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

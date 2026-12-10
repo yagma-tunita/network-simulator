@@ -555,7 +555,10 @@ static void RunInteractive(CommandContext &ctx)
             return out;
         });
     std::cout << YANAS_NAME << " " << YANAS_VERSION << " (" << YANAS_CHANNEL << ")"
-              << " - type 'help' (try 'demo' or 'guide list')\n";
+              << " - type 'help' (try 'demo' or 'guide list')\n"
+              << "Keys: Up/Down history, Ctrl+A/E home/end, Ctrl+Left/Right words, "
+                 "Ctrl+W delete word, Ctrl+L clear. Use the terminal wheel or "
+                 "Shift+PageUp for scrollback.\n";
     std::string line;
     while(!ctx.quit)
     {

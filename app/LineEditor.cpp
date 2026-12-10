@@ -5,6 +5,7 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <utility>
 
@@ -16,6 +17,7 @@
 #else
 #include <unistd.h>
 #include <termios.h>
+#include <sys/ioctl.h>
 #endif
 
 namespace
@@ -23,6 +25,78 @@ namespace
     std::vector<std::string> g_history;
     LineEditor::Completer g_completer;
     const std::size_t kMaxHistory = 500;
+    std::size_t g_lastRows = 0;
+
+    std::size_t TerminalColumns()
+    {
+#ifdef _WIN32
+        CONSOLE_SCREEN_BUFFER_INFO info;
+        if(GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info))
+        {
+            int width = int(info.srWindow.Right) - int(info.srWindow.Left) + 1;
+            if(width > 0) return std::size_t(width);
+        }
+#else
+        winsize ws{};
+        if(ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0)
+            return std::size_t(ws.ws_col);
+#endif
+        return 80;
+    }
+
+    bool IsWordChar(unsigned char c)
+    {
+        return std::isalnum(c) != 0 || c == '_' || c == '-' || c == '.' ||
+               c == '/' || c == ':' || c == '@';
+    }
+
+    std::size_t WordLeft(const std::string &buf, std::size_t pos)
+    {
+        while(pos > 0 && !IsWordChar(static_cast<unsigned char>(buf[pos - 1])))
+            --pos;
+        while(pos > 0 && IsWordChar(static_cast<unsigned char>(buf[pos - 1])))
+            --pos;
+        return pos;
+    }
+
+    std::size_t WordRight(const std::string &buf, std::size_t pos)
+    {
+        while(pos < buf.size() &&
+              !IsWordChar(static_cast<unsigned char>(buf[pos])))
+            ++pos;
+        while(pos < buf.size() &&
+              IsWordChar(static_cast<unsigned char>(buf[pos])))
+            ++pos;
+        return pos;
+    }
+
+    void HistoryUp(std::string &buf, std::size_t &pos, int &histIdx,
+                   std::string &draft)
+    {
+        if(histIdx <= 0)
+            return;
+        if(histIdx == int(g_history.size()))
+            draft = buf;
+        --histIdx;
+        buf = g_history[std::size_t(histIdx)];
+        pos = buf.size();
+    }
+
+    void HistoryDown(std::string &buf, std::size_t &pos, int &histIdx,
+                     const std::string &draft)
+    {
+        if(histIdx + 1 < int(g_history.size()))
+        {
+            ++histIdx;
+            buf = g_history[std::size_t(histIdx)];
+        }
+        else
+        {
+            histIdx = int(g_history.size());
+            buf = draft;
+        }
+        pos = buf.size();
+    }
 
     std::string LongestCommonPrefix(const std::vector<std::string> &v)
     {
@@ -39,9 +113,33 @@ namespace
 
     void Render(const std::string &prompt, const std::string &buf, std::size_t pos)
     {
-        std::cout << "\r\x1b[K" << prompt << buf;
-        if(pos < buf.size())
-            std::cout << "\x1b[" << (buf.size() - pos) << "D";
+        const std::size_t cols = TerminalColumns();
+        const std::size_t width = cols > 2 ? cols - 1 : 1;
+        const std::string full = prompt + buf;
+        const std::size_t target =
+            std::min(prompt.size() + pos, full.size());
+        const std::size_t targetRow = target == 0 ? 0 : (target - 1) / width;
+        const std::size_t targetCol = target == 0 ? 0 : (target - 1) % width + 1;
+
+        if(g_lastRows > 0)
+            std::cout << "\x1b[" << g_lastRows << "A";
+        std::cout << "\r\x1b[J";
+
+        for(std::size_t i = 0; i < full.size(); i += width)
+        {
+            if(i != 0)
+                std::cout << "\r\n";
+            std::cout.write(full.data() + std::ptrdiff_t(i),
+                            std::streamsize(std::min(width, full.size() - i)));
+        }
+
+        const std::size_t endRow = full.empty() ? 0 : (full.size() - 1) / width;
+        if(endRow > targetRow)
+            std::cout << "\x1b[" << (endRow - targetRow) << "A";
+        std::cout << '\r';
+        if(targetCol > 0)
+            std::cout << "\x1b[" << targetCol << "C";
+        g_lastRows = targetRow;
         std::cout << std::flush;
     }
 
@@ -49,26 +147,37 @@ namespace
     {
         if(!g_completer) return;
         std::vector<std::string> cands = g_completer(buf);
+        if(cands.empty())
+        {
+            std::cout << '\a' << std::flush;
+            return;
+        }
         if(cands.size() == 1)
         {
             buf = cands[0];
             pos = buf.size();
             Render(prompt, buf, pos);
+            return;
         }
-        else if(cands.size() > 1)
+
+        std::string common = LongestCommonPrefix(cands);
+        if(common.size() > buf.size())
         {
-            std::string common = LongestCommonPrefix(cands);
-            if(common.size() > buf.size())
-            {
-                buf = common;
-                pos = buf.size();
-            }
-            Render(prompt, buf, pos);
-            std::cout << "\r\n";
-            for(const std::string &s : cands) std::cout << s << "  ";
-            std::cout << "\r\n";
-            Render(prompt, buf, pos);
+            buf = common;
+            pos = buf.size();
         }
+
+        Render(prompt, buf, buf.size());
+        std::cout << "\r\n";
+        g_lastRows = 0;
+        for(std::size_t i = 0; i < cands.size(); ++i)
+        {
+            if(i != 0) std::cout << "  ";
+            std::cout << cands[i];
+        }
+        std::cout << "\r\n";
+        g_lastRows = 0;
+        Render(prompt, buf, pos);
     }
 
 #ifdef _WIN32
@@ -138,6 +247,7 @@ namespace
         std::string buf;
         std::size_t pos = 0;
         int histIdx = int(g_history.size());
+        std::string draft;
         Render(prompt, buf, pos);
 
         for(;;)
@@ -146,6 +256,7 @@ namespace
             DWORD n = 0;
             if(!ReadConsoleInputW(in, &rec, 1, &n))
             {
+                g_lastRows = 0;
                 std::cout << "\r\n";
                 return false;
             }
@@ -165,6 +276,7 @@ namespace
 
                 if(vk == VK_RETURN || wc == L'\r' || wc == L'\n')
                 {
+                    g_lastRows = 0;
                     std::cout << "\r\n";
                     out = buf;
                     return true;
@@ -173,13 +285,14 @@ namespace
                 int cc = hasCtrl ? CtrlCode(vk) : 0;
                 if(wc == 3 || cc == 3)
                 {
+                    g_lastRows = 0;
                     std::cout << "^C\r\n";
                     out.clear();
                     return true;
                 }
                 if(wc == 4 || cc == 4)
                 {
-                    if(buf.empty()) { std::cout << "\r\n"; return false; }
+                    if(buf.empty()) { g_lastRows = 0; std::cout << "\r\n"; return false; }
                     if(pos < buf.size()) { buf.erase(pos, 1); Render(prompt, buf, pos); }
                     continue;
                 }
@@ -187,15 +300,65 @@ namespace
                 if(wc == 5 || cc == 5) { pos = buf.size(); Render(prompt, buf, pos); continue; }
                 if(wc == 11 || cc == 11) { buf.erase(pos); Render(prompt, buf, pos); continue; }
                 if(wc == 21 || cc == 21) { buf.erase(0, pos); pos = 0; Render(prompt, buf, pos); continue; }
+                if(wc == 12 || cc == 12)
+                {
+                    std::cout << "\x1b[2J\x1b[H";
+                    g_lastRows = 0;
+                    Render(prompt, buf, pos);
+                    continue;
+                }
+                if(wc == 23 || cc == 23)
+                {
+                    std::size_t start = WordLeft(buf, pos);
+                    buf.erase(start, pos - start);
+                    pos = start;
+                    Render(prompt, buf, pos);
+                    continue;
+                }
+                if(wc == 16 || cc == 16)
+                {
+                    HistoryUp(buf, pos, histIdx, draft);
+                    Render(prompt, buf, pos);
+                    continue;
+                }
+                if(wc == 14 || cc == 14)
+                {
+                    HistoryDown(buf, pos, histIdx, draft);
+                    Render(prompt, buf, pos);
+                    continue;
+                }
 
                 if(wc == 9 || vk == VK_TAB) { DoCompletion(prompt, buf, pos); continue; }
                 if(vk == VK_BACK || wc == 8)
                 {
-                    if(pos > 0) { buf.erase(pos - 1, 1); --pos; Render(prompt, buf, pos); }
+                    if(hasCtrl || hasAlt)
+                    {
+                        std::size_t start = WordLeft(buf, pos);
+                        buf.erase(start, pos - start);
+                        pos = start;
+                    }
+                    else if(pos > 0)
+                    {
+                        buf.erase(pos - 1, 1);
+                        --pos;
+                    }
+                    Render(prompt, buf, pos);
                     continue;
                 }
-                if(vk == VK_LEFT) { if(pos > 0) --pos; Render(prompt, buf, pos); continue; }
-                if(vk == VK_RIGHT) { if(pos < buf.size()) ++pos; Render(prompt, buf, pos); continue; }
+                if(vk == VK_LEFT)
+                {
+                    pos = (hasCtrl || hasAlt) ? WordLeft(buf, pos)
+                        : (pos > 0 ? pos - 1 : 0);
+                    Render(prompt, buf, pos);
+                    continue;
+                }
+                if(vk == VK_RIGHT)
+                {
+                    pos = (hasCtrl || hasAlt) ? WordRight(buf, pos)
+                        : (pos < buf.size() ? pos + 1 : pos);
+                    Render(prompt, buf, pos);
+                    continue;
+                }
                 if(vk == VK_HOME) { pos = 0; Render(prompt, buf, pos); continue; }
                 if(vk == VK_END) { pos = buf.size(); Render(prompt, buf, pos); continue; }
                 if(vk == VK_DELETE)
@@ -205,28 +368,13 @@ namespace
                 }
                 if(vk == VK_UP)
                 {
-                    if(histIdx > 0)
-                    {
-                        --histIdx;
-                        buf = g_history[std::size_t(histIdx)];
-                        pos = buf.size();
-                    }
+                    HistoryUp(buf, pos, histIdx, draft);
                     Render(prompt, buf, pos);
                     continue;
                 }
                 if(vk == VK_DOWN)
                 {
-                    if(histIdx + 1 < int(g_history.size()))
-                    {
-                        ++histIdx;
-                        buf = g_history[std::size_t(histIdx)];
-                    }
-                    else
-                    {
-                        histIdx = int(g_history.size());
-                        buf.clear();
-                    }
-                    pos = buf.size();
+                    HistoryDown(buf, pos, histIdx, draft);
                     Render(prompt, buf, pos);
                     continue;
                 }
@@ -288,28 +436,31 @@ namespace
         std::string buf;
         std::size_t pos = 0;
         int histIdx = int(g_history.size());
+        std::string draft;
         Render(prompt, buf, pos);
 
         for(;;)
         {
             unsigned char c = 0;
-            if(!ReadByte(c)) { std::cout << "\n"; return false; }
+            if(!ReadByte(c)) { g_lastRows = 0; std::cout << "\n"; return false; }
 
             if(c == '\r' || c == '\n')
             {
+                g_lastRows = 0;
                 std::cout << "\r\n";
                 out = buf;
                 return true;
             }
             if(c == 3)
             {
+                g_lastRows = 0;
                 std::cout << "^C\r\n";
                 out.clear();
                 return true;
             }
             if(c == 4)
             {
-                if(buf.empty()) { std::cout << "\r\n"; return false; }
+                if(buf.empty()) { g_lastRows = 0; std::cout << "\r\n"; return false; }
                 if(pos < buf.size()) { buf.erase(pos, 1); Render(prompt, buf, pos); }
                 continue;
             }
@@ -321,53 +472,99 @@ namespace
             if(c == 1) { pos = 0; Render(prompt, buf, pos); continue; }
             if(c == 5) { pos = buf.size(); Render(prompt, buf, pos); continue; }
             if(c == 11) { buf.erase(pos); Render(prompt, buf, pos); continue; }
+            if(c == 12)
+            {
+                std::cout << "\x1b[2J\x1b[H";
+                g_lastRows = 0;
+                Render(prompt, buf, pos);
+                continue;
+            }
             if(c == 21) { buf.erase(0, pos); pos = 0; Render(prompt, buf, pos); continue; }
+            if(c == 23)
+            {
+                std::size_t start = WordLeft(buf, pos);
+                buf.erase(start, pos - start);
+                pos = start;
+                Render(prompt, buf, pos);
+                continue;
+            }
+            if(c == 16)
+            {
+                HistoryUp(buf, pos, histIdx, draft);
+                Render(prompt, buf, pos);
+                continue;
+            }
+            if(c == 14)
+            {
+                HistoryDown(buf, pos, histIdx, draft);
+                Render(prompt, buf, pos);
+                continue;
+            }
             if(c == 9) { DoCompletion(prompt, buf, pos); continue; }
             if(c == 27)
             {
-                unsigned char a = 0, b = 0;
+                unsigned char a = 0;
                 if(!ReadByte(a)) continue;
-                if(a != '[')
+                if(a == '[' || a == 'O')
                 {
-                    if(a == 'b') { pos = 0; }
-                    else if(a == 'f') { pos = buf.size(); }
-                    Render(prompt, buf, pos);
-                    continue;
-                }
-                if(!ReadByte(b)) continue;
-
-                if(b == 'A')
-                {
-                    if(histIdx > 0)
+                    std::string seq;
+                    while(seq.size() < 16)
                     {
-                        --histIdx;
-                        buf = g_history[std::size_t(histIdx)];
+                        unsigned char b = 0;
+                        if(!ReadByte(b)) break;
+                        seq.push_back(char(b));
+                        if(b >= 0x40 && b <= 0x7E) break;
+                    }
+                    if(seq.empty())
+                        continue;
+                    char final = seq.back();
+                    bool word = seq.find(";3") != std::string::npos ||
+                                seq.find(";5") != std::string::npos;
+                    if(final == 'A')
+                    {
+                        HistoryUp(buf, pos, histIdx, draft);
+                    }
+                    else if(final == 'B')
+                    {
+                        HistoryDown(buf, pos, histIdx, draft);
+                    }
+                    else if(final == 'C')
+                    {
+                        pos = word ? WordRight(buf, pos)
+                                   : (pos < buf.size() ? pos + 1 : pos);
+                    }
+                    else if(final == 'D')
+                    {
+                        pos = word ? WordLeft(buf, pos)
+                                   : (pos > 0 ? pos - 1 : 0);
+                    }
+                    else if(final == 'H' || seq == "1~" || seq == "7~")
+                    {
+                        pos = 0;
+                    }
+                    else if(final == 'F' || seq == "4~" || seq == "8~")
+                    {
                         pos = buf.size();
                     }
-                }
-                else if(b == 'B')
-                {
-                    if(histIdx + 1 < int(g_history.size()))
+                    else if(seq == "3~")
                     {
-                        ++histIdx;
-                        buf = g_history[std::size_t(histIdx)];
+                        if(pos < buf.size())
+                            buf.erase(pos, 1);
                     }
-                    else
-                    {
-                        histIdx = int(g_history.size());
-                        buf.clear();
-                    }
-                    pos = buf.size();
                 }
-                else if(b == 'C') { if(pos < buf.size()) ++pos; }
-                else if(b == 'D') { if(pos > 0) --pos; }
-                else if(b == 'H') { pos = 0; }
-                else if(b == 'F') { pos = buf.size(); }
-                else if(b == '3')
+                else if(a == 'b')
                 {
-                    unsigned char tilde = 0;
-                    if(ReadByte(tilde) && tilde == '~' && pos < buf.size())
-                        buf.erase(pos, 1);
+                    pos = WordLeft(buf, pos);
+                }
+                else if(a == 'f')
+                {
+                    pos = WordRight(buf, pos);
+                }
+                else if(a == 127 || a == 8)
+                {
+                    std::size_t start = WordLeft(buf, pos);
+                    buf.erase(start, pos - start);
+                    pos = start;
                 }
                 Render(prompt, buf, pos);
                 continue;

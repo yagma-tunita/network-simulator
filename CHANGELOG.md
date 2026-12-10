@@ -446,6 +446,8 @@ Initial product build.
 - Engineering: CTest also runs the parallel scenario suite on Unix.
 - Engineering: `make test` now uses the parallel scenario runner (JOBS-aware).
 - Refactor: shared PIM Bootstrap encode/decode in PimRpUtil; remove duplicate IPv4/IPv6 wire logic.
+- UX: multi-row, width-aware interactive line editor with correct cursor tracking,
+  full CSI key parsing, word editing, Ctrl+L clear, and draft-preserving history.
 - Testing: LineEditor history add/save/load/cap unit coverage.
 - Security: `save <file> redact` replaces stored SNMPv3/IPsec credentials with REDACTED.
 - 0.1.0 release gate: 1368 unit checks, 245 Linux / 223 Windows scenarios, coverage 85.4% (floor 85%), fuzz/soak/perf/pcapcheck and Linux/Windows packaging verification passed.
