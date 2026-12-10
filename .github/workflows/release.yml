@@ -51,6 +51,18 @@ jobs:
         run: |
           $env:Path = "C:\msys64\mingw64\bin;$env:Path"
           powershell -ExecutionPolicy Bypass -File packaging\build-win.ps1
+      - name: Build Windows installer and ISO
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File packaging\build-installer.ps1
+          Copy-Item RELEASE_NOTES.md dist\RELEASE_NOTES.md -Force
+          $items = Get-ChildItem dist -File -Filter 'yanas-net-*' | Sort-Object Name
+          $lines = foreach ($f in $items) {
+            $h = (Get-FileHash -Algorithm SHA256 -LiteralPath $f.FullName).Hash.ToLower()
+            "$h  $($f.Name)"
+          }
+          $lines | Set-Content dist\SHA256SUMS.txt -Encoding ASCII
+          powershell -ExecutionPolicy Bypass -File packaging\build-iso.ps1
       - name: Verify Windows package
         shell: powershell
         run: powershell -ExecutionPolicy Bypass -File packaging\verify-release.ps1
@@ -68,6 +80,13 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Generate aggregate checksums
+        run: |
+          cd dist
+          find . -maxdepth 1 -type f \
+            ! -name 'SHA256SUMS*' ! -name 'RELEASE_NOTES.md' -printf '%f\n' |
+            sort | while read -r f; do sha256sum "$f"; done > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - name: Publish beta release
         uses: softprops/action-gh-release@v2
         with:
