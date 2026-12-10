@@ -18,8 +18,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25'
-      - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y clang
+      - name: Compiler version
+        run: $CXX --version
       - name: Unit, fuzz, scenarios, CLI
         run: make test
       - name: Go tool tests
