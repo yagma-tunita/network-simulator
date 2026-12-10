@@ -1,7 +1,7 @@
 FROM gcc:13-bookworm AS build
 WORKDIR /src
 COPY . .
-RUN make -j"$(nproc)" ysn
+RUN make -j"$(nproc)" LDFLAGS="-static-libstdc++ -static-libgcc" ysn
 
 FROM debian:bookworm-slim
 RUN apt-get update \

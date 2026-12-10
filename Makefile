@@ -5,6 +5,7 @@ ifeq ($(WERROR),1)
 CXXFLAGS += -Werror
 endif
 COVERAGE ?= 0
+LDFLAGS ?=
 
 VERSION := $(shell cat VERSION 2>/dev/null || echo 0.0.0)
 PREFIX ?= /usr/local
@@ -55,7 +56,7 @@ TIDY ?= clang-tidy
 all: $(TARGET)
 
 $(TARGET): $(OBJS) $(LUA_LIB)
-	$(CXX) $(CXXFLAGS) $(OBJS) -o $@ $(LDLIBS) $(COVERAGE_LDFLAGS)
+	$(CXX) $(CXXFLAGS) $(OBJS) -o $@ $(LDLIBS) $(LDFLAGS) $(COVERAGE_LDFLAGS)
 
 $(BUILD)/obj/%.o: %.cpp
 	@mkdir -p $(dir $@)
