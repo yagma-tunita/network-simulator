@@ -47,10 +47,9 @@ Checks the SHA-256 files and confirms the Linux/macOS archives contain `ysn`
 and `RELEASE_NOTES.md`; the Windows check also verifies the ZIP contains
 `ysn.exe`, release notes, and the quick-start guide.
 
-Windows signing uses the free SignPath Foundation flow described in
-`packaging/signpath/README.md` and `CODE_SIGNING.md`. The signed CLI is built
-first, then the installer is created from it and signed separately. The legacy
-bring-your-own-certificate path remains available:
+The Windows binaries are currently unsigned; code signing is deferred to
+1.0.0. Verify downloads with the published SHA-256 checksums. A
+bring-your-own-certificate signing helper remains available for maintainers:
 
 ```powershell
 powershell -File packaging\sign.ps1 -Pfx cert.pfx -Password ...

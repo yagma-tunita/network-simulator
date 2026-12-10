@@ -1,9 +1,9 @@
-# SignPath Foundation setup
+# Future code signing preparation
 
-This directory contains the artifact configurations for free open-source code
-signing through [SignPath.io](https://about.signpath.io) and the
-[SignPath Foundation](https://signpath.org). Signing is not active until the
-Foundation approves the project.
+This directory is inactive preparation for a possible 1.0.0 code-signing
+setup. No account has been created and no application has been submitted.
+Nothing here is used by the 0.1.0 beta build, and the current packages are
+unsigned.
 
 ## 1. Apply
 
@@ -15,11 +15,11 @@ Foundation approves the project.
    - maintainers: `@yagma-tunita`
 3. Install the [SignPath GitHub App](https://github.com/apps/signpath) for the
    repository.
-4. Wait for Foundation approval. The policy in `CODE_SIGNING.md` must remain
-   published on the project home and release pages.
+4. Wait for Foundation approval. A code-signing policy must be published on
+   the project home and release pages before an application is submitted.
 
-The Foundation certificate is issued to SignPath Foundation, not to yanas net.
-Every release requires manual approval in SignPath.
+The Foundation certificate would be issued to SignPath Foundation, not to
+yanas net. Every release would require manual approval.
 
 ## 2. Create the SignPath project
 

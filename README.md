@@ -843,13 +843,11 @@ powershell -File packaging\build-iso.ps1        # offline data ISO
 - `packaging/sign.ps1 -Pfx cert.pfx -Password ...` code-signs `ysn.exe` with
   `signtool` (bring your certificate; timestamped SHA-256).
 
-## Code signing policy
+## Code signing status
 
-Free code signing provided by [SignPath.io](https://about.signpath.io),
-certificate by [SignPath Foundation](https://signpath.org). The full policy,
-team roles, privacy statement, and uninstall information are in
-[`CODE_SIGNING.md`](CODE_SIGNING.md). The 0.1.0 beta packages are unsigned
-until the SignPath Foundation application is approved.
+The 0.1.0 beta Windows binaries are unsigned. No code-signing certificate has
+been obtained; signing is deferred until 1.0.0. See
+[`CODE_SIGNING.md`](CODE_SIGNING.md) for the current verification status.
 
 ## Command-line interface
 

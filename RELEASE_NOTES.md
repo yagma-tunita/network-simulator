@@ -63,15 +63,11 @@ guide ospf6
 doctor
 ```
 
-## Code signing policy
+## Code signing status
 
-Free code signing provided by [SignPath.io](https://about.signpath.io),
-certificate by [SignPath Foundation](https://signpath.org). The full policy,
-team roles, privacy statement, and uninstall information are in
-[`CODE_SIGNING.md`](CODE_SIGNING.md).
-
-The 0.1.0 beta packages are unsigned while the SignPath Foundation application
-is pending. Signed releases will be published only after approval.
+The 0.1.0 beta binaries are unsigned. No code-signing certificate has been
+obtained; signing is deferred until 1.0.0. Verify downloads with the published
+SHA-256 checksums.
 
 ## Beta scope
 

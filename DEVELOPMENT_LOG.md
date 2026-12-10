@@ -3399,18 +3399,16 @@ Conventions:
 
 ---
 
-## Phase 215 — Free code signing preparation (2026-12-10)
+## Phase 215 — Code signing preparation (2026-12-10)
 
-- Added the SignPath Foundation signing policy (`CODE_SIGNING.md`), linked from
-  the README and release notes with team roles, privacy, and uninstall details.
-- Added SignPath artifact configurations for `ysn.exe` and the installer with
-  enforced product/version metadata, plus a dormant GitHub Actions signing
-  workflow that activates when the SignPath repository variables/secrets exist.
-- Added PE metadata to the C# installer (product, company, versions) so it can
-  pass SignPath metadata restrictions.
-- Packaging now ships the signing policy and SignPath configuration in the
-  binary and source archives; the 0.1.0 packages remain unsigned until the
-  Foundation application is approved.
+- Added a truthful signing-status document (`CODE_SIGNING.md`) and linked the
+  0.1.0 unsigned status from the README and release notes.
+- Added inactive SignPath artifact configurations for a possible future
+  `ysn.exe`/installer signing setup, plus a dormant GitHub Actions workflow.
+  No account was created and no application was submitted.
+- Added PE metadata to the C# installer (product, company, versions), which is
+  useful regardless of whether signing is enabled later.
+- The 0.1.0 packages are unsigned; signing is deferred to 1.0.0.
 
 ---
 
