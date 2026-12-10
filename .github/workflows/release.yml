@@ -92,6 +92,6 @@ jobs:
         with:
           name: yanas net 0.1.0 beta
           body_path: RELEASE_NOTES.md
-          prerelease: true
+          prerelease: false
           files: dist/*
           generate_release_notes: true

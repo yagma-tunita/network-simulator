@@ -15,6 +15,9 @@ It is free software under the GNU GPL v3.0 or later.
 > command set, scene format, and protocol coverage continue to expand. Feedback
 > and bug reports are welcome; scene format may change before 1.0.
 
+**Download:** [yanas net 0.1.0 beta — Windows setup, portable packages, source,
+and checksums](https://github.com/yagma-tunita/network-simulator/releases/latest)
+
 `yanas net` is an **offline local tool**: it requires no internet access and
 contacts no external services. Install it, run it, and keep all scenes, captures,
 and outputs on the local machine.
