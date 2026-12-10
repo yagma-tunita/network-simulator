@@ -1,0 +1,112 @@
+name: signpath
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  sign-windows:
+    if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-gcc
+
+      - name: Build Windows CLI
+        shell: powershell
+        run: |
+          $env:Path = "C:\msys64\mingw64\bin;$env:Path"
+          powershell -ExecutionPolicy Bypass -File win\build.ps1
+
+      - name: Stage unsigned CLI
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force unsigned-ysn | Out-Null
+          Copy-Item ysn.exe unsigned-ysn\ysn.exe
+
+      - name: Upload unsigned CLI
+        id: upload-ysn
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-ysn
+          path: unsigned-ysn\ysn.exe
+
+      - name: Sign CLI
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_YSN }}
+          github-artifact-id: ${{ steps.upload-ysn.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-ysn
+          parameters: |
+            version: "0.1.0.0"
+
+      - name: Install signed CLI
+        shell: powershell
+        run: |
+          $signed = Get-ChildItem signed-ysn -Recurse -Filter ysn.exe | Select-Object -First 1
+          if (-not $signed) { throw "signed ysn.exe not found" }
+          Copy-Item $signed.FullName ysn.exe -Force
+          Get-AuthenticodeSignature ysn.exe | Format-List
+
+      - name: Build installer from signed CLI
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File packaging\build-installer.ps1
+
+      - name: Stage unsigned installer
+        shell: powershell
+        run: |
+          $setup = Get-ChildItem dist -Filter 'yanas-net-*-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw "setup executable not found" }
+          New-Item -ItemType Directory -Force unsigned-setup | Out-Null
+          Copy-Item $setup.FullName (Join-Path 'unsigned-setup' $setup.Name)
+
+      - name: Upload unsigned installer
+        id: upload-setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-setup
+          path: unsigned-setup\*.exe
+
+      - name: Sign installer
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_SETUP }}
+          github-artifact-id: ${{ steps.upload-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-setup
+          parameters: |
+            version: "0.1.0.0"
+
+      - name: Install signed installer
+        shell: powershell
+        run: |
+          $signed = Get-ChildItem signed-setup -Recurse -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $signed) { throw "signed setup executable not found" }
+          Copy-Item $signed.FullName (Join-Path dist $signed.Name) -Force
+          Get-AuthenticodeSignature (Join-Path dist $signed.Name) | Format-List
+
+      - name: Upload signed artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-windows
+          path: |
+            ysn.exe
+            dist/yanas-net-*-setup.exe

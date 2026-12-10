@@ -1,6 +1,5 @@
 #pragma once
 
-#include <queue>
 #include <memory>
 #include <vector>
 #include <cstddef>
@@ -13,14 +12,7 @@ struct EventCompare
 
 struct EventQueue
 {
-    using Queue = std::priority_queue
-        <
-            std::unique_ptr<Event>,
-            std::vector<std::unique_ptr<Event>>,
-            EventCompare
-        >;
-
-    Queue pq;
+    std::vector<std::unique_ptr<Event>> heap;
 
     void Push(std::unique_ptr<Event> ev);
     std::unique_ptr<Event> Pop();
@@ -28,5 +20,10 @@ struct EventQueue
     void Clear();
     bool Empty() const;
     std::size_t Size() const;
+    void Reserve(std::size_t n);
 
+private:
+    EventCompare less;
+    void SiftUp(std::size_t i);
+    void SiftDown(std::size_t i);
 };

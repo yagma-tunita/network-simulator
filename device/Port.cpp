@@ -2,6 +2,8 @@
 #include "../link/Link.hpp"
 #include "Device.hpp"
 #include "../core/IpPacket.hpp"
+#include "../core/Ipv6Packet.hpp"
+#include "../core/Ipv6Fragment.hpp"
 #include "../engine/Clock.hpp"
 #include <utility>
 #include <algorithm>
@@ -33,10 +35,44 @@ const char *DropReasonName(DropReason reason)
     }
 }
 
-void Port::Send(FramePtr frame)
+void Port::Send(const FramePtr &frame)
 {
-    if(!link) return;
-    link->Transmit(this, std::move(frame));
+    if(!link)
+        return;
+
+    if(owner && owner->FragmentIpv6AtEgress() &&
+       frame->type == EthernetFrame::kIPv6)
+    {
+        Ipv6Packet pkt;
+        if(Ipv6Packet::TryFromBytes(frame->payload, pkt))
+        {
+            uint16_t mtu = link->mtu;
+            uint16_t pathMtu = owner->PathMtuIpv6(pkt.dstIp);
+            if(pathMtu != 0 && pathMtu < mtu)
+                mtu = pathMtu;
+            if(pkt.nextHeader == 44 ||
+               pkt.payload.size() + Ipv6Packet::kHeaderSize <= mtu)
+            {
+                link->Transmit(this, frame);
+                return;
+            }
+
+            std::vector<Ipv6Packet> fragments = Ipv6FragmentPacket(pkt, mtu);
+            if(!fragments.empty())
+            {
+                for(const Ipv6Packet &frag : fragments)
+                {
+                    EthernetFrame out = *frame;
+                    out.payload = frag.ToBytes();
+                    link->Transmit(this,
+                        std::make_shared<const EthernetFrame>(out));
+                }
+                return;
+            }
+        }
+    }
+
+    link->Transmit(this, frame);
 }
 
 void Port::Receive(FramePtr frame)
@@ -53,7 +89,17 @@ void Port::Receive(FramePtr frame)
                 return;
         }
     }
-    owner->OnFrame(this, std::move(frame));
+    else if(frame->type == EthernetFrame::kIPv6 && owner->ReassembleIpv6())
+    {
+        Ipv6Packet pkt;
+        if(Ipv6Packet::TryFromBytes(frame->payload, pkt) &&
+           pkt.nextHeader == 44)
+        {
+            if(!HandleIpv6Fragment(frame, pkt))
+                return;
+        }
+    }
+    owner->OnFrame(this, frame);
 }
 
 bool Port::HandleIpFragment(FramePtr &frame, const IpPacket &pkt)
@@ -123,6 +169,98 @@ bool Port::HandleIpFragment(FramePtr &frame, const IpPacket &pkt)
     out.payload = full.ToBytes();
     frame = std::make_shared<const EthernetFrame>(out);
     ipFragments.erase(key);
+    return true;
+}
+
+bool Port::HandleIpv6Fragment(FramePtr &frame, const Ipv6Packet &pkt)
+{
+    Ipv6FragmentInfo info;
+    if(!Ipv6ParseFragment(pkt, info))
+    {
+        CountDrop(DropReason::Parse);
+        return false;
+    }
+
+    const std::vector<uint8_t> &fragmentData = pkt.payload;
+    std::size_t headerBytes = 8;
+    if(info.more && (fragmentData.size() - headerBytes) % 8 != 0)
+    {
+        CountDrop(DropReason::Fragment);
+        return false;
+    }
+
+    uint64_t now = owner && owner->clock ? owner->clock->Now() : 0;
+    for(auto it = ip6Fragments.begin(); it != ip6Fragments.end();)
+    {
+        if(now > it->second.lastSeen + 60)
+            it = ip6Fragments.erase(it);
+        else
+            ++it;
+    }
+
+    Ipv6FragKey key{ pkt.srcIp, pkt.dstIp, info.identification };
+    if(ip6Fragments.find(key) == ip6Fragments.end() &&
+       ip6Fragments.size() >= kMaxFragBuffers)
+    {
+        CountDrop(DropReason::Fragment);
+        return false;
+    }
+
+    Ipv6FragBuffer &buf = ip6Fragments[key];
+    uint32_t offset = info.offset;
+    uint32_t size = uint32_t(fragmentData.size() - headerBytes);
+    uint32_t totalSize = offset + size;
+    if(totalSize > 65535)
+    {
+        ip6Fragments.erase(key);
+        CountDrop(DropReason::Fragment);
+        return false;
+    }
+
+    buf.lastSeen = now;
+    buf.nextHeader = info.nextHeader;
+    buf.trafficClass = pkt.trafficClass;
+    buf.flowLabel = pkt.flowLabel;
+    buf.hopLimit = pkt.hopLimit;
+    buf.chunks[offset].assign(
+        fragmentData.begin() + std::ptrdiff_t(headerBytes),
+        fragmentData.end());
+    if(!info.more)
+    {
+        buf.total = totalSize;
+        buf.hasLast = true;
+    }
+    if(!buf.hasLast)
+        return false;
+
+    uint32_t filled = 0;
+    for(const auto &kv : buf.chunks)
+    {
+        if(kv.first > filled)
+            return false;
+        filled = std::max(filled, kv.first + uint32_t(kv.second.size()));
+    }
+    if(filled < buf.total)
+        return false;
+
+    std::vector<uint8_t> data(buf.total);
+    for(const auto &kv : buf.chunks)
+    {
+        if(kv.first >= buf.total)
+            continue;
+        std::size_t len = std::min<std::size_t>(
+            kv.second.size(), buf.total - kv.first);
+        std::copy_n(kv.second.begin(), len, data.begin() + kv.first);
+    }
+
+    Ipv6Packet full(pkt.srcIp, pkt.dstIp, buf.nextHeader, std::move(data));
+    full.trafficClass = buf.trafficClass;
+    full.flowLabel = buf.flowLabel;
+    full.hopLimit = buf.hopLimit;
+    EthernetFrame out = *frame;
+    out.payload = full.ToBytes();
+    frame = std::make_shared<const EthernetFrame>(out);
+    ip6Fragments.erase(key);
     return true;
 }
 

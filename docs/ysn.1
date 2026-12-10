@@ -2,7 +2,7 @@
 .SH NAME
 yanas net \- deterministic Layer-2/Layer-3 network simulator
 .SH SYNOPSIS
-.B netsim
+.B ysn
 [\fIoptions\fR] [\fIfile\fR]
 .SH DESCRIPTION
 .B yanas net
@@ -32,12 +32,14 @@ cookies, Reno/CUBIC-style congestion control, TLP/PRR/RACK recovery, optional
 pacing, collision-checked ephemeral ports, ECN marking, MTU-aware TCP MSS,
 path-MTU discovery with DF and ICMP Fragmentation Needed, data re-segmentation,
 optional PLPMTUD binary-search probing (\fBtcp-plpmtud\fR),
-IPv4 fragmentation/reassembly, and \fBtcp-status\fR diagnostics; the deprecated
+IPv4/IPv6 fragmentation/reassembly (source fragments, router Packet Too Big,
+path-MTU cache), and \fBtcp-status\fR diagnostics; the deprecated
 \fBtcp-lite-*\fR legacy lightweight transport (not TCP); a DHCP server/client
 (\fBdhcp-server\fR/\fBdhcp-client\fR/\fBdhcp-relay\fR) with lease renewal,
 rebind, expiry/reclaim, \fBdhcp-lease-time\fR and \fBdhcp-release\fR; a DHCPv6
-IA_NA server/client (\fBdhcp6-server\fR/\fBdhcp6-client\fR/\fBdhcp6-status\fR)
-and IA_PD prefix delegation (\fBdhcp6-pd-server\fR/\fBdhcp6-pd-client\fR);
+IA_NA server/client (\fBdhcp6-server\fR/\fBdhcp6-client\fR/\fBdhcp6-status\fR),
+\fBdhcp6-relay\fR Relay-Forward/Relay-Reply forwarding, and IA_PD prefix
+delegation (\fBdhcp6-pd-server\fR/\fBdhcp6-pd-client\fR);
 a DNS
 server and resolver
 (\fBdns-server\fR/\fBdns-record\fR/\fBdns-cname\fR/\fBdns-query\fR) with
@@ -157,14 +159,14 @@ instruction budget and a script-size limit stop runaway scripts. Use
 0 on success, 1 on runtime/script errors, 2 on usage errors.
 .SH EXAMPLES
 .nf
-netsim
-netsim tests/config.yn
-netsim -i tests/config.yn
-netsim tests/auto_ping.txt
-netsim tests/lua_ping.lua
-netsim examples/13_ospf.txt
-echo "guide ospf6" | netsim
-echo "doctor" | netsim
+ysn
+ysn tests/config.yn
+ysn -i tests/config.yn
+ysn tests/auto_ping.txt
+ysn tests/lua_ping.lua
+ysn examples/13_ospf.txt
+echo "guide ospf6" | ysn
+echo "doctor" | ysn
 .fi
 .SH LICENSE
 GNU General Public License v3.0 or later. See LICENSE and COPYRIGHT.

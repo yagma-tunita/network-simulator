@@ -16,7 +16,7 @@ check() {
     local name="${t%.*}"
     local want out
     want="$(cat "${name}.want")"
-    out="$($RUN ./netsim -q "$t" 2>&1)" || true
+    out="$($RUN ./ysn -q "$t" 2>&1)" || true
     if printf '%s' "$out" | grep -qF "$want" && ! printf '%s' "$out" | grep -qF 'fatal:'; then
         echo "PASS  ${t}"
     else
@@ -30,14 +30,14 @@ for t in tests/*.txt; do
     check "$t"
 done
 
-if ./netsim --features 2>/dev/null | grep -q 'lua'; then
+if ./ysn --features 2>/dev/null | grep -q 'lua'; then
     for t in tests/*.lua; do
         [ -e "$t" ] || continue
         check "$t"
     done
 fi
 
-if [ -x ./netsim ]; then
+if [ -x ./ysn ]; then
     bash tests/cli_test.sh || status=1
     bash tests/examples.sh || status=1
 fi

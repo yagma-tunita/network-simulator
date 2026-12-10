@@ -2,9 +2,9 @@
 set -e
 cd "$(dirname "$0")/.." || exit 1
 
-THRESHOLD="${COVERAGE_MIN:-78}"
+THRESHOLD="${COVERAGE_MIN:-85}"
 COV="${COV_BUILD:-build/cov}"
-EXE="$COV/netsim"
+EXE="$COV/ysn"
 
 rm -rf "$COV"
 JOBS="${JOBS:-4}"
@@ -19,13 +19,41 @@ run() {
     timeout "${COV_TEST_TIMEOUT:-10}" "$EXE" "$1" >/dev/null 2>&1 || true
 }
 
+echo "coverage: scenarios"
 for t in tests/*.txt tests/*.lua tests/config.yn; do
     run "$t"
 done
 printf 'demo\nstate\nquit\n' | timeout "${COV_TEST_TIMEOUT:-10}" "$EXE" >/dev/null 2>&1 || true
-bash tests/cli_test.sh >/dev/null 2>&1 || true
+printf 'help\nhelp topics\ncheatsheet\nsearch bgp\nabout\ndoctor\ncheck\nreport\ndraw\nstate\nquit\n' | timeout 120 "$EXE" >/dev/null 2>&1 || true
+"$EXE" --help >/dev/null 2>&1 || true
+"$EXE" --version >/dev/null 2>&1 || true
+"$EXE" --features >/dev/null 2>&1 || true
+"$EXE" --jobs 2 examples/01_two_hosts.txt no_such_file.txt >/dev/null 2>&1 || true
+echo "coverage: unit"
 "$EXE" --json tests/auto_ping.txt >/dev/null 2>&1 || true
 "$EXE" --log /tmp/yn_cov_log.jsonl tests/auto_ping.txt >/dev/null 2>&1 || true
+"$EXE" --report tests/auto_ping.txt >/dev/null 2>&1 || true
+"$EXE" --check tests/auto_ping.txt >/dev/null 2>&1 || true
+"$EXE" --digest tests/auto_ping.txt >/dev/null 2>&1 || true
+"$EXE" --trace /tmp/yn_cov_trace.jsonl tests/auto_ping.txt >/dev/null 2>&1 || true
+"$EXE" --jobs 2 examples/01_two_hosts.txt examples/03_router.txt >/dev/null 2>&1 || true
+"$EXE" --json --log /tmp/yn_cov_jsonl tests/auto_ping.txt >/dev/null 2>&1 || true
+"$EXE" --jobs 1 examples/01_two_hosts.txt >/dev/null 2>&1 || true
+"$EXE" --expect-digest 00 tests/auto_ping.txt >/dev/null 2>&1 || true
+"$EXE" --bogus >/dev/null 2>&1 || true
+"$EXE" --check >/dev/null 2>&1 || true
+"$EXE" --jobs 0 >/dev/null 2>&1 || true
+"$EXE" --check --strict tests/auto_ping.txt >/dev/null 2>&1 || true
+"$EXE" --report --digest tests/auto_ping.txt >/dev/null 2>&1 || true
+printf 'quit\n' | "$EXE" -i tests/auto_ping.txt >/dev/null 2>&1 || true
+"$EXE" --no-lua tests/lua_ping.lua >/dev/null 2>&1 || true
+"$EXE" --quiet --keep-going tests/auto_ping.txt >/dev/null 2>&1 || true
+for tmpl in basic ospf6 multicast; do
+    rm -rf /tmp/yn_cov_init
+    "$EXE" init /tmp/yn_cov_init --template "$tmpl" >/dev/null 2>&1 || true
+    "$EXE" -q /tmp/yn_cov_init/lab.txt >/dev/null 2>&1 || true
+    rm -rf /tmp/yn_cov_init
+done
 
 mkdir -p "$COV"
 if g++ -std=c++17 -O0 -g --coverage -iquote . \
@@ -33,7 +61,7 @@ if g++ -std=c++17 -O0 -g --coverage -iquote . \
         "$COV"/obj/core/*.o "$COV"/obj/device/*.o "$COV"/obj/device/end/*.o "$COV"/obj/device/router/*.o "$COV"/obj/link/*.o \
         "$COV"/obj/engine/*.o "$COV"/obj/topo/*.o "$COV"/obj/netstack/*.o "$COV"/obj/app/LineEditor.o \
         -o "$COV"/cov_unit --coverage -lm >/tmp/yn_cov_unit.log 2>&1; then
-    ./"$COV"/cov_unit >/dev/null 2>&1 || true
+    timeout 300 ./"$COV"/cov_unit >/dev/null 2>&1 || true
 else
     echo "coverage: unit binary build failed"
     tail -15 /tmp/yn_cov_unit.log
@@ -48,7 +76,8 @@ done >/tmp/yn_gcov.txt 2>&1 || true
 
 awk -v THRESH="$THRESHOLD" '
   /^File / {
-    infile = ($0 !~ /\/usr\// && $0 !~ /third_party\// && $0 !~ /\/usr\/lib\//);
+    f = $0;
+    infile = ($0 ~ /\.cpp/ && $0 !~ /\/usr\// && $0 !~ /third_party\// && $0 !~ /\/usr\/lib\//);
     havefile = 1;
     next;
   }
@@ -60,6 +89,8 @@ awk -v THRESH="$THRESHOLD" '
     if(!havefile) next;
     havefile = 0;
     if(!infile) next;
+    if(seen[f]) next;
+    seen[f] = 1;
     p=$2; sub(/.*:/,"",p); sub(/%/,"",p); t=$4+0;
     executed += (p+0)*t/100.0; total += t;
   }

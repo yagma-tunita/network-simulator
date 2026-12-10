@@ -14,7 +14,7 @@ fi
 make >/dev/null
 
 ROOT="$(pwd)"
-NETSIM="$ROOT/netsim"
+YSN="$ROOT/ysn"
 WORK="$ROOT/build/parallel.$$"
 mkdir -p "$WORK"
 trap 'rm -rf "$WORK"' EXIT
@@ -29,7 +29,7 @@ list="$WORK/scenarios.list"
 for t in tests/*.txt; do
     echo "$t" >> "$list"
 done
-if "$NETSIM" --features 2>/dev/null | grep -q 'lua'; then
+if "$YSN" --features 2>/dev/null | grep -q 'lua'; then
     for t in tests/*.lua; do
         [ -e "$t" ] || continue
         echo "$t" >> "$list"
@@ -52,7 +52,7 @@ worker() {
         n=$((n + 1))
         local want outtxt
         want="$(cat "${t%.*}.want" 2>/dev/null)" || true
-        outtxt="$(cd "$dir" && $RUN "$NETSIM" -q "$t" 2>&1)" || true
+        outtxt="$(cd "$dir" && $RUN "$YSN" -q "$t" 2>&1)" || true
         if printf '%s' "$outtxt" | grep -qF "$want" && \
            ! printf '%s' "$outtxt" | grep -qF 'fatal:'; then
             echo "PASS  $t" >> "$out"
@@ -78,7 +78,7 @@ for i in $(seq 0 $((JOBS - 1))); do
     fi
 done
 
-if [ -x "$NETSIM" ]; then
+if [ -x "$YSN" ]; then
     bash tests/cli_test.sh || status=1
     bash tests/examples.sh || status=1
 fi

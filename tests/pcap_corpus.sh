@@ -10,7 +10,7 @@ TMP_VER=/tmp/yn_corpus_verdict.txt
 TMP_DIFF=/tmp/yn_corpus_diff.txt
 
 rm -f "$CAP"
-./netsim -q "$SCN" >/dev/null
+./ysn -q "$SCN" >/dev/null
 if [ ! -s "$CAP" ]; then
     echo "pcap corpus: missing capture"
     exit 1

@@ -37,7 +37,7 @@ ping PC1 192.168.1.2
 run 200000
 EOF
 
-( ulimit -v 262144; timeout 30 ./netsim -q /tmp/yn_soak.txt ) >/tmp/yn_soak.out 2>&1
+( ulimit -v 262144; timeout 30 ./ysn -q /tmp/yn_soak.txt ) >/tmp/yn_soak.out 2>&1
 rc=$?
 if [ "$rc" -ne 0 ]; then
     echo "soak: FAIL rc=$rc"

@@ -3,7 +3,7 @@
 yanas net is distributed under the **GNU General Public License v3.0 or later**
 (see `LICENSE` and `COPYRIGHT`).
 
-When you receive a binary build (for example `netsim.exe`), the corresponding
+When you receive a binary build (for example `ysn.exe`), the corresponding
 source code is provided as the `yanas-net-<version>.tar.gz` archive distributed
 alongside it, or from the project's public repository. That archive contains
 everything needed to build the same program:

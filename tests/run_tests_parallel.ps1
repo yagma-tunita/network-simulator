@@ -2,15 +2,15 @@ param([int]$Jobs = 4)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-if (-not (Test-Path '.\netsim.exe')) {
-    throw 'netsim.exe not found; run: powershell -ExecutionPolicy Bypass -File win\build.ps1'
+if (-not (Test-Path '.\ysn.exe')) {
+    throw 'ysn.exe not found; run: powershell -ExecutionPolicy Bypass -File win\build.ps1'
 }
 if ($Jobs -lt 2) {
     & powershell -ExecutionPolicy Bypass -File (Join-Path $root 'tests\run_tests.ps1')
     exit $LASTEXITCODE
 }
 
-$netsim = Join-Path $root 'netsim.exe'
+$ysn = Join-Path $root 'ysn.exe'
 $jobList = @()
 for ($i = 0; $i -lt $Jobs; $i++) {
     $jobList += Start-Job -ScriptBlock {
@@ -39,7 +39,7 @@ for ($i = 0; $i -lt $Jobs; $i++) {
             }
         }
         $result
-    } -ArgumentList $root, $i, $Jobs, $netsim
+    } -ArgumentList $root, $i, $Jobs, $ysn
 }
 
 $status = 0
@@ -54,7 +54,7 @@ foreach ($job in $jobList) {
 Remove-Item (Join-Path $root 'build\pjobs') -Recurse -Force -ErrorAction SilentlyContinue
 
 foreach ($file in Get-ChildItem 'examples\*' -Include *.txt, *.lua, *.yn) {
-    & .\netsim.exe -q $file.FullName 2>&1 | Out-Null
+    & .\ysn.exe -q $file.FullName 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) { Write-Host "PASS  example $($file.Name)" }
     else { Write-Host "FAIL  example $($file.Name)"; $status = 1 }
 }

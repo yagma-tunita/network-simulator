@@ -23,6 +23,7 @@ struct Icmpv6Message
     uint8_t code = 0;
     uint16_t id = 0;
     uint16_t seq = 0;
+    uint32_t mtu = 1280;
     uint32_t ndFlags = 0;
     Ipv6 target;
     std::vector<uint8_t> options;

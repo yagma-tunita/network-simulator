@@ -1,13 +1,13 @@
 # Examples
 
 Runnable engineering scenarios and templates. From the
-project root (after `make`, or with `netsim.exe` on Windows):
+project root (after `make`, or with `ysn.exe` on Windows):
 
 ```sh
-./netsim -q examples/01_two_hosts.txt
-./netsim -q examples/04_stp.txt
-./netsim examples/05_lua.lua
-./netsim examples/06_scene.yn
+./ysn -q examples/01_two_hosts.txt
+./ysn -q examples/04_stp.txt
+./ysn examples/05_lua.lua
+./ysn examples/06_scene.yn
 ```
 
 | File | Shows |

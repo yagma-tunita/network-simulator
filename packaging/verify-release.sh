@@ -25,8 +25,8 @@ for archive in yanas-net-*.tar.gz; do
     case "$archive" in
         *-src-*) continue ;;
     esac
-    tar tzf "$archive" | grep -q './netsim'
-    tar tzf "$archive" | grep -q './RELEASE_NOTES.md'
+    tar tzf "$archive" | grep './ysn' >/dev/null
+    tar tzf "$archive" | grep './RELEASE_NOTES.md' >/dev/null
 done
 
 echo "release checksums and Linux/macOS archives verified"

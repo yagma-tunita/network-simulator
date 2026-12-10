@@ -1,0 +1,19 @@
+add-device PC end
+add-device R router
+add-device SRV end
+add-port PC aa:bb:cc:00:08:01
+add-port R aa:bb:cc:00:08:02
+add-port R aa:bb:cc:00:08:03
+add-port SRV aa:bb:cc:00:08:04
+set-ip6 PC:0 2001:db8:8::2/64
+set-ip6 R:0 2001:db8:8::1/64
+set-ip6 R:1 2001:db8:9::1/64
+set-ip6 SRV:0 2001:db8:9::2/64
+set-gateway6 PC 2001:db8:8::1
+connect PC:0 R:0
+connect R:1 SRV:0
+set-link R:1 mtu 1280
+ping6 PC 2001:db8:9::2 2000
+run 2000
+ping6 PC 2001:db8:9::2 2000
+run 2000

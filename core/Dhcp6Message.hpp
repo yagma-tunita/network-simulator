@@ -19,7 +19,9 @@ struct Dhcp6Message
         Renew = 5,
         Reply = 7,
         Release = 8,
-        InformationRequest = 11
+        InformationRequest = 11,
+        RelayForward = 12,
+        RelayReply = 13
     };
 
     uint8_t type = Solicit;

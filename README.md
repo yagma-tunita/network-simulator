@@ -72,6 +72,9 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
 - IPv4 fragmentation and reassembly: egress links emit MTU-sized fragments and
   ingress ports reassemble them with bounded, timeout-pruned buffers. DF
   datagrams that exceed a router egress MTU trigger ICMP Fragmentation Needed.
+- IPv6 fragmentation and reassembly: hosts emit RFC 8200 fragment headers for
+  oversized packets, routers forward fragments and return ICMPv6 Packet Too
+  Big, and end hosts reassemble them while caching the reported path MTU.
 - IPv6 host addressing, Neighbor Discovery (NS/NA), ICMPv6 `ping6`, connected
   and static IPv6 routes, router forwarding with 128-bit longest-prefix
   matching and NDP next-hop resolution, ICMPv6 errors, `ping6`/`traceroute6`,
@@ -181,8 +184,10 @@ comment-free; all documentation lives in this README and `DEVELOPMENT_LOG.md`.
   rebind at 87.5%, expire/reclaim server-side, and can be released with
   `dhcp-release`. IPv6 DHCP server/client (`dhcp6-server`/`dhcp6-client`) assigns
   IA_NA addresses over UDP 546/547 with lease bindings and DNS option support;
+  `dhcp6-relay` forwards Relay-Forward/Relay-Reply messages across subnets;
   DHCPv6 prefix delegation (`dhcp6-pd-server`/`dhcp6-pd-client`) leases IA_PD
-  prefixes from a configurable base with per-client bindings and persistence.
+  prefixes from a configurable base with per-client bindings and persistence,
+  including delegated-prefix operation through a DHCPv6 relay.
   DNS server/client
   (`dns-server`/`dns-record`/`dns-cname`/`dns-query`) with A, AAAA, multiple-A,
   CNAME, PTR (reverse index), MX, NXDOMAIN/NODATA, configurable TTL (`dns-ttl`)
@@ -369,7 +374,7 @@ Internet/
 ├── examples/                # runnable example scenes and scripts
 ├── docs/                    # man page + user guide
 ├── legacy/                  # archived GUI/web front ends (not built)
-├── Makefile                 # POSIX build system (make -> netsim)
+├── Makefile                 # POSIX build system (make -> ysn)
 ├── win/
 │   └── build.ps1            # PowerShell Windows build (MinGW, no cmd/make)
 ├── CMakeLists.txt           # alternative CMake build
@@ -736,7 +741,7 @@ inside one event loop.
 Build with the Makefile:
 
 ```sh
-make            # -> ./netsim  (-Wall -Wextra -Werror)
+make            # -> ./ysn  (-Wall -Wextra -Werror)
 make clean
 ```
 
@@ -751,27 +756,40 @@ make san        # unit + fuzz only, with leak detection
 `make check` also runs a coverage gate, a bounded-memory soak, and a throughput
 floor. Set `WERROR=0` to build without `-Werror`.
 
-Lua 5.4 is bundled under `third_party/lua/` and linked statically into `netsim`
+Lua 5.4 is bundled under `third_party/lua/` and linked statically into `ysn`
 (and the Windows CLI) — no external Lua installation is required. Only a safe
 subset is compiled (no `os`, `io`, `package`, or `debug`). See
 `THIRD_PARTY_NOTICES.md`.
 
 `make tidy` runs clang-tidy using `.clang-tidy` (advisory; requires clang-tidy).
 
-`make dist` builds the binary and packages `netsim`, `win/`, `docs/`,
+`make dist` builds the binary and packages `ysn`, `win/`, `docs/`,
 and licensing into `dist/yanas-net-<version>.tar.gz`. `make install
-PREFIX=/usr/local` installs `netsim` and `docs/netsim.1`.
+PREFIX=/usr/local` installs `ysn` and `docs/ysn.1`.
 
 Native Windows build (PowerShell + MinGW-w64; Lua is bundled):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File win\build.ps1   # -> netsim.exe
+powershell -ExecutionPolicy Bypass -File win\build.ps1   # -> ysn.exe
 ```
 
 Both executables embed Lua 5.4 statically and carry an icon, version resource, and
 DPI-aware manifest. See Packaging below.
 
-Or with CMake presets (unit tests included through CTest):
+Docker/CI:
+
+```sh
+docker build -t yanas-net .
+docker run --rm -it -v "$PWD:/work" yanas-net
+docker run --rm -v "$PWD:/work" yanas-net examples/01_two_hosts.txt
+```
+
+A composite GitHub Action is available at `.github/actions/ysn`; see
+`docs/DOCKER.md`. Release images are published to GHCR on `v*` tags.
+
+Positioning and comparisons: `docs/WHY.md`. Support options: `SUPPORT.md`.
+
+Or with CMake presets (CTest runs unit tests; scenario suite on Unix):
 
 ```sh
 cmake --preset default
@@ -785,7 +803,7 @@ Or directly with `g++`:
 
 ```sh
 g++ -std=c++17 -Wall -Wextra -Werror core/*.cpp device/*.cpp link/*.cpp \
-    engine/*.cpp topo/*.cpp app/main.cpp -o netsim
+    engine/*.cpp topo/*.cpp app/main.cpp -o ysn
 ```
 
 Headers use relative includes (`"../core/..."`), so no `-I` flags are needed.
@@ -800,6 +818,8 @@ used as object output, and tests do not delete `build/` automatically.
 ```sh
 bash packaging/build-release.sh             # Linux/macOS beta tarball + checksums
 powershell -File packaging\build-win.ps1   # Windows beta ZIP + checksums
+powershell -File packaging\build-installer.ps1  # Windows setup.exe (license, dir, PATH)
+powershell -File packaging\build-iso.ps1        # offline data ISO
 ```
 
 - `packaging/build-release.sh` writes
@@ -808,41 +828,70 @@ powershell -File packaging\build-win.ps1   # Windows beta ZIP + checksums
 - `packaging/build-win.ps1` writes
   `dist/yanas-net-0.1.0-beta-cli-win64.zip`, the source ZIP, and
   `dist/SHA256SUMS-win64.txt`.
+- `packaging/build-installer.ps1` writes
+  `dist/yanas-net-0.1.0-beta-setup.exe`: a per-user Windows installer with
+  license acceptance, install-folder selection, optional user-PATH update, and
+  an uninstall entry.
+- `packaging/build-iso.ps1` writes `dist/yanas-net-0.1.0-beta.iso`, a
+  non-bootable offline data ISO containing the installer, portable ZIP, source
+  archives, docs, and checksums.
 - `.github/workflows/release.yml` builds all three platforms for `v*` tags and
   publishes a prerelease with checksums and `RELEASE_NOTES.md`.
 - `packaging/verify-release.sh` verifies checksums and Linux/macOS archive
   contents; `packaging/verify-release.ps1` does the same for Windows;
   `docs/RELEASE.md` has the complete checklist.
-- `packaging/sign.ps1 -Pfx cert.pfx -Password ...` code-signs `netsim.exe` with
+- `packaging/sign.ps1 -Pfx cert.pfx -Password ...` code-signs `ysn.exe` with
   `signtool` (bring your certificate; timestamped SHA-256).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org). The full policy,
+team roles, privacy statement, and uninstall information are in
+[`CODE_SIGNING.md`](CODE_SIGNING.md). The 0.1.0 beta packages are unsigned
+until the SignPath Foundation application is approved.
 
 ## Command-line interface
 
 ```sh
-./netsim                     # interactive prompt (try `demo`)
-./netsim scene.yn            # load a scene and exit
-./netsim -i scene.yn         # load a scene, then stay interactive
-./netsim script.txt          # run a line-command script
-./netsim script.lua          # run a Lua script (bundled, sandboxed)
-./netsim --help              # options, file types, examples
+./ysn                     # interactive prompt (try `demo`)
+./ysn scene.yn            # load a scene and exit
+./ysn -i scene.yn         # load a scene, then stay interactive
+./ysn script.txt          # run a line-command script
+./ysn script.lua          # run a Lua script (bundled, sandboxed)
+./ysn --help              # options, file types, examples
 ```
+
+Project scaffolding: `ysn init [dir] [--template basic|ospf6|multicast] [--force]`
+creates `lab.txt`, `README.md`, `.gitignore`, and `.ysn-project`.
 
 Options: `-h/--help`, `--version`, `--features`, `-q/--quiet`,
 `--keep-going`, `--no-lua`, `-i/--interactive`, `--json`, `--log <file>`,
-`-f/--file <path>`. Files are chosen by extension: `.yn`/`.json` scene,
+`--digest`, `--expect-digest <hex>`, `--report`, `--check`, `--strict`, `--trace <file>`, `--jobs <n>`, `-f/--file <path>`. Files are chosen by extension: `.yn`/`.json` scene,
 `.lua` script, otherwise a `.txt` line-command script.
+
+`--jobs N file1 file2...` runs independent scenarios in parallel child processes
+and prints results in input order; a failing scenario makes the batch fail.
+`--trace` writes a deterministic JSONL event trace (time, seq, event name).
+`--check` lints duplicate IPs/MACs, dead ports, unreachable next hops, protocol
+state, and disconnections (`--strict` treats warnings as failures);
+`--report` prints topology/protocol/state plus the digest; `--digest` prints a
+deterministic SHA-256 of the final simulation state;
+`--expect-digest` exits non-zero on mismatch. `tests/golden/corpus.txt` and
+`tests/golden/traces.txt` are the cross-platform state/trace golden corpora
+(`make golden`).
 
 Exit codes: `0` success, `1` runtime/script error, `2` usage error. Script
 errors are reported as `file:line: error: ...` and stop at the first error unless
 `--keep-going` is given. Lua scripts run in a restricted sandbox (see Lua
-scripting); `--no-lua` disables them entirely. A man page is in `docs/netsim.1`
+scripting); `--no-lua` disables them entirely. A man page is in `docs/ysn.1`
 (`make install` installs the binary and the man page).
 
 `new` resets the scene; `demo` builds a sample 2-host + switch scene and pings it,
 so a first run shows a result immediately. `guide two-host|switch|vlan|ospf6|bgp|nat|vrrp`
 builds a ready-to-run lab (use `guide list`). `doctor` prints a quick health
 check and `version` prints the running version. On Windows the same CLI is
-`netsim.exe`. Editing commands (`remove-device`, `remove-port`, `disconnect`,
+`ysn.exe`. Editing commands (`remove-device`, `remove-port`, `disconnect`,
 `rename-device`, `set-ip`) and `state` (a JSON snapshot) support automation;
 Ctrl-C interrupts a running `run`.
 
@@ -853,7 +902,8 @@ plain line input). Comfort aliases: `?`/`h` = `help`, `ls` = `devices`,
 example `show routes R1`, `show arp PC1`, `show ipv6 route R1`, or
 `show status`). `cls` = `clear`, `hist` = `history`. Tab completion covers commands, devices/ports, `help`, `guide`, `show` targets, and `export`.
 `help <prefix>` lists matching commands, `help topics` groups
-commands by area, unknown commands suggest the closest name, and errors add
+commands by area, `draw [root]` prints an ASCII topology tree, unknown
+commands suggest the closest name, and errors add
 context hints (`devices`/`map`/`ports`/`routes`). `history [n]` shows recent
 commands and `clear` clears the terminal; `search <keyword>` finds commands by usage text, and `cheatsheet`
 (aliases `quickstart`/`cheat`) prints a compact terminal quick reference.
@@ -977,6 +1027,7 @@ dhcp-client <device> [port-index]              # acquire a lease
 dhcp-lease-time <device> <seconds>             # server lease duration
 dhcp-release <device>                          # release the current lease
 dhcp-relay  <router> <dev:idx> <server-ip>|off # relay DHCP across subnets
+dhcp6-relay <router> <dev:idx> <server6>|off  # relay DHCPv6 across subnets
 dhcp6-server <device> on <start6> <end6> <prefix> [dns6] | off
 dhcp6-client <device> [port-index]
 dhcp6-lease-time <device> <seconds>
@@ -1089,7 +1140,7 @@ ra-status  <router>                            # advertised prefixes
 slaac      <device> <dev:idx> on|off           # SLAAC client
 run [duration] | wait [duration] | step [n] | trace on|off       # bounded run / idle wait / step / trace
 pcap       <file> | pcap off                    # capture frames to a .pcap file
-save       <file.yn>                            # export scene (.yn, JSON)
+save       <file.yn> [redact]                   # export scene (.yn, JSON)
 load       <file.yn>                            # build scene from .yn
 lookup     <device> <ip>                       # print the device's ARP entry
 bench      [n]                                 # measure event throughput
@@ -1201,7 +1252,7 @@ Three layers of tests, all runnable with `make test`:
   (`Ipv4`, `Ipv4Subnet`, `Mac`, `ARP`, `IpPacket`, `IcmpMessage`,
   `EthernetFrame` incl. 802.1Q), TCP option/reliability/PMTU behaviour and OSPF
   packet/LSA checksums plus LLDP, VRRP, LACP, RA, and BGP RR-attribute
-  round-trips (1005 checks), built with `-Werror` + ASan/UBSan.
+  round-trips (1368 checks), built with `-Werror` + ASan/UBSan.
 - `tests/fuzz_parsers.cpp` — deterministic fuzzing of every byte parser; must
   stay ASan/UBSan-clean.
 - `tests/*.txt` scenarios — each `NAME.txt` is a scene and `NAME.want` a substring
@@ -1210,9 +1261,10 @@ Three layers of tests, all runnable with `make test`:
   ICMP unreachable, cross-subnet routing, VLAN isolation, 802.1Q trunking, STP
   loop prevention / reconvergence, port counters, JSON save/load, pcap capture,
   RSTP, TCP (direct/router/loss/PMTU), IPv4 fragmentation (direct/router transit)
-  and DF/ICMP Fragmentation Needed, drop reasons, IPv6 NDP/ping6/traceroute6/
-  errors/timeouts/routing/ACLs and scene persistence, SPAN mirroring, DHCP/DNS,
-  NAT, RIP, and OSPF (adjacency/Full/loss/authentication).
+  and DF/ICMP Fragmentation Needed, IPv6 fragmentation/path MTU and packet-too-big,
+  drop reasons, IPv6 NDP/ping6/traceroute6/errors/timeouts/routing/ACLs and scene
+  persistence, SPAN mirroring, DHCP/DNS and DHCPv6 relay/PD relay, NAT, RIP, and
+  OSPF (adjacency/Full/loss/authentication).
 - `tests/lua_ping.lua` — a Lua scenario (loop + `exec` + `run`) when Lua is built.
 - `tests/lua_api.lua` — direct `topo` API build, queries, bounded `run`, and ping.
 
@@ -1237,7 +1289,7 @@ Go tooling is optional (the simulator hot path remains C++17), organized into
 ```powershell
 powershell -ExecutionPolicy Bypass -File win\build.ps1 -Tools
 powershell -ExecutionPolicy Bypass -File win\build.ps1 -Gotest
-.\build\ynstress.exe -exe .\netsim.exe -repeat 2 -jobs 4
+.\build\ynstress.exe -exe .\ysn.exe -repeat 2 -jobs 4
 .\build\ynpcap.exe capture.pcap
 ```
 
@@ -1250,7 +1302,7 @@ any issue.
 `make pcapcheck` runs an offline TCP capture through `ynpcap`; `make check`
 includes it alongside the coverage, soak, and perf gates.
 
-`make check` adds a coverage gate (about 81% now, floor 78%), a bounded-memory soak
+`make check` adds a coverage gate (about 85.4% now, floor 85%), a bounded-memory soak
 (256 MiB address-space cap with STP reconvergence), a throughput floor, and the
 offline PCAP conformance gate.
 
@@ -1290,7 +1342,7 @@ Compile (assuming the snippet is `app/main.cpp`):
 
 ```sh
 g++ -std=c++17 -Wall -Wextra -Icore -Idevice -Iengine \
-    core/*.cpp device/*.cpp app/main.cpp -o netsim
+    core/*.cpp device/*.cpp app/main.cpp -o ysn
 ```
 
 ## Examples and user guide
@@ -1424,7 +1476,7 @@ Implemented:
 - [x] VLAN (port-based) + 802.1Q trunk tagging (real TPID/TCI frames)
 - [x] ICMP echo (ping) between hosts
 - [x] Packet/event tracing (`trace on|off`)
-- [x] Makefile build (`make` → `./netsim`)
+- [x] Makefile build (`make` → `./ysn`)
 - [x] CMake build (`CMakeLists.txt`)
 - [x] Host default gateway — cross-subnet ping through a router
 - [x] Event-throughput benchmark (`bench [n]`; ~10M events/s → no pool needed)
@@ -1454,7 +1506,7 @@ Implemented:
 - [x] JSON topology save/load (`save` / `load`)
 - [x] Bounded `run [duration]` (safe with periodic timers)
 - [x] Makefile header dependency tracking (`-MMD -MP`)
-- [x] Windows CLI (`netsim.exe`) with bundled Lua, icon and version resource
+- [x] Windows CLI (`ysn.exe`) with bundled Lua, icon and version resource
 - [x] Editing: `remove-device` / `remove-port` / `disconnect` / `rename-device` / `set-ip`
 - [x] `state` JSON snapshot (incl. IPv6 routes/neighbors); Ctrl-C interrupts a run
 - [x] Diagnostics (`devices`/`links`/`ports`/`routes`/`arp-table`/`mac-table`),
@@ -1501,11 +1553,11 @@ Implemented:
 - [x] `make check`: coverage gate, bounded soak, throughput floor, and offline
       TCP PCAP conformance; CI check/macOS jobs
 - [x] Packaging: portable CLI ZIP (`packaging/build-win.ps1`) + `signtool` script;
-      Windows CI job building `netsim.exe`
+      Windows CI job building `ysn.exe`
 - [x] Scene workflow: `save`/`load` `.yn`, `new` reset
 - [x] Productized CLI: `--help/--version/--features`, stable exit codes,
       `file:line` script errors, `--quiet`, `--keep-going`, `-i`, `--no-lua`,
-      direct `.yn` loading, `demo`/`new`, man page (`docs/netsim.1`)
+      direct `.yn` loading, `demo`/`new`, man page (`docs/ysn.1`)
 - [x] UX helpers: aliases (`ls`/`ll`/`show`/`q`), `help <prefix>`,
       `help topics`, typo suggestions, `guide`/`wizard` labs, and Lua `lab.*`
       helpers
@@ -1539,18 +1591,20 @@ the simulator; real-network interoperability is not a product requirement.
 - Live-stack interoperability, TAP bridging, and replacement of an OS TCP stack
   are explicitly out of scope; the live bridge remains archived under `legacy/`.
 
-Planned:
+Engineering decisions:
 
 - [x] TCP: deterministic reference capture corpus for offline PCAP conformance
       (no live networking or TAP bridge).
 - [x] CMake presets, install rules, CMake/CTest CI job, three-platform CI.
 - [x] Parallel scenario runner: `-j`/`make test-parallel` (bash) and
   `run_tests_parallel.ps1 -Jobs N` (Windows).
-- [ ] Scale/engineering: `src/` restructure.
-- [ ] clang-tidy enforcement (advisory CI job present; needs tuning / compile DB)
+- [x] Scale/engineering: layer directories are the module boundary; no `src/`
+      move planned for 0.1.x.
+- [x] clang-tidy: advisory job retained; CMake exports `compile_commands.json`
+      for local runs rather than enforcing a fragile toolchain in CI.
 - [x] Observability: per-port drop-reason breakdown (`drop-stats`)
-- [ ] Event allocator/pool — only if a real workload justifies it (single-thread
-      throughput already far exceeds simulator load)
+- [x] Event allocator/pool: not implemented; measured throughput already exceeds
+      simulator load, so it stays a workload-driven future option.
 
 ---
 

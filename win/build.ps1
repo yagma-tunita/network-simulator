@@ -5,7 +5,7 @@ $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
     if ($Clean) {
-        Remove-Item -Force netsim.exe -ErrorAction SilentlyContinue
+        Remove-Item -Force ysn.exe -ErrorAction SilentlyContinue
         Remove-Item -Recurse -Force build\win -ErrorAction SilentlyContinue
         return
     }
@@ -58,12 +58,12 @@ try {
 
     $compileArgs = @('-std=c++17', '-Wall', '-Wextra', '-O2',
               '-iquote', '.', '-DHAVE_LUA', '-Ithird_party/lua') +
-            $cpp + $luaObjs + @($res, '-o', 'netsim.exe', '-lm')
-    Write-Host 'LINK netsim.exe'
+            $cpp + $luaObjs + @($res, '-o', 'ysn.exe', '-lm')
+    Write-Host 'LINK ysn.exe'
     & g++ @compileArgs
     if ($LASTEXITCODE -ne 0) { throw 'g++ failed' }
 
-    Write-Host "built $root\netsim.exe"
+    Write-Host "built $root\ysn.exe"
 }
 finally {
     Pop-Location

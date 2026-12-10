@@ -91,7 +91,7 @@ void Device::SendLldp(Port *port)
         frame.ToBytes()));
 }
 
-bool Device::HandleLldp(Port *port, FramePtr frame)
+bool Device::HandleLldp(Port *port, const FramePtr &frame)
 {
     LldpFrame lldp;
     if(!LldpFrame::TryFromBytes(frame->payload, lldp))
@@ -115,7 +115,7 @@ bool Device::HandleLldp(Port *port, FramePtr frame)
     return true;
 }
 
-bool Device::HandleSnmp(Port *port, FramePtr frame)
+bool Device::HandleSnmp(Port *port, const FramePtr &frame)
 {
     if(!snmpEnabled || !port || !port->hasIp ||
        frame->type != EthernetFrame::kIPv4 || frame->dst != port->mac)
@@ -380,7 +380,7 @@ void Device::SnmpProcessPdu(const SnmpMessage &req, SnmpMessage &resp)
     }
 }
 
-bool Device::HandleSnmpV3(Port *port, FramePtr frame, const IpPacket &ip,
+bool Device::HandleSnmpV3(Port *port, const FramePtr &frame, const IpPacket &ip,
                           const UdpDatagram &udp)
 {
     SnmpV3Message req;

@@ -18,7 +18,7 @@ void Switch::AgeDhcpBindings(uint64_t now)
     }
 }
 
-bool Switch::ProcessDhcpSnooping(Port *port, FramePtr frame)
+bool Switch::ProcessDhcpSnooping(Port *port, const FramePtr &frame)
 {
     if(!dhcpSnooping || !port || frame->type != EthernetFrame::kIPv4)
         return true;

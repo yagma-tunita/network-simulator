@@ -74,7 +74,7 @@ void Router::SendEgress(Port *egress, FramePtr frame, uint8_t dscp)
         return;
     if(egress->qosShapePps == 0)
     {
-        egress->Send(std::move(frame));
+        egress->Send(frame);
         return;
     }
 

@@ -25,8 +25,13 @@ std::vector<uint8_t> Icmpv6Message::ToBytes(const Ipv6 &src,
     }
     else
     {
-        AppendU16(buf, id);
-        AppendU16(buf, seq);
+        if(type == kPacketTooBig)
+            AppendU32(buf, mtu);
+        else
+        {
+            AppendU16(buf, id);
+            AppendU16(buf, seq);
+        }
         for(uint8_t b : payload)
             buf.push_back(b);
     }
@@ -67,8 +72,13 @@ bool Icmpv6Message::TryFromBytes(const std::vector<uint8_t> &buf,
     }
     else
     {
-        out.id = ReadU16(buf, 4);
-        out.seq = ReadU16(buf, 6);
+        if(out.type == kPacketTooBig)
+            out.mtu = ReadU32(buf, 4);
+        else
+        {
+            out.id = ReadU16(buf, 4);
+            out.seq = ReadU16(buf, 6);
+        }
         out.payload.assign(buf.begin() + 8, buf.end());
     }
     return true;
@@ -77,7 +87,7 @@ bool Icmpv6Message::TryFromBytes(const std::vector<uint8_t> &buf,
 bool Icmpv6Message::operator==(const Icmpv6Message &o) const
 {
     return type == o.type && code == o.code && id == o.id && seq == o.seq
-        && ndFlags == o.ndFlags && target == o.target
+        && mtu == o.mtu && ndFlags == o.ndFlags && target == o.target
         && options == o.options && payload == o.payload;
 }
 

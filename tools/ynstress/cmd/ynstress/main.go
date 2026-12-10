@@ -12,7 +12,7 @@ import (
 )
 
 func main() {
-	exe := flag.String("exe", filepath.Join(".", "netsim.exe"), "path to the simulator binary")
+	exe := flag.String("exe", filepath.Join(".", "ysn.exe"), "path to the simulator binary")
 	single := flag.String("scenario", "", "single scenario file (default: all tests/*.txt)")
 	repeat := flag.Int("repeat", 1, "times to run each scenario")
 	jobs := flag.Int("jobs", 4, "parallel scenarios")

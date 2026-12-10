@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $stamp = 'http://timestamp.digicert.com'
-$exe = Join-Path $root 'netsim.exe'
+$exe = Join-Path $root 'ysn.exe'
 if (-not (Test-Path $exe)) { throw "missing $exe (build first)" }
 & signtool sign /fd SHA256 /f $Pfx /p $Password /tr $stamp /td SHA256 $exe
 if ($LASTEXITCODE -ne 0) { throw 'signing failed' }

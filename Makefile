@@ -33,7 +33,7 @@ LDLIBS := $(LUA_LIB) -lm
 
 OBJS := $(patsubst %.cpp,$(BUILD)/obj/%.o,$(SRCS))
 DEPS := $(OBJS:.o=.d)
-TARGET := netsim
+TARGET := ysn
 
 SANFLAGS := -std=c++17 -Wall -Wextra -Werror -O1 -g \
             -fsanitize=address,undefined -fno-omit-frame-pointer -iquote .
@@ -48,7 +48,7 @@ UNIT_BIN := $(BUILD)/unit_tests
 FUZZ_SRC := tests/fuzz_parsers.cpp
 FUZZ_BIN := $(BUILD)/fuzz_parsers
 
-.PHONY: all clean test test-parallel unit fuzz san tidy dist install coverage coverage-fast soak perf check tools gotest pcapcheck
+.PHONY: all clean test test-parallel golden unit fuzz san tidy dist install coverage coverage-fast soak perf check tools gotest pcapcheck
 
 TIDY ?= clang-tidy
 
@@ -99,17 +99,17 @@ dist: $(TARGET)
 		core device link engine topo netstack app script tests win docs examples third_party packaging tools \
 		CMakeLists.txt Makefile .github .clang-tidy .gitignore .gitattributes \
 		$(TARGET) \
-		$(if $(wildcard netsim.exe),netsim.exe) \
+		$(if $(wildcard ysn.exe),ysn.exe) \
 		README.md LICENSE COPYRIGHT THIRD_PARTY_NOTICES.md SOURCE-CODE.md \
 		CONTRIBUTING.md SECURITY.md VERSION CHANGELOG.md DEVELOPMENT_LOG.md
 	@echo "wrote dist/yanas-net-$(VERSION).tar.gz"
 
 install: $(TARGET)
 	install -d $(DESTDIR)$(PREFIX)/bin
-	install -m 755 $(TARGET) $(DESTDIR)$(PREFIX)/bin/netsim
+	install -m 755 $(TARGET) $(DESTDIR)$(PREFIX)/bin/ysn
 	install -d $(DESTDIR)$(PREFIX)/share/man/man1
-	install -m 644 docs/netsim.1 $(DESTDIR)$(PREFIX)/share/man/man1/netsim.1
-	@echo "installed netsim to $(DESTDIR)$(PREFIX)/bin"
+	install -m 644 docs/ysn.1 $(DESTDIR)$(PREFIX)/share/man/man1/ysn.1
+	@echo "installed ysn to $(DESTDIR)$(PREFIX)/bin"
 
 coverage:
 	bash tests/coverage.sh
@@ -118,7 +118,7 @@ test-parallel: $(TARGET)
 	bash tests/run_tests_parallel.sh -j $${JOBS:-4}
 
 coverage-fast:
-	COV_TEST_TIMEOUT=3 COVERAGE_MIN=70 bash tests/coverage.sh
+	COV_TEST_TIMEOUT=8 COVERAGE_MIN=84 bash tests/coverage.sh
 
 soak:
 	bash tests/soak.sh
@@ -145,7 +145,11 @@ pcapcheck: tools $(TARGET)
 test: $(UNIT_BIN) $(FUZZ_BIN) $(TARGET)
 	$(ASAN_ENV) ./$(UNIT_BIN)
 	$(ASAN_ENV) ./$(FUZZ_BIN)
-	bash tests/run_tests.sh
+	bash tests/run_tests_parallel.sh -j $${JOBS:-4}
+	bash tests/golden.sh
+
+golden:
+	bash tests/golden.sh
 
 clean:
 	rm -f $(TARGET)

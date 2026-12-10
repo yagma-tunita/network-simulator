@@ -6,6 +6,7 @@
 #include "../device/Router.hpp"
 #include "../device/Port.hpp"
 #include "../link/Link.hpp"
+#include <cstdint>
 #include <fstream>
 #include <sstream>
 #include <map>
@@ -53,7 +54,7 @@ namespace
 
     struct JVal
     {
-        enum Type { Null, Bool, Num, Str, Arr, Obj } type = Null;
+        enum Type : std::uint8_t { Null, Bool, Num, Str, Arr, Obj } type = Null;
         bool b = false;
         double num = 0;
         std::string str;
@@ -247,7 +248,7 @@ namespace
 }
 
 bool SaveTopologyJson(const Topology &topo, const std::string &path,
-                      const LayoutMap &layout, std::string &err)
+                      const LayoutMap &layout, std::string &err, bool redact)
 {
     std::ofstream out(path);
     if(!out) { err = "cannot open '" + path + "'"; return false; }
@@ -388,7 +389,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         if(kv.second->snmpV3Enabled)
             out << ",\"v3user\":" << Quote(kv.second->snmpV3User)
                 << ",\"v3auth\":" << Quote(kv.second->snmpV3Auth)
-                << ",\"v3pass\":" << Quote(kv.second->snmpV3Pass)
+                << ",\"v3pass\":" << Quote(redact ? "REDACTED" : kv.second->snmpV3Pass)
                 << ",\"v3priv\":" << (kv.second->snmpV3Priv ? "true" : "false");
         out << "}";
     }
@@ -580,7 +581,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
                 << ",\"port\":" << Quote(pit->second.first + ":" +
                                          std::to_string(pit->second.second))
                 << ",\"alg\":" << Quote(av.second.alg)
-                << ",\"key\":" << Quote(av.second.key)
+                << ",\"key\":" << Quote(redact ? "REDACTED" : av.second.key)
                 << ",\"spi\":" << av.second.spi << "}";
         }
     }
@@ -1617,13 +1618,31 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
             bool tagged = p.B("tagged", false);
             int vlan = int(p.N("vlan", 0));
 
-            std::string cmd = "add-port " + dev + " " + mac;
-            if(!ip.empty()) cmd += " " + ip + "/" + std::to_string(prefix);
-            cmds.push_back(cmd);
+            std::string cmd = "add-port ";
+            cmd += dev;
+            cmd += ' ';
+            cmd += mac;
+            if(!ip.empty())
+            {
+                cmd += ' ';
+                cmd += ip;
+                cmd += '/';
+                cmd += std::to_string(prefix);
+            }
+            cmds.push_back(std::move(cmd));
 
             std::size_t pi = idx[dev]++;
             std::string ref = dev + ":" + std::to_string(pi);
-            if(!ip6.empty()) cmds.push_back("set-ip6 " + ref + " " + ip6 + "/" + std::to_string(prefix6));
+            if(!ip6.empty())
+            {
+                std::string cmd6 = "set-ip6 ";
+                cmd6 += ref;
+                cmd6 += ' ';
+                cmd6 += ip6;
+                cmd6 += '/';
+                cmd6 += std::to_string(prefix6);
+                cmds.push_back(std::move(cmd6));
+            }
             if(tagged) cmds.push_back("set-trunk " + ref + " " + std::to_string(vlan));
             else if(vlan != 0) cmds.push_back("set-vlan " + ref + " " + std::to_string(vlan));
         }
@@ -1885,14 +1904,21 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
             if(!v3user.empty())
             {
                 std::string v3auth = s.S("v3auth", "none");
-                std::string cmd = "snmp-v3 " + s.S("device") + " on " +
-                                  v3user + " " + v3auth;
+                std::string cmd = "snmp-v3 ";
+                cmd += s.S("device");
+                cmd += " on ";
+                cmd += v3user;
+                cmd += ' ';
+                cmd += v3auth;
                 std::string v3pass = s.S("v3pass");
                 if(v3auth != "none")
-                    cmd += " " + (v3pass.empty() ? "-" : v3pass);
+                {
+                    cmd += ' ';
+                    cmd += (v3pass.empty() ? "-" : v3pass);
+                }
                 if(v3auth != "none" && s.B("v3priv", false))
                     cmd += " priv";
-                cmds.push_back(cmd);
+                cmds.push_back(std::move(cmd));
             }
         }
 
@@ -2058,7 +2084,13 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
                                std::to_string(asn));
             std::string id = b.S("id");
             if(!id.empty())
-                cmds.push_back("bgp-router-id " + router + " " + id);
+            {
+                std::string cmd = "bgp-router-id ";
+                cmd += router;
+                cmd += ' ';
+                cmd += id;
+                cmds.push_back(std::move(cmd));
+            }
 
             const JVal *neighbors = b.Get("neighbors");
             if(neighbors && neighbors->type == JVal::Arr)

@@ -14,6 +14,7 @@
 struct Link;
 struct Device;
 struct IpPacket;
+struct Ipv6Packet;
 
 struct IpFragKey
 {
@@ -37,6 +38,32 @@ struct IpFragBuffer
     uint32_t total = 0;
     bool hasLast = false;
     uint64_t lastSeen = 0;
+};
+
+struct Ipv6FragKey
+{
+    Ipv6 src;
+    Ipv6 dst;
+    uint32_t id = 0;
+
+    bool operator<(const Ipv6FragKey &o) const
+    {
+        if(src != o.src) return src < o.src;
+        if(dst != o.dst) return dst < o.dst;
+        return id < o.id;
+    }
+};
+
+struct Ipv6FragBuffer
+{
+    std::map<uint32_t, std::vector<uint8_t>> chunks;
+    uint32_t total = 0;
+    bool hasLast = false;
+    uint64_t lastSeen = 0;
+    uint8_t nextHeader = 0;
+    uint8_t trafficClass = 0;
+    uint32_t flowLabel = 0;
+    uint8_t hopLimit = 64;
 };
 
 enum class StpPortState
@@ -166,10 +193,12 @@ struct Port
     Link *link = nullptr;
     Device *owner = nullptr;
     std::map<IpFragKey, IpFragBuffer> ipFragments;
+    std::map<Ipv6FragKey, Ipv6FragBuffer> ip6Fragments;
 
-    void Send(FramePtr frame);
+    void Send(const FramePtr &frame);
     void Receive(FramePtr frame);
     bool HandleIpFragment(FramePtr &frame, const IpPacket &pkt);
+    bool HandleIpv6Fragment(FramePtr &frame, const Ipv6Packet &pkt);
 
     void SetIp(Ipv4 newip, uint8_t prefix);
     void Attach(Link *l);

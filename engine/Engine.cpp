@@ -9,7 +9,7 @@ bool Engine::Step()
 
     std::unique_ptr<Event> ev = queue.Pop();
     now = ev->time;
-    if(trace) trace(ev->time, ev->Name());
+    if(trace) trace(ev->time, ev->seq, ev->Name());
     ev->Execute(*this);
     return true;
 }

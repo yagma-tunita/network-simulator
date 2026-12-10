@@ -215,6 +215,7 @@ void Router::SendPim6Bootstrap()
     pim6RpSet = pim6LocalRp;
 
     std::vector<uint8_t> payload;
+    payload.reserve(18 + pim6LocalRp.size() * 34);
     for(uint8_t b : bsr.bytes)
         payload.push_back(b);
     payload.push_back(pim6BsrPriority);

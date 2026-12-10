@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
-project(netsim LANGUAGES C CXX)
+project(ysn LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-file(GLOB_RECURSE NETSIM_SOURCES CONFIGURE_DEPENDS
+file(GLOB_RECURSE YSN_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/core/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/device/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/link/*.cpp"
@@ -25,20 +25,20 @@ else()
 endif()
 option(YANAS_WERROR "Treat warnings as errors" ${YANAS_WERROR_DEFAULT})
 
-add_executable(netsim ${NETSIM_SOURCES}
+add_executable(ysn ${YSN_SOURCES}
     "${CMAKE_CURRENT_SOURCE_DIR}/script/LuaScript.cpp")
-target_compile_options(netsim PRIVATE -Wall -Wextra)
+target_compile_options(ysn PRIVATE -Wall -Wextra)
 if(YANAS_WERROR)
-    target_compile_options(netsim PRIVATE -Werror)
+    target_compile_options(ysn PRIVATE -Werror)
 endif()
-target_include_directories(netsim PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/lua")
-target_compile_definitions(netsim PRIVATE HAVE_LUA)
-target_link_libraries(netsim PRIVATE yanas_lua)
+target_include_directories(ysn PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/lua")
+target_compile_definitions(ysn PRIVATE HAVE_LUA)
+target_link_libraries(ysn PRIVATE yanas_lua)
 
 option(YANAS_BUILD_TESTS "Build the unit test binary" ON)
 if(YANAS_BUILD_TESTS)
     enable_testing()
-    set(YANAS_LIB_SOURCES ${NETSIM_SOURCES})
+    set(YANAS_LIB_SOURCES ${YSN_SOURCES})
     list(FILTER YANAS_LIB_SOURCES EXCLUDE REGEX "/app/main\\.cpp$")
     add_executable(unit_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/unit_tests.cpp"
@@ -59,12 +59,22 @@ if(YANAS_BUILD_TESTS)
     add_test(NAME unit COMMAND unit_tests)
     set_tests_properties(unit PROPERTIES
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    if(UNIX)
+        add_test(NAME scenarios
+            COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_tests_parallel.sh" -j 4)
+        set_tests_properties(scenarios PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+        add_test(NAME golden
+            COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden.sh")
+        set_tests_properties(golden PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    endif()
 endif()
 
 if(UNIX)
-    target_link_libraries(netsim PRIVATE m)
+    target_link_libraries(ysn PRIVATE m)
 endif()
 
-install(TARGETS netsim RUNTIME DESTINATION bin)
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/netsim.1"
+install(TARGETS ysn RUNTIME DESTINATION bin)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/ysn.1"
         DESTINATION share/man/man1)

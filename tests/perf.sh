@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.." || exit 1
 make >/dev/null 2>&1 || { echo "perf: build failed"; exit 1; }
 
 printf 'bench 500000\n' > /tmp/yn_perf.txt
-out=$(./netsim /tmp/yn_perf.txt 2>&1 || true)
+out=$(./ysn /tmp/yn_perf.txt 2>&1 || true)
 rate=$(printf '%s' "$out" | awk '/events\/s/{for(i=1;i<=NF;i++) if($i=="events/s") print $(i-1)}')
 if [ -z "$rate" ]; then
     echo "perf: no rate reported"

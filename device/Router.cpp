@@ -962,7 +962,7 @@ void Router::HandleRip(Port *ingress, const IpPacket &pkt, const UdpDatagram &dg
         ScheduleRipTrigger();
 }
 
-void Router::OnFrame(Port *port, FramePtr frame)
+void Router::OnFrame(Port *port, const FramePtr &frame)
 {
     if(!port) return;
 
@@ -1366,13 +1366,15 @@ void Router::SendNs6(Port *egress, const Ipv6 &target)
 }
 
 void Router::SendIcmp6Error(Port *ingress, const EthernetFrame &origin,
-                            const Ipv6Packet &pkt, uint8_t type, uint8_t code)
+                            const Ipv6Packet &pkt, uint8_t type, uint8_t code,
+                            uint32_t mtu)
 {
     if(!ingress || !ingress->hasIp6)
         return;
     Icmpv6Message err;
     err.type = type;
     err.code = code;
+    err.mtu = mtu;
     std::vector<uint8_t> quoted = pkt.ToBytes();
     if(quoted.size() > 1280)
         quoted.resize(1280);
@@ -1419,7 +1421,7 @@ void Router::AgePending6(uint64_t now)
     }
 }
 
-void Router::HandleIpv6(Port *port, FramePtr frame)
+void Router::HandleIpv6(Port *port, const FramePtr &frame)
 {
     if(!port)
         return;
@@ -1430,6 +1432,16 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
     {
         port->CountDrop(DropReason::Parse);
         return;
+    }
+    if(pkt.nextHeader == IpPacket::kUdp)
+    {
+        UdpDatagram udp;
+        if(UdpDatagram::TryFromBytes(pkt.payload, udp) &&
+           udp.dstPort == 547)
+        {
+            HandleDhcp6Relay(port, pkt, udp, frame->src);
+            return;
+        }
     }
     if(pim6Enabled && pkt.nextHeader == IpPacket::kPim)
     {
@@ -1600,7 +1612,12 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
     }
 
     if(pkt.nextHeader != Icmpv6Message::kNextHeader)
+    {
+        if(pkt.dstIp.bytes[0] == 0xFF || IsMyIp6(pkt.dstIp))
+            return;
+        ForwardIpv6(port, frame, pkt);
         return;
+    }
 
     Icmpv6Message msg;
     if(!Icmpv6Message::TryFromBytes(pkt.payload, pkt.srcIp, pkt.dstIp, msg))
@@ -1685,30 +1702,46 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
         return;
     }
 
+    ForwardIpv6(port, frame, pkt);
+}
+
+void Router::ForwardIpv6(Port *ingress, const FramePtr &frame, Ipv6Packet pkt)
+{
     const Ipv6Route *r = FindRoute6(pkt.dstIp);
     if(!r)
     {
-        port->CountDrop(DropReason::NoRoute);
-        SendIcmp6Error(port, *frame, pkt, Icmpv6Message::kDestUnreachable, 0);
+        ingress->CountDrop(DropReason::NoRoute);
+        SendIcmp6Error(ingress, *frame, pkt,
+                       Icmpv6Message::kDestUnreachable, 0);
         return;
     }
     Ipv6 nextHop = r->direct ? pkt.dstIp : r->nextHop;
     Port *egress = r->port ? r->port : PortForIpv6NextHop(nextHop);
     if(!egress)
     {
-        port->CountDrop(DropReason::NoEgress);
-        SendIcmp6Error(port, *frame, pkt, Icmpv6Message::kDestUnreachable, 0);
+        ingress->CountDrop(DropReason::NoEgress);
+        SendIcmp6Error(ingress, *frame, pkt,
+                       Icmpv6Message::kDestUnreachable, 0);
         return;
     }
     if(!Acl6Allows(acl6Out, pkt))
     {
-        port->CountDrop(DropReason::Acl);
+        ingress->CountDrop(DropReason::Acl);
+        return;
+    }
+    if(egress->link &&
+       pkt.payload.size() + Ipv6Packet::kHeaderSize > egress->link->mtu)
+    {
+        ingress->CountDrop(DropReason::Mtu);
+        SendIcmp6Error(ingress, *frame, pkt,
+                       Icmpv6Message::kPacketTooBig, 0, egress->link->mtu);
         return;
     }
     if(pkt.hopLimit <= 1)
     {
-        port->CountDrop(DropReason::Ttl);
-        SendIcmp6Error(port, *frame, pkt, Icmpv6Message::kTimeExceeded, 0);
+        ingress->CountDrop(DropReason::Ttl);
+        SendIcmp6Error(ingress, *frame, pkt,
+                       Icmpv6Message::kTimeExceeded, 0);
         return;
     }
     pkt.hopLimit--;
@@ -1725,7 +1758,7 @@ void Router::HandleIpv6(Port *port, FramePtr frame)
     if(q.size() >= kMaxPendingPerDest)
     {
         ++droppedPending6;
-        port->CountDrop(DropReason::Resource);
+        ingress->CountDrop(DropReason::Resource);
         return;
     }
     q.push_back(Pending6{ egress, pkt, clock ? clock->Now() : 0 });

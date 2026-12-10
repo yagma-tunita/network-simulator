@@ -1,0 +1,5 @@
+dhcp6: leased 2001:db8:1::100/64
+dhcp6 PC server=off client=bound bindings=0
+dhcp6 SRV server=on client=idle bindings=1
+  pool 2001:db8:1::100-2001:db8:1::110/64
+  lease 2001:db8:1::100

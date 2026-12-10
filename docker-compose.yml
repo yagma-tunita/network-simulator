@@ -1,0 +1,10 @@
+services:
+  ysn:
+    build: .
+    image: yanas-net:local
+    working_dir: /work
+    volumes:
+      - .:/work
+    stdin_open: true
+    tty: true
+    entrypoint: ["ysn"]

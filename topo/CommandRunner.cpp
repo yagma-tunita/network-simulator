@@ -2,6 +2,7 @@
 #include "TopoCommand.hpp"
 #include "Topology.hpp"
 #include "JsonConfig.hpp"
+#include "Lint.hpp"
 #include "../engine/Engine.hpp"
 #include "../engine/Pcap.hpp"
 #include "../core/EthernetFrame.hpp"
@@ -13,6 +14,7 @@
 #include "../link/Link.hpp"
 #include "../app/Version.hpp"
 #include "../app/LineEditor.hpp"
+#include "../core/Sha.hpp"
 #include "../core/Ipv4.hpp"
 #include "../core/Ipv4Subnet.hpp"
 #include "../core/Mac.hpp"
@@ -20,6 +22,8 @@
 #include <cctype>
 #include <sstream>
 #include <algorithm>
+#include <set>
+#include <functional>
 #include <map>
 #include <utility>
 #include <string>
@@ -31,6 +35,7 @@
 #include <cstddef>
 
 void PrintCheatSheet();
+void PrintTopologyTree(Topology &topo, const std::string &root);
 
 namespace
 {
@@ -256,7 +261,9 @@ namespace
             || c == "history" || c == "clear"
             || c == "search" || c == "find"
             || c == "cheatsheet" || c == "quickstart" || c == "cheat"
-            || c == "about" || c == "info";
+            || c == "about" || c == "info"
+            || c == "draw" || c == "tree" || c == "topology"
+            || c == "report" || c == "check" || c == "lint";
     }
 
     struct HelpItem { const char *name; const char *usage; };
@@ -367,6 +374,7 @@ namespace
             { "dhcp-lease-time", "dhcp-lease-time <device> <seconds>" },
             { "dhcp-release", "dhcp-release <device>" },
             { "dhcp-relay", "dhcp-relay <router> <dev:idx> <server-ip>|off" },
+            { "dhcp6-relay", "dhcp6-relay <router> <dev:idx> <server6>|off" },
             { "dhcp6-server", "dhcp6-server <device> on <start6> <end6> <prefix> [dns6] | off" },
             { "dhcp6-client", "dhcp6-client <device> [port-index]" },
             { "dhcp6-lease-time", "dhcp6-lease-time <device> <seconds>" },
@@ -476,10 +484,10 @@ namespace
             { "set-gateway6", "set-gateway6 <device> <gw-ipv6>" },
             { "arp", "arp <device> <target-ip>" },
             { "ping", "ping <device> <target-ip> [ttl]" },
-            { "ping6", "ping6 <device> <ipv6>" },
+            { "ping6", "ping6 <device> <ipv6> [payload-bytes]" },
             { "state", "state" },
             { "pcap", "pcap <file> | pcap off" },
-            { "save", "save <file.yn>" },
+            { "save", "save <file.yn> [redact]" },
             { "load", "load <file.yn>" },
             { "lookup", "lookup <device> <ip>" },
             { "bench", "bench [n]" },
@@ -496,6 +504,9 @@ namespace
             { "search", "search <keyword> (alias: find)" },
             { "cheatsheet", "cheatsheet (aliases: quickstart, cheat)" },
             { "about", "about (alias: info)" },
+            { "draw", "draw [root-device] (aliases: tree, topology)" },
+            { "report", "report (topology tree, protocols, state, digest)" },
+            { "check", "check [--strict] (alias: lint)" },
             { "clear", "clear" },
             { "quit", "quit | exit" }
     };
@@ -1036,6 +1047,28 @@ namespace
             std::cout << YANAS_NAME << " " << YANAS_VERSION << " (" << YANAS_CHANNEL << ")\n";
             return;
         }
+        if (c == "check" || c == "lint")
+        {
+            bool strict = false;
+            for(std::size_t i = 1; i < t.size(); ++i)
+                strict = strict || t[i] == "--strict";
+            LintTopology(*ctx.topo, strict, std::cout);
+            return;
+        }
+        if (c == "report")
+        {
+            if (t.size() != 1)
+                throw std::invalid_argument("report");
+            PrintReport(ctx);
+            return;
+        }
+        if (c == "draw" || c == "tree" || c == "topology")
+        {
+            if (t.size() > 2)
+                throw std::invalid_argument("draw [root-device]");
+            PrintTopologyTree(*ctx.topo, t.size() == 2 ? t[1] : "");
+            return;
+        }
         if (c == "about" || c == "info")
         {
             std::cout << YANAS_NAME << " " << YANAS_VERSION << " ("
@@ -1210,7 +1243,7 @@ namespace
         if (c == "trace")
         {
             if (t.size() == 2 && t[1] == "on")
-                ctx.engine->trace = [](uint64_t tm, const char *name) {
+                ctx.engine->trace = [](uint64_t tm, uint64_t, const char *name) {
                     std::cout << "[t=" << tm << "] " << name << "\n";
                 };
             else
@@ -1241,14 +1274,19 @@ namespace
         }
         if (c == "save")
         {
-            if (t.size() != 2)
-                throw std::invalid_argument("save <file.json>");
+            if (t.size() != 2 && t.size() != 3)
+                throw std::invalid_argument("save <file.json> [redact]");
+            bool redact = t.size() == 3 && t[2] == "redact";
+            if(t.size() == 3 && !redact)
+                throw std::invalid_argument("save <file.json> [redact]");
             std::string err;
             LayoutMap layout;
-            if (!SaveTopologyJson(*ctx.topo, t[1], layout, err))
+            if (!SaveTopologyJson(*ctx.topo, t[1], layout, err, redact))
                 throw std::invalid_argument(err);
             std::cout << "saved to " << t[1] << "\n";
-            if(HasPlaintextSecrets(*ctx.topo))
+            if(redact)
+                std::cout << "note: scene credentials were replaced with REDACTED\n";
+            if(!redact && HasPlaintextSecrets(*ctx.topo))
                 std::cout << "note: scene includes plaintext SNMP/IPsec credentials; "
                              "protect the file (chmod 600) or avoid committing it\n";
             return;
@@ -1276,6 +1314,163 @@ std::string StateSnapshot(Topology &topo, Engine &engine)
 {
     return StateJson(topo, engine);
 }
+
+std::string StateDigest(Topology &topo, Engine &engine)
+{
+    std::string state = StateSnapshot(topo, engine);
+    std::vector<uint8_t> bytes(state.begin(), state.end());
+    std::array<uint8_t, 32> h = Sha256(bytes);
+    static const char *hex = "0123456789abcdef";
+    std::string out;
+    out.reserve(64);
+    for(uint8_t b : h)
+    {
+        out.push_back(hex[b >> 4]);
+        out.push_back(hex[b & 0x0F]);
+    }
+    return out;
+}
+
+    const char *DeviceKindName(const Device *d)
+    {
+        if(dynamic_cast<const Router *>(d)) return "router";
+        if(dynamic_cast<const Switch *>(d)) return "switch";
+        return "end";
+    }
+
+    std::string DeviceName(Topology &topo, const Device *d)
+    {
+        for(const auto &kv : topo.devices)
+            if(kv.second.get() == d)
+                return kv.first;
+        return "?";
+    }
+
+    std::string PortAddr(const Port *p)
+    {
+        if(p->hasIp)
+            return " " + p->ip.ToString();
+        if(p->hasIp6)
+            return " " + p->ip6.ToString() + "/" + std::to_string(int(p->prefix6));
+        return "";
+    }
+
+    void PrintTreeChildren(Topology &topo, Device *d, const std::string &prefix,
+                           std::set<const Device *> &seen)
+    {
+        std::vector<Port *> connected;
+        for(Port *p : d->portList)
+            if(p->link)
+                connected.push_back(p);
+        for(std::size_t i = 0; i < connected.size(); ++i)
+        {
+            Port *p = connected[i];
+            std::size_t idx = 0;
+            for(std::size_t j = 0; j < d->portList.size(); ++j)
+                if(d->portList[j] == p) { idx = j; break; }
+            Port *other = p->link->Other(p);
+            Device *child = other ? other->owner : nullptr;
+            if(!child)
+                continue;
+            bool last = (i + 1 == connected.size());
+            std::cout << prefix << (last ? "`-- " : "|-- ")
+                      << "p" << idx << " -- " << DeviceName(topo, child)
+                      << " [" << DeviceKindName(child) << "]"
+                      << PortAddr(other);
+            if(seen.count(child))
+            {
+                std::cout << " (seen)\n";
+                continue;
+            }
+            std::cout << "\n";
+            seen.insert(child);
+            PrintTreeChildren(topo, child, prefix + (last ? "    " : "|   "), seen);
+        }
+    }
+
+    void PrintTopologyTree(Topology &topo, const std::string &root)
+    {
+        if(topo.devices.empty())
+        {
+            std::cout << "topology is empty; try 'guide list'\n";
+            return;
+        }
+        Device *start = nullptr;
+        if(!root.empty())
+        {
+            start = topo.FindDevice(root);
+            if(!start)
+            {
+                std::cout << "unknown device '" << root
+                          << "'; try 'devices'\n";
+                return;
+            }
+        }
+        else
+        {
+            start = topo.devices.begin()->second.get();
+        }
+        std::set<const Device *> seen;
+        seen.insert(start);
+        std::cout << DeviceName(topo, start) << " [" << DeviceKindName(start) << "]\n";
+        PrintTreeChildren(topo, start, "", seen);
+    }
+
+    void PrintReport(CommandContext &ctx)
+    {
+        if(!ctx.topo || !ctx.engine)
+            return;
+        Topology &topo = *ctx.topo;
+        std::cout << "yanas net report\n";
+        std::cout << "time=" << ctx.engine->Now()
+                  << " devices=" << topo.devices.size()
+                  << " links=" << topo.links.size() << "\n\n";
+        PrintTopologyTree(topo, "");
+
+        bool anyProto = false;
+        std::cout << "\nprotocols:\n";
+        for(const auto &kv : topo.devices)
+        {
+            Router *r = dynamic_cast<Router *>(kv.second.get());
+            if(!r)
+                continue;
+            std::string p;
+            if(r->ripEnabled) p += " rip";
+            if(r->ospfEnabled) p += " ospf";
+            if(r->ospf6Enabled) p += " ospf6";
+            if(r->bgpEnabled) p += " bgp";
+            if(r->pimEnabled) p += " pim";
+            if(r->pim6Enabled) p += " pim6";
+            if(!r->vrrpGroups.empty()) p += " vrrp";
+            if(!r->vrrp6Groups.empty()) p += " vrrp6";
+            if(!p.empty())
+            {
+                std::cout << "  " << kv.first << ":" << p << "\n";
+                anyProto = true;
+            }
+        }
+        if(!anyProto)
+            std::cout << "  (none)\n";
+
+        std::cout << "\nstate:\n";
+        for(const auto &kv : topo.devices)
+        {
+            Router *r = dynamic_cast<Router *>(kv.second.get());
+            if(!r)
+                continue;
+            std::size_t n6 = 0;
+            for(const auto &ifc : r->ospf6Ifaces)
+                n6 += ifc.neighbors.size();
+            std::cout << "  " << kv.first
+                      << " routes=" << r->routeTable.size()
+                      << "/" << r->route6.size()
+                      << " ospf6-nbr=" << n6
+                      << " bgp-peers=" << r->bgpNeighbors.size()
+                      << " pim-groups=" << (r->pimOutPorts.size() + r->pim6OutPorts.size())
+                      << "\n";
+        }
+        std::cout << "\ndigest sha256:" << StateDigest(topo, *ctx.engine) << "\n";
+    }
 
     void PrintCheatSheet()
     {
@@ -1411,6 +1606,7 @@ void PrintHelp()
         "  dhcp-lease-time <device> <seconds>\n"
         "  dhcp-release <device>\n"
         "  dhcp-relay <router> <dev:idx> <server-ip>|off\n"
+        "  dhcp6-relay <router> <dev:idx> <server6>|off\n"
         "  dhcp6-server <device> on <start6> <end6> <prefix> [dns6] | off\n"
         "  dhcp6-client <device> [port-index]\n"
         "  dhcp6-lease-time <device> <seconds>\n"
@@ -1526,6 +1722,7 @@ void PrintHelp()
         "  doctor     quick health check and suggestions\n"
         "  history [n] show recent interactive commands\n"
         "  clear      clear the terminal\n"
+        "  draw [root] ASCII topology tree (aliases: tree, topology)\n"
         "  search <keyword> find commands by usage text\n"
         "  version    print the running version\n"
         "  run [d] | wait [d] | step [n] | trace on|off | lookup <device> <ip> | bench [n] | quit | help\n"

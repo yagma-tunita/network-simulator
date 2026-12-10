@@ -1,0 +1,19 @@
+add-device PC end
+add-device R router
+add-device SRV end
+add-port PC aa:bb:cc:00:06:01
+add-port R aa:bb:cc:00:06:02
+add-port R aa:bb:cc:00:06:03
+add-port SRV aa:bb:cc:00:06:04
+set-ip6 PC:0 2001:db8:1::2/64
+set-ip6 R:0 2001:db8:1::1/64
+set-ip6 R:1 2001:db8:2::1/64
+set-ip6 SRV:0 2001:db8:2::2/64
+connect PC:0 R:0
+connect R:1 SRV:0
+dhcp6-relay R R:0 2001:db8:2::2
+dhcp6-server SRV on 2001:db8:1::100 2001:db8:1::110 64
+dhcp6-client PC 0
+run 300
+dhcp6-status PC
+dhcp6-status SRV

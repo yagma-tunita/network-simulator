@@ -79,7 +79,7 @@ struct Switch : Device
     std::map<std::pair<uint16_t, Ipv4>, std::set<Port*>> igmpMembers;
     std::map<Ipv6, std::set<Port*>> mldMembers;
 
-    void OnFrame(Port* port, FramePtr frame) override;
+    void OnFrame(Port* port, const FramePtr &frame) override;
     void SetSpan(Port *source, Port *dest)
     {
         spanSource = source;
@@ -87,8 +87,8 @@ struct Switch : Device
     }
     void OnLinkUp(Port* port) override;
     void OnLinkDown(Port* port) override;
-    void Emit(Port* out, uint16_t vid, FramePtr frame);
-    void Flood(Port* except, uint16_t vlan, FramePtr frame);
+    void Emit(Port* out, uint16_t vid, const FramePtr &frame);
+    void Flood(Port* except, uint16_t vlan, const FramePtr &frame);
     void AgeOut(uint64_t now);
 
     void SetStpEnabled(bool on);
@@ -116,7 +116,7 @@ struct Switch : Device
     Port *LacpSelect(uint16_t key, const Mac &hash, Port *except = nullptr);
     bool HasLacpMembers() const;
 
-    bool ProcessDhcpSnooping(Port *port, FramePtr frame);
+    bool ProcessDhcpSnooping(Port *port, const FramePtr &frame);
     bool ArpInspectionAllows(Port *port, const ARP &msg);
     void AgeDhcpBindings(uint64_t now);
     void HandleIgmp(Port *port, uint16_t vlan, const IpPacket &pkt);

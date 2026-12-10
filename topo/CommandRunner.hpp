@@ -19,3 +19,5 @@ struct CommandContext
 void RunScriptLine(CommandContext &ctx, const std::string &line);
 void PrintHelp();
 std::string StateSnapshot(Topology &topo, Engine &engine);
+std::string StateDigest(Topology &topo, Engine &engine);
+void PrintReport(CommandContext &ctx);

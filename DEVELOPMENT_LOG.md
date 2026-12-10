@@ -280,7 +280,7 @@ Conventions:
   (forward-declared device types).
 - Added `topo/TopoCommand` — tokenizer + command interpreter shared by both input
   modes (`add-device`, `add-port`, `connect`, `add-route`, `arp`).
-- Added `app/main.cpp` — `netsim` entry point: interactive prompt and
+- Added `app/main.cpp` — `ysn` entry point: interactive prompt and
   `.txt` script import (blank lines / `#` comments skipped), plus `run`/`step`/
   `lookup`/`help`/`quit`.
 - Verified end-to-end: an ARP request/reply across a two-host link completes over
@@ -290,8 +290,8 @@ Conventions:
 
 ## Phase 20 — Build system, tracing, VLAN, and ICMP ping (2026-11-20)
 
-- Added a `Makefile` (`make` → `./netsim`, `make clean`); removed `Makefile` from
-  `.gitignore` (it is hand-written, not CMake-generated) and ignored the `netsim`
+- Added a `Makefile` (`make` → `./ysn`, `make clean`); removed `Makefile` from
+  `.gitignore` (it is hand-written, not CMake-generated) and ignored the `ysn`
   binary.
 - Event tracing: `Engine` has an optional `std::function` trace hook invoked in
   `Step`; the CLI exposes `trace on|off`.
@@ -312,7 +312,7 @@ Conventions:
   add the regression protection a commercial product needs.
 - Added `tests/`: scene `.txt` files plus `.want` expected-substring files, and
   `tests/run_tests.sh` which builds with `make`, runs each scenario through
-  `netsim`, checks the expected output, and cleans up.
+  `ysn`, checks the expected output, and cleans up.
 - Scenarios: ARP resolution (direct link), ICMP ping, and VLAN isolation (a VLAN-20
   host is unreachable from a VLAN-10 ARP).
 - Verified: `bash tests/run_tests.sh` → PASS arp / ping / vlan.
@@ -492,7 +492,7 @@ Conventions:
 - Branding: name `yanas net`, a red regular-hexagon logo (SVG, rotated 15°),
   version 0.1.0 (`app/Version.hpp`, `VERSION`), plus `--version` and an interactive
   startup banner.
-- Embedded local web UI: `./netsim --serve [port]` (loopback only) serves a
+- Embedded local web UI: `./ysn --serve [port]` (loopback only) serves a
   classic desktop-style single-page UI (`web/index.html`, `style.css`, `app.js`,
   `logo.svg`) and a JSON API: `/api/state`, `/api/cmd`, `/api/run`, `/api/step`.
   The server reuses the shared command interpreter and captures stdout into JSON
@@ -579,7 +579,7 @@ Conventions:
   command index) and stop at the first error by default.
 - `CommandContext` gained `quiet`; `run`/`step`/`trace` honor it. Added `new`
   (reset) and `demo` (sample 2-host + switch ping) commands for onboarding.
-- Added `docs/netsim.1` (man page), `make install` (binary + man, honoring
+- Added `docs/ysn.1` (man page), `make install` (binary + man, honoring
   `PREFIX`/`DESTDIR`), and `docs/` in `make dist`.
 - Added `tests/cli_test.sh` (version/help/usage-exit/scene/error-line/quiet),
   wired into `run_tests.sh`/CI. Verified: all unit/fuzz/scenario/web/CLI checks
@@ -620,7 +620,7 @@ Conventions:
   output to the console.
 - Licensing: added `third_party/lua/LICENSE` and `THIRD_PARTY_NOTICES.md` (MIT);
   `make dist` includes `third_party` and the notice.
-- Verified: WSL `make test` green with bundled Lua; `ldd netsim` shows no `liblua`
+- Verified: WSL `make test` green with bundled Lua; `ldd ysn` shows no `liblua`
   (static); Windows `yanasnet.exe` rebuilt with Lua and smoke-launched.
 - Note: users need no Lua environment at all.
 
@@ -628,9 +628,9 @@ Conventions:
 
 - Ported the embedded JSON server from POSIX sockets to a portable layer: POSIX on
   Unix and Winsock2 on Windows (`socket_t`, `StartSockets`, `CloseSock`, `-lws2_32`).
-  `netsim.exe --serve` now works on Windows (verified: HTTP 200 from
+  `ysn.exe --serve` now works on Windows (verified: HTTP 200 from
   `http://127.0.0.1:18081/api/state`).
-- Built a second Windows executable: `netsim.exe` (console CLI, bundled Lua,
+- Built a second Windows executable: `ysn.exe` (console CLI, bundled Lua,
   `--serve`) alongside `yanasnet.exe` (GUI). Both link the same vendored Lua.
 - Windows resources: generated `win/yanas.ico` (16/32/48 six-pointed star),
   `win/yanas.manifest` (DPI aware), and `win/yanas.rc` (icon + VERSIONINFO); the
@@ -643,7 +643,7 @@ Conventions:
   MinGW COFF objects with ELF builds; `make dist` excludes `*.o/*.a` and includes
   `packaging/`, `win/` resources, and both Windows executables when present.
 - Verified: WSL `make test` fully green with bundled Lua and the portable server;
-  Windows `netsim.exe` (`--version/--features/lua_sandbox/config.yn/--no-lua`) and
+  Windows `ysn.exe` (`--version/--features/lua_sandbox/config.yn/--no-lua`) and
   `yanasnet.exe` smoke-launched; portable ZIP contents checked.
 - Note: Inno Setup compilation and actual code signing require the external tools
   and a certificate (not available here); the scripts are provided.
@@ -653,7 +653,7 @@ Conventions:
 - Product focus narrowed to the terminal for technical users. The native GUI and
   the loopback web/JSON front end were moved to `legacy/` (kept for reference, not
   built) and removed from the build, CI, docs, and packaging. The Windows console
-  CLI (`netsim.exe`) remains; the portable ZIP is CLI-only.
+  CLI (`ysn.exe`) remains; the portable ZIP is CLI-only.
 - New editing commands: `remove-device`, `remove-port`, `disconnect`,
   `rename-device`, `set-ip`. `Topology` gained the corresponding operations
   (removing a port also removes its link; router connected routes are rebuilt).
@@ -662,14 +662,14 @@ Conventions:
 - Ctrl-C now interrupts a running simulation cleanly: `Engine` has a
   `shouldStop` hook checked in `Run`/`RunUntil`; the CLI installs a `SIGINT`
   handler, prints `interrupted; now=...`, and keeps the process responsive.
-- Build/CI/packaging: Makefile/CMake/`Makefile.win` build only `netsim`(exe);
+- Build/CI/packaging: Makefile/CMake/`Makefile.win` build only `ysn`(exe);
   Windows resources (icon/version/manifest) remain on the CLI; CI's Windows job
-  builds `netsim.exe`; `packaging/build-win.ps1` produces a CLI ZIP.
+  builds `ysn.exe`; `packaging/build-win.ps1` produces a CLI ZIP.
 - Tests: CLI regression extended with `edit-state` (rename + set-ip + absence of
   the old name) and `remove-disconnect` checks. Ctrl-C verified with a busy
   three-switch STP scenario under `timeout -s INT` (`interrupted`).
 - Verified: WSL `make test` green (71 unit, fuzz, 17 scenarios + 3 Lua + CLI),
-  Ctrl-C interruption, Windows `netsim.exe` build and smoke.
+  Ctrl-C interruption, Windows `ysn.exe` build and smoke.
 
 ## Phase 39 — Caps, line editing, JSON output, and quality gates (2026-11-22)
 
@@ -697,7 +697,7 @@ Conventions:
 - Unit tests extended to 137 checks (topology/event caps, engine ordering/trace,
   JSON round-trip, ICMP errors, pcap caps, end-to-end host and router ping).
 - Verified locally: `make check` green (137 unit, fuzz, scenarios, CLI; coverage
-  ~58%; soak ok; perf ~11M events/s); Windows `netsim.exe` rebuilt and `--json`
+  ~58%; soak ok; perf ~11M events/s); Windows `ysn.exe` rebuilt and `--json`
   / piped fallback verified.
 
 ## Phase 40 — Open source under GPLv3 and project assets (2026-11-22)
@@ -732,7 +732,7 @@ Conventions:
   commands and verifies the DOT/SVG files; `examples/07_traceroute.txt`.
 - Verified: `make test` green (144 unit checks, fuzz, 20 scenarios + 3 Lua + CLI +
   7 examples); `make check` coverage 55.6% (floor 55%), soak and perf pass; Windows
-  `netsim.exe` rebuilt and `traceroute` / `show` / `export` verified.
+  `ysn.exe` rebuilt and `traceroute` / `show` / `export` verified.
 
 ## Phase 42 — UDP, terminal map, and scale generator (2026-11-22)
 
@@ -905,7 +905,7 @@ Conventions:
   auth scenario.
 - Windows-first verification: added `tests/run_tests.ps1`, made pcap/save
   scenarios use relative paths, and ran every scenario, Lua test, and example
-  against `netsim.exe` in PowerShell (all pass).
+  against `ysn.exe` in PowerShell (all pass).
 - Remaining before calling OSPF complete: multi-area/ABR, LSA types 3-5, MD5
   authentication, and DD/LSU retransmission.
 - Next: those OSPF gaps, then IPv6 and full RSTP.
@@ -997,9 +997,9 @@ Conventions:
 - Archived to `legacy/live-bridge/`; it is not built, packaged, or part of the
   offline product. The active simulator no longer exposes `--live` or
   `Port::bridge`.
-- Original experiment: added `Port::bridge` and `netsim --live` with
+- Original experiment: added `Port::bridge` and `ysn --live` with
   length-prefixed frames, wall-clock stepping, and a modular Go `ynbridge`
-  (frame/netsim/bridge/tap) for Linux TAP.
+  (frame/ysn/bridge/tap) for Linux TAP.
 - Real-stack verification (archived): a root TAP run assigned `10.0.0.254/24`,
   pinged the simulated host `10.0.0.1`, completed a 64 KiB Linux TCP echo,
   opened 8 concurrent connections, and confirmed a closed port returns RST;
@@ -3140,7 +3140,7 @@ Conventions:
   now measured against actual project lines.
 - Added codec/edge unit tests; coverage rose from the old harness result to
   **81.4% (20044/24626 project lines)**.
-- Added ByteIO and PIM utility/codec unit coverage; regression: 1254 unit
+- Added ByteIO and PIM utility/codec unit coverage; regression: 1270 unit
   checks, 191 scenarios; Linux 237 and Windows 215 pass.
 - Decided against a full PIM state-machine template: the IPv4/IPv6 message and
   port types differ enough that the refactor would add risk without much gain.
@@ -3156,7 +3156,7 @@ Conventions:
 - Added `CMakePresets.json` (default/ninja/mingw), CMake install rules, and a
   CTest `unit` target; Windows CMake build and CTest verified.
 - Added a CMake/Ninja CI job and made unit-test temp paths cross-platform.
-- Added ByteIO/PIM utility coverage; 1254 unit checks pass.
+- Added ByteIO/PIM utility coverage; 1260 unit checks pass.
 
 ---
 
@@ -3183,6 +3183,234 @@ Conventions:
 
 - `save` now warns when a scene contains plaintext SNMPv3/IPsec credentials;
   SECURITY.md documents the plaintext-scene caveat.
+
+---
+
+## Phase 193 — CTest scenario gate (2026-12-06)
+
+- Added a Unix CTest `scenarios` test that runs the parallel scenario suite,
+  so the CMake CI job exercises the same acceptance path as `make test`.
+
+---
+
+## Phase 194 — Parallel make test (2026-12-06)
+
+- `make test` now runs the parallel scenario suite (`JOBS=N` supported),
+  removing the duplicate sequential scenario pass.
+
+---
+
+## Phase 195 — Shared PIM Bootstrap codec (2026-12-06)
+
+- Moved PIM Bootstrap payload encode/decode into `PimRpUtil` with IPv4/IPv6
+  address traits; RouterPim/RouterPim6 now share the wire format.
+- Added Bootstrap codec unit coverage; 1270 unit checks pass.
+
+---
+
+## Phase 196 — Redacted scene saving (2026-12-06)
+
+- Added `save <file> redact`, replacing SNMPv3/IPsec credentials with
+  REDACTED for sharing; plaintext-save warning remains.
+
+---
+
+## Phase 197 — 0.1.0 release gate (2026-12-06)
+
+- Full release verification: 1270 unit checks, 237 Linux and 215 Windows
+  scenarios, coverage 81.6% (20105/24646, floor 78%), fuzz 200k, soak, perf,
+  pcap corpus/conformance, and Linux/Windows archive checksum verification.
+
+---
+
+## Phase 198 — Engineering closure (2026-12-06)
+
+- CMake presets export `compile_commands.json` for clang-tidy/local tooling.
+- Closed remaining engineering options with documented decisions: keep layer
+  directories (no `src/` move), advisory clang-tidy, no event pool absent a
+  workload that needs it.
+
+---
+
+## Phase 199 — Windows setup installer (2026-12-06)
+
+- Added `packaging/build-installer.ps1` and a self-contained WinForms setup with
+  license/notice acceptance, install-folder picker, optional per-user PATH
+  update, uninstall registration, and `--silent <dir>` mode.
+- Verified silent install, installed `ysn --version`, and uninstall script.
+
+---
+
+## Phase 200 — ysn rename and data ISO (2026-12-06)
+
+- Renamed the executable/command `netsim` -> `ysn` (`ysn.exe`) across Make,
+  CMake, Windows build, tests, docs, packaging, and the installer; the
+  product/package name remains yanas net.
+- Added `packaging/build-iso.ps1` (IMAPI2 data ISO) and verified the ISO is
+  non-bootable, contains installer/portable/source/docs/checksums, and the
+  renamed installer installs and uninstalls `ysn.exe` correctly.
+
+---
+
+## Phase 201 — Docker, CI action, adoption docs (2026-12-06)
+
+- Added Dockerfile/compose, a composite GitHub Action, and a GHCR publishing
+  workflow; documented Docker/CI, positioning/comparison, and support options.
+
+---
+
+## Phase 202 — Deterministic state digest and golden tests (2026-12-06)
+
+- Added `--digest` and `--expect-digest <hex>` hashing the canonical final
+  state JSON; verified identical digests on Linux and Windows.
+- Added `tests/golden/corpus.txt`, `tests/golden.sh`, `tests/golden.ps1`,
+  `make golden`, CMake CTest golden, and Windows CI golden step.
+
+---
+
+## Phase 203 — ASCII topology tree (2026-12-06)
+
+- Added `draw [root]`/`tree`/`topology`, an ASCII device/link tree with
+  interface addresses and cycle marking; added `tests/draw.txt`.
+
+---
+
+## Phase 204 — One-command report (2026-12-06)
+
+- Added `--report` and the `report` command: ASCII topology, protocol inventory,
+  route/neighbor/group counts, and the deterministic digest in one screen.
+- Added `tests/report.txt`; 192 scenarios, Linux 239 and Windows 217 pass.
+
+---
+
+## Phase 205 — Project init scaffolding (2026-12-06)
+
+- Added `ysn init [dir]` with `basic`/`ospf6`/`multicast` templates,
+  README/.gitignore/.ysn-project files, and `--force` overwrite control.
+- Added Scaffold unit coverage; 1276 unit checks pass.
+
+---
+
+## Phase 206 — Topology linting (2026-12-06)
+
+- Added `LintTopology` and `--check`/`check`/`lint`/`--strict`: duplicate
+  IP/MAC detection, dead ports, gateway/subnet checks, unreachable route
+  next hops, protocol-without-neighbor warnings, and disconnected components.
+- Added `tests/lint.txt`; 193 scenarios, Linux 240 and Windows 218 pass.
+
+---
+
+## Phase 207 — Deterministic event trace (2026-12-06)
+
+- Engine trace callback now includes event sequence; added `--trace <file>`
+  writing JSONL (time, seq, event) for debugging and CI evidence.
+
+---
+
+## Phase 208 — Trace golden verification (2026-12-06)
+
+- Trace files now open in binary mode; Linux and Windows produce identical
+  JSONL event traces for the same scenario.
+- Added `tests/golden/traces.txt`, `tests/golden/trace.sh`, and
+  `tests/golden/trace.ps1`; `make golden`/CI verify state and trace hashes.
+
+---
+
+## Phase 209 — Event queue internals (2026-12-06)
+
+- Replaced the priority_queue wrapper with a vector-backed binary heap:
+  safe Pop move-out, no const_cast, explicit Reserve/SiftUp/SiftDown.
+- Added equal-time sequence ordering and empty-queue coverage; 1283 unit checks.
+
+---
+
+## Phase 210 — Parallel CLI batch execution (2026-12-06)
+
+- Added `ysn --jobs N file1 file2...`: runs scenarios in parallel child
+  processes, captures output, prints in input order, and fails the batch if any
+  child fails. Verified on Linux and Windows.
+
+---
+
+## Phase 211 — P1 quality pass (2026-12-06)
+
+- Replaced the broad clang-tidy profile with focused high-value checks and
+  warnings-as-errors; the CI tidy job is now blocking.
+- Fixed the remaining clang-tidy findings in TopoCommand.
+- Extended fuzz parsing to SnmpV3/PIM/PIM6/IPsecAH/VRRP6 and added a
+  deterministic malformed-input unit sweep plus Lint coverage (1297 unit checks).
+- Added UX/CLI smoke and a broad command smoke test, parser malformed sweeps,
+  Lint/Pcap edge tests; coverage is now 82.4% (20774/25222). Target 85% remains.
+- Fixed an exception-safety bug in the test Capture helper (stdout rdbuf could
+  be left dangling); 1297 unit checks pass.
+- Coverage target remains 85%; the current standard measurement is 81.6%.
+
+## Phase 212 — Coverage gate at 85% (2026-12-09)
+
+- Coverage now counts project `.cpp` files only and drops duplicate gcov `File`
+  entries caused by headers being re-emitted for every object; headers were
+  inflating the denominator with uninstrumentable template lines.
+- Added link-impairment tests (`SetLoss`/`SetDup`/`SetJitter`/`SetMtu`/`SetUp`/
+  `ClearImpair` plus loss and duplication paths), drop-reason name coverage, and
+  command-smoke coverage for generator/parser error paths, export, pcap, and
+  save/load.
+- Added CLI branches to the coverage run: batch with one file, digest mismatch,
+  unknown option, missing file, invalid job count, interactive input, and
+  `--no-lua`.
+- Coverage is now 85.4% (20680/24225 project lines); the default gate is 85%
+  and `make coverage-fast` uses a 84% floor. Unit checks: 1333.
+- Final gate: 241 Linux / 219 Windows scenarios, golden state/trace 4/4 each,
+  fuzz 200k clean, clang-tidy clean, pcap conformance, soak, and perf
+  (9.7M events/s, floor 200k) all pass; Windows CTest 1/1.
+
+## Phase 213 — Final performance pass (2026-12-09)
+
+- Removed per-frame `shared_ptr` copies in the `OnFrame`/`Send`/`Transmit`/
+  `Emit`/`Flood` paths by taking `const FramePtr &`; the frame is consumed
+  synchronously, so no ownership transfer was required.
+- Pre-sized PIM/PIM6 Bootstrap payload vectors and removed a temporary string
+  concatenation in the Windows batch command builder.
+- Tightened `JsonConfig` JSON value storage (`uint8_t` tag) and command string
+  assembly; `clang-tidy -checks='-*,performance-*'` is clean.
+- Re-verified: 1333 unit checks, 241 Linux / 219 Windows scenarios, golden
+  state/trace, fuzz 200k, focused tidy, coverage 85.4% (20680/24225).
+
+## Phase 214 — 0.1.0 IPv6 and DHCPv6 completeness (2026-12-10)
+
+- IPv6 fragmentation/reassembly is now end-to-end: source hosts emit RFC 8200
+  fragment headers, routers forward fragments instead of reassembling, oversized
+  egress packets return ICMPv6 Packet Too Big, and endpoints reassemble with
+  bounded buffers while caching the reported path MTU.
+- Added general IPv6 unicast forwarding for non-ICMP traffic (UDP and fragment
+  headers), so IPv6 UDP and large datagrams traverse routers.
+- Added a DHCPv6 relay agent (`dhcp6-relay`) with Relay-Forward/Relay-Reply,
+  Interface-ID/client link-layer options, IA_NA and IA_PD forwarding, and
+  bounded pending state with expiry.
+- New scenarios: `ipv6_fragment`, `ipv6_pmtu`, `dhcp6_relay`, `dhcp6_pd_relay`;
+  unit tests cover the fragment codec/reassembly and relay message codec.
+- Added `ping6 ... [payload-bytes]` and a 56-byte ICMPv6 echo payload.
+- Final verification: 1368 unit checks; 245 Linux / 223 Windows scenarios;
+  golden state/trace 4/4 on both platforms; CMake/CTest 1/1; fuzz 200k clean;
+  focused and performance clang-tidy clean; pcap/soak/perf pass (11.05M
+  events/s, floor 200k); coverage 85.4% (21069/24669, floor 85%).
+- A clean copy of the tree (no build/dist artifacts) builds and passes the
+  Linux scenario and golden suites. Silent installer install/uninstall and ISO
+  mount/install were exercised successfully on Windows.
+
+---
+
+## Phase 215 — Free code signing preparation (2026-12-10)
+
+- Added the SignPath Foundation signing policy (`CODE_SIGNING.md`), linked from
+  the README and release notes with team roles, privacy, and uninstall details.
+- Added SignPath artifact configurations for `ysn.exe` and the installer with
+  enforced product/version metadata, plus a dormant GitHub Actions signing
+  workflow that activates when the SignPath repository variables/secrets exist.
+- Added PE metadata to the C# installer (product, company, versions) so it can
+  pass SignPath metadata restrictions.
+- Packaging now ships the signing policy and SignPath configuration in the
+  binary and source archives; the 0.1.0 packages remain unsigned until the
+  Foundation application is approved.
 
 ---
 

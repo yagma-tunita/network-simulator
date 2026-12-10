@@ -26,14 +26,14 @@ Linux/macOS/WSL:
 
 ```sh
 make
-./netsim
+./ysn
 ```
 
 Windows (PowerShell, MinGW-w64):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File win\build.ps1
-.\netsim.exe
+.\ysn.exe
 ```
 
 The interactive prompt supports history (`↑`/`↓`), Tab completion (commands and
@@ -56,9 +56,9 @@ commands by area, and unknown commands suggest the nearest name.
 | `*.yn` | a JSON scene (topology + optional layout) |
 
 ```sh
-./netsim examples/01_two_hosts.txt
-./netsim examples/05_lua.lua
-./netsim examples/06_scene.yn
+./ysn examples/01_two_hosts.txt
+./ysn examples/05_lua.lua
+./ysn examples/06_scene.yn
 ```
 
 ## 4. Core concepts
@@ -195,6 +195,7 @@ dhcp-client <device> [port-index]
 dhcp-lease-time <device> <seconds>
 dhcp-release <device>
 dhcp-relay  <router> <dev:idx> <server-ip>|off
+dhcp6-relay <router> <dev:idx> <server6>|off
 dhcp6-server <device> on <start6> <end6> <prefix> [dns6] | off
 dhcp6-client <device> [port-index]
 dhcp6-lease-time <device> <seconds>
@@ -452,9 +453,13 @@ uses the DNS server supplied by DHCP. For a server on another subnet, attach a
 relay to the client-facing router port: `dhcp-relay R1 R1:0 10.1.0.2`.
 DHCPv6: `dhcp6-server SRV on 2001:db8::100 2001:db8::110 64 2001:db8::1`
 assigns IA_NA addresses to `dhcp6-client PC1 0`; `dhcp6-status SRV` lists
-bindings. Prefix delegation:
+bindings. For a server on another subnet, attach a relay to the client-facing
+router port: `dhcp6-relay R1 R1:0 2001:db8:2::2`. Prefix delegation:
 `dhcp6-pd-server PD-SRV on 2001:db8:100:: 56 10` hands IA_PD prefixes to
-`dhcp6-pd-client PD-CLI 0`; `dhcp6-pd-status PD-SRV` shows delegated prefixes. DNS
+`dhcp6-pd-client PD-CLI 0`; `dhcp6-pd-status PD-SRV` shows delegated prefixes.
+The same relay command forwards IA_PD requests. IPv6 hosts fragment oversized
+packets at the source, routers return ICMPv6 Packet Too Big, and hosts cache the
+reported path MTU for later packets. DNS
 supports multiple A records and CNAMEs (`dns-cname SRV www.example.com example.com`);
 `dns-aaaa SRV host.example.com 2001:db8::5` publishes AAAA records (DNS data
 plane; IPv6 routing is a separate stack concern). `dns-ttl SRV 300` sets answer TTLs and clients cache until expiry. `wait 300`
@@ -562,7 +567,7 @@ for IPv6. `help <command>` prints one command's usage.
   continue past errors.
 
 ```sh
-./netsim --json examples/03_router.txt --log run.jsonl
+./ysn --json examples/03_router.txt --log run.jsonl
 ```
 
 ## 8. Limits and sandbox

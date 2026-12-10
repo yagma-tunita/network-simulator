@@ -20,7 +20,7 @@ struct Engine: Scheduler, Clock
     uint64_t seq = 0;
     std::size_t maxEvents = kDefaultMaxEvents;
     bool halted = false;
-    std::function<void(uint64_t, const char *)> trace;
+    std::function<void(uint64_t, uint64_t, const char *)> trace;
     std::function<void(uint64_t, const EthernetFrame &)> frameTap;
     std::function<bool()> shouldStop;
     bool stopped = false;

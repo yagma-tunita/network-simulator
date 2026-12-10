@@ -11,6 +11,7 @@ struct Scheduler;
 struct IpPacket;
 struct UdpDatagram;
 struct SnmpMessage;
+struct Ipv6;
 
 struct Device
 {
@@ -53,15 +54,18 @@ struct Device
     void SetLldp(bool on);
     void LldpTick(uint64_t gen);
     void SendLldp(Port *port);
-    bool HandleLldp(Port *port, FramePtr frame);
-    bool HandleSnmp(Port *port, FramePtr frame);
-    bool HandleSnmpV3(Port *port, FramePtr frame, const IpPacket &ip,
+    bool HandleLldp(Port *port, const FramePtr &frame);
+    bool HandleSnmp(Port *port, const FramePtr &frame);
+    bool HandleSnmpV3(Port *port, const FramePtr &frame, const IpPacket &ip,
                       const UdpDatagram &udp);
     void SnmpProcessPdu(const SnmpMessage &req, SnmpMessage &resp);
 
     virtual void OnLinkUp(Port *) {}
     virtual void OnLinkDown(Port *) {}
+    virtual bool FragmentIpv6AtEgress() const { return false; }
+    virtual bool ReassembleIpv6() const { return false; }
+    virtual uint16_t PathMtuIpv6(const Ipv6 &) const { return 0; }
 
-    virtual void OnFrame(Port *port, FramePtr frame) = 0;
+    virtual void OnFrame(Port *port, const FramePtr &frame) = 0;
     virtual ~Device() = default;
 };

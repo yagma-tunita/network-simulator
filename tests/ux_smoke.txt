@@ -1,0 +1,18 @@
+demo
+doctor
+check
+report
+draw SW1
+search bgp
+help topics
+about
+version
+cheatsheet
+history 5
+devices
+links
+ports PC1
+drop-stats PC1
+map
+state
+quit

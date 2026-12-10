@@ -5,7 +5,7 @@ This walkthrough gets you from an empty prompt to a working routed lab.
 ## 1. Open the prompt
 
 ```sh
-./netsim
+./ysn
 ```
 
 Useful first commands:

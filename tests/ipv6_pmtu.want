@@ -1,0 +1,2 @@
+ping6 timeout from 2001:db8:9::2 seq=1
+ping6 reply from 2001:db8:9::2 seq=2

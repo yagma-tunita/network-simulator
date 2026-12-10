@@ -43,11 +43,14 @@ On Windows:
 powershell -File packaging\verify-release.ps1
 ```
 
-Checks the SHA-256 files and confirms the Linux/macOS archives contain `netsim`
+Checks the SHA-256 files and confirms the Linux/macOS archives contain `ysn`
 and `RELEASE_NOTES.md`; the Windows check also verifies the ZIP contains
-`netsim.exe`, release notes, and the quick-start guide.
+`ysn.exe`, release notes, and the quick-start guide.
 
-Windows can additionally be signed with:
+Windows signing uses the free SignPath Foundation flow described in
+`packaging/signpath/README.md` and `CODE_SIGNING.md`. The signed CLI is built
+first, then the installer is created from it and signed separately. The legacy
+bring-your-own-certificate path remains available:
 
 ```powershell
 powershell -File packaging\sign.ps1 -Pfx cert.pfx -Password ...

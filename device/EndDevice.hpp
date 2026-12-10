@@ -386,6 +386,8 @@ struct EndDevice : Device
         bool sent = false;
     };
     std::map<uint16_t, Ping6Outstanding> outstanding6;
+    std::map<Ipv6, uint16_t> pathMtu6;
+    std::size_t ping6PayloadSize = 56;
 
     std::map<uint16_t, uint8_t> traceHops;
     Ipv4 traceTarget;
@@ -398,7 +400,14 @@ struct EndDevice : Device
     uint8_t traceMaxHops6 = 0;
     bool traceActive6 = false;
 
-    void OnFrame(Port *port, FramePtr frame) override;
+    void OnFrame(Port *port, const FramePtr &frame) override;
+    bool FragmentIpv6AtEgress() const override { return true; }
+    bool ReassembleIpv6() const override { return true; }
+    uint16_t PathMtuIpv6(const Ipv6 &dst) const override
+    {
+        auto it = pathMtu6.find(dst);
+        return it == pathMtu6.end() ? 0 : it->second;
+    }
     void SetClock(Clock *c) override;
     void SetGateway(const Ipv4 &gw) { gateway = gw; hasGateway = true; }
     void SetGateway6(const Ipv6 &gw) { gateway6 = gw; hasGateway6 = true; }
@@ -409,7 +418,7 @@ struct EndDevice : Device
     bool ResolveNextHop6(const Ipv6 &target, Port *&egress, Ipv6 &nextHop);
     void SendPing(Ipv4 targetIp, uint16_t seq = 0, uint8_t ttl = IpPacket::kDefaultTtl);
     void SetIpv6(Port *port, const Ipv6 &addr);
-    void Ping6(const Ipv6 &targetIp);
+    void Ping6(const Ipv6 &targetIp, std::size_t payload = 56);
     void Traceroute6(const Ipv6 &targetIp, uint8_t maxHops = 30);
     void SendUdp(Ipv4 targetIp, uint16_t dstPort, const std::string &payload,
                  uint16_t srcPort = 0, bool dontFragment = false,
@@ -609,8 +618,8 @@ struct EndDevice : Device
     void SendTraceProbe();
     void ScheduleNextTrace();
     void AdvanceTrace();
-    void HandleIp(Port *port, FramePtr frame);
-    void HandleIpv6(Port *port, FramePtr frame);
+    void HandleIp(Port *port, const FramePtr &frame);
+    void HandleIpv6(Port *port, const FramePtr &frame);
     void Dhcp6Client(Port *port);
     void Dhcp6PdClient(Port *port);
     std::string Dhcp6PdStatus() const;
@@ -619,6 +628,11 @@ struct EndDevice : Device
     void SendDhcp6(Port *port, const Ipv6 &dst, const Mac &dstMac,
                    const Dhcp6Message &msg, uint16_t srcPort,
                    uint16_t dstPort);
+    void SendDhcp6Raw(Port *port, const Ipv6 &dst, const Mac &dstMac,
+                      const std::vector<uint8_t> &payload,
+                      uint16_t srcPort, uint16_t dstPort);
+    bool BuildDhcp6Reply(Port *port, const Dhcp6Message &req,
+                         Dhcp6Message &reply);
     std::string Dhcp6ClientId() const;
     void SendIpv6(Port *egress, const Ipv6 &dstIp, const Mac &dstMac,
                   const Icmpv6Message &msg, uint8_t hopLimit = 64);

@@ -2,8 +2,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-if (-not (Test-Path '.\netsim.exe')) {
-    throw 'netsim.exe not found; run: powershell -ExecutionPolicy Bypass -File win\build.ps1'
+if (-not (Test-Path '.\ysn.exe')) {
+    throw 'ysn.exe not found; run: powershell -ExecutionPolicy Bypass -File win\build.ps1'
 }
 
 $ErrorActionPreference = 'Continue'
@@ -13,7 +13,7 @@ foreach ($file in Get-ChildItem 'tests\*.txt') {
     $wantPath = [System.IO.Path]::ChangeExtension($file.FullName, '.want')
     if (-not (Test-Path $wantPath)) { continue }
         $want = (Get-Content -Raw $wantPath).TrimEnd()
-        $out = (& .\netsim.exe -q $file.FullName 2>&1 | Out-String)
+        $out = (& .\ysn.exe -q $file.FullName 2>&1 | Out-String)
         $want = $want -replace "`r`n", "`n"
         $out = $out -replace "`r`n", "`n"
     if ($out.Contains($want) -and -not $out.Contains('fatal:')) {
@@ -25,13 +25,13 @@ foreach ($file in Get-ChildItem 'tests\*.txt') {
     }
 }
 
-$features = (& .\netsim.exe --features 2>&1 | Out-String)
+$features = (& .\ysn.exe --features 2>&1 | Out-String)
 if ($features -match 'lua') {
     foreach ($file in Get-ChildItem 'tests\*.lua' -ErrorAction SilentlyContinue) {
         $wantPath = [System.IO.Path]::ChangeExtension($file.FullName, '.want')
         if (-not (Test-Path $wantPath)) { continue }
         $want = (Get-Content -Raw $wantPath).TrimEnd()
-    $out = (& .\netsim.exe -q $file.FullName 2>&1 | Out-String)
+    $out = (& .\ysn.exe -q $file.FullName 2>&1 | Out-String)
     $want = $want -replace "`r`n", "`n"
     $out = $out -replace "`r`n", "`n"
         if ($out.Contains($want) -and -not $out.Contains('fatal:')) {
@@ -45,7 +45,7 @@ if ($features -match 'lua') {
 }
 
 foreach ($file in Get-ChildItem 'examples\*' -Include *.txt, *.lua, *.yn) {
-    & .\netsim.exe -q $file.FullName 2>&1 | Out-Null
+    & .\ysn.exe -q $file.FullName 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) {
         Write-Host "PASS  example $($file.Name)"
     } else {

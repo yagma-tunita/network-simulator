@@ -1,0 +1,5 @@
+dhcp6-pd: delegated 2001:db8:100::/56
+dhcp6-pd PC server=off client=2001:db8:100::/56 bindings=0
+dhcp6-pd SRV server=on client=idle bindings=1
+  pool 2001:db8:100::/56 count 10
+  delegated 2001:db8:100::/56

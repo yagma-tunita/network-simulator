@@ -48,6 +48,10 @@ Initial product build.
 - IPv4 fragmentation and reassembly: egress links split datagrams larger than
   the link MTU into aligned fragments, and ingress ports reassemble them with
   bounded, timeout-pruned buffers (including router transit).
+- IPv6 fragmentation and reassembly: source hosts emit RFC 8200 fragment
+  headers, routers forward fragments and return ICMPv6 Packet Too Big, receivers
+  reassemble with bounded buffers, and hosts cache the reported path MTU for
+  later packets.
 - IPv4 DF handling: routers drop oversized DF datagrams and return ICMP
   Fragmentation Needed with the next-hop MTU; `udp-send ... df` exercises the
   path and prints the reported MTU.
@@ -139,6 +143,9 @@ Initial product build.
 - DHCPv6 IA_NA server/client (`dhcp6-server`/`dhcp6-client`/`dhcp6-status`):
   UDP 546/547, client/server DUIDs, address pools, lease bindings, DNS option,
   persistence, and codec coverage (`dhcp6`).
+- DHCPv6 relay (`dhcp6-relay`) with RFC 3315 Relay-Forward/Relay-Reply
+  encapsulation, interface/client link-layer options, IA_NA and IA_PD forwarding,
+  and the `dhcp6_relay`/`dhcp6_pd_relay` scenarios.
 - QoS egress shaping (`qos-shape`): per-port queue drained at a configured
   packet rate, queue-depth/drop counters, persistence, and a `qos_shape`
   scenario.
@@ -354,7 +361,7 @@ Initial product build.
 - CLI productization: `--help/--version/--features`, stable exit codes
   (0/1/2), `file:line: error:` script diagnostics, `--quiet`, `--keep-going`,
   `-i/--interactive`, direct `.yn` scene loading, `demo`/`new` commands, man page
-  (`docs/netsim.1`), and `make install`.
+  (`docs/ysn.1`), and `make install`.
 - Lua is secure by default: a restricted sandbox (no `os`/`io`/`package`/`debug`;
   no `dofile`/`load`/`loadfile`/`require`) with a 50M-instruction budget and a
   4 MiB script-size limit; `--no-lua` disables it entirely.
@@ -369,10 +376,10 @@ Initial product build.
   `state` JSON snapshots, and Ctrl-C to interrupt a running simulation. Editing
   commands: `remove-device`, `remove-port`, `disconnect`, `rename-device`,
   `set-ip`. (Earlier GUI/web front ends are archived under `legacy/` and not built.)
-- Windows CLI `netsim.exe` with bundled Lua, a six-pointed-star icon, version
+- Windows CLI `ysn.exe` with bundled Lua, a six-pointed-star icon, version
   resource, and DPI-aware manifest; `packaging/build-win.ps1` builds a portable
   CLI ZIP and `packaging/sign.ps1` signs it; a Windows CI job builds and uploads
-  `netsim.exe`.
+  `ysn.exe`.
 - `VERSION`, GNU GPLv3 `LICENSE` (`COPYRIGHT`), `THIRD_PARTY_NOTICES.md`, `CHANGELOG.md`,
   `make dist` / `make install`.
 - Hard resource caps: devices 4096, ports 65536 (1024/device), links 65536,
@@ -435,3 +442,25 @@ Initial product build.
 - Engineering: parallel scenario runner (`tests/run_tests_parallel.sh`, `make test-parallel`, `-j N`) with isolated per-worker scene copies.
 - Engineering: Windows parallel scenario runner and CI use (run_tests_parallel.ps1 -Jobs).
 - Security: save warns when `.yn` contains plaintext SNMP/IPsec credentials; SECURITY.md documents the boundary.
+- Testing: Topology error-path unit coverage.
+- Engineering: CTest also runs the parallel scenario suite on Unix.
+- Engineering: `make test` now uses the parallel scenario runner (JOBS-aware).
+- Refactor: shared PIM Bootstrap encode/decode in PimRpUtil; remove duplicate IPv4/IPv6 wire logic.
+- Testing: LineEditor history add/save/load/cap unit coverage.
+- Security: `save <file> redact` replaces stored SNMPv3/IPsec credentials with REDACTED.
+- 0.1.0 release gate: 1368 unit checks, 245 Linux / 223 Windows scenarios, coverage 85.4% (floor 85%), fuzz/soak/perf/pcapcheck and Linux/Windows packaging verification passed.
+- Engineering: CMake exports compile_commands.json; remaining scale/tooling items closed as documented decisions.
+- Packaging: Windows setup.exe installer with license acceptance, install-folder selection, optional user PATH update, uninstall entry, and silent mode.
+- Renamed the CLI/binary from netsim to ysn across builds, tests, docs, packaging, and installer (`ysn.exe`); product name remains yanas net.
+- Packaging: added optional offline data ISO (`packaging/build-iso.ps1`, `dist/yanas-net-0.1.0-beta.iso`).
+- Adoption: Dockerfile/compose, composite GitHub Action, GHCR workflow, docs/WHY.md, and SUPPORT.md (commercial support positioning).
+- Deterministic state digest: `--digest` / `--expect-digest`, cross-platform golden corpus (`tests/golden`, `make golden`), and CI checks.
+- UX/visualization: `draw [root]` ASCII topology tree (aliases: tree, topology).
+- Reporting: `--report` and `report` command (ASCII topology, protocol inventory, state counts, digest).
+- UX/project workflow: `ysn init [dir]` with basic/ospf6/multicast templates and overwrite protection.
+- Linting: `--check`/`check`/`lint` with `--strict` for topology and protocol sanity checks.
+- Engine: `--trace <file>` deterministic JSONL execution trace (time, seq, event); trace callback now carries sequence.
+- Engine: cross-platform trace golden corpus (`tests/golden/traces.txt`) with binary-mode JSONL so Linux/Windows event traces match byte-for-byte.
+- Engine: replaced the priority_queue EventQueue with a compact binary heap (safe move-out, no const_cast, Reserve) and added ordering/empty-queue unit tests.
+- CLI: `--jobs <n>` batch scenario execution with isolated child processes and ordered output.
+- Quality: focused clang-tidy profile (warnings-as-errors) enforced in CI; expanded parser fuzzing and deterministic malformed-input unit sweep.

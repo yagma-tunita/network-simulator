@@ -39,7 +39,7 @@
 *.exe
 *.out
 *.app
-netsim
+ysn
 
 # Build directories
 [Bb]uild/

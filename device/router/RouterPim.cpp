@@ -351,6 +351,7 @@ void Router::SendPimBootstrap()
     pimRpSet = pimLocalRp;
 
     std::vector<uint8_t> payload;
+    payload.reserve(6 + pimLocalRp.size() * 10);
     for(int i = 0; i < 4; ++i)
         payload.push_back(uint8_t(bsr.value >> (24 - 8 * i)));
     payload.push_back(pimBsrPriority);

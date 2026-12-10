@@ -25,7 +25,7 @@ if (-not $zipPath) { throw 'no Windows CLI zip found' }
 $zip = [IO.Compression.ZipFile]::OpenRead($zipPath.FullName)
 try {
     $names = $zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
-    foreach ($required in @('netsim.exe', 'RELEASE_NOTES.md', 'docs/QUICKSTART.md')) {
+    foreach ($required in @('ysn.exe', 'RELEASE_NOTES.md', 'docs/QUICKSTART.md')) {
         if (-not ($names -contains $required)) {
             throw "Windows zip missing $required"
         }

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 cd "$(dirname "$0")/.." || exit 1
 
-if [ ! -x ./netsim ]; then
-    echo "examples: netsim not built"
+if [ ! -x ./ysn ]; then
+    echo "examples: ysn not built"
     exit 1
 fi
 
@@ -14,7 +14,7 @@ fi
 status=0
 for f in examples/*.txt examples/*.lua examples/*.yn; do
     [ -e "$f" ] || continue
-    if $RUN ./netsim -q "$f" >/dev/null 2>&1; then
+    if $RUN ./ysn -q "$f" >/dev/null 2>&1; then
         echo "PASS  example $f"
     else
         echo "FAIL  example $f"

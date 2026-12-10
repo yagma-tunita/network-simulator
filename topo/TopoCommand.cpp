@@ -899,15 +899,23 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
     }
     else if (cmd == "ping6")
     {
-        if (t.size() != 3)
-            throw std::invalid_argument("ping6 <device> <ipv6>");
+        if (t.size() != 3 && t.size() != 4)
+            throw std::invalid_argument("ping6 <device> <ipv6> [payload-bytes]");
         EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
         if (!e)
             throw std::invalid_argument("'" + t[1] + "' is not an end device");
         Ipv6 target;
         if (!Ipv6::TryParse(t[2], target))
             throw std::invalid_argument("invalid IPv6 address");
-        e->Ping6(target);
+        std::size_t payload = 56;
+        if (t.size() == 4)
+        {
+            unsigned long n = std::stoul(t[3]);
+            if (n > 60000)
+                throw std::invalid_argument("ping6 payload must be 0..60000 bytes");
+            payload = std::size_t(n);
+        }
+        e->Ping6(target, payload);
     }
     else if (cmd == "ra")
     {
@@ -1167,7 +1175,7 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         }
         if (t[2] != "on" || (t.size() < 5 || t.size() > 7))
             throw std::invalid_argument("snmp-v3 <device> on <user> <none|md5|sha1> [password] [priv]");
-        std::string auth = t[4];
+        const std::string &auth = t[4];
         if (auth != "none" && auth != "md5" && auth != "sha1")
             throw std::invalid_argument("SNMPv3 auth must be none, md5, or sha1");
         if (auth != "none" && t.size() < 6)
@@ -1879,7 +1887,7 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         Port *p = topo.FindPort(ref.first, ref.second);
         if (!p)
             throw std::invalid_argument("'" + t[1] + "' is not a port");
-        std::string text = t[2];
+        const std::string &text = t[2];
         std::size_t slash = text.find('/');
         Ipv6 ip;
         unsigned prefix = 64;
@@ -2723,6 +2731,24 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         }
         r->SetDhcpRelay(p, true, Ipv4(t[3]));
     }
+    else if (cmd == "dhcp6-relay")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument("dhcp6-relay <router> <dev:idx> <server6>|off");
+        Router *r = dynamic_cast<Router *>(topo.FindDevice(t[1]));
+        if (!r)
+            throw std::invalid_argument("'" + t[1] + "' is not a router");
+        auto ref = ParsePortRef(t[2]);
+        if (ref.first != t[1] || ref.second >= r->portList.size())
+            throw std::invalid_argument("dhcp6-relay port must belong to the router");
+        Port *p = r->portList[ref.second];
+        if (t[3] == "off")
+        {
+            r->SetDhcp6Relay(p, false, Ipv6());
+            return;
+        }
+        r->SetDhcp6Relay(p, true, Ipv6(t[3]));
+    }
     else if (cmd == "dhcp6-server")
     {
         if (t.size() != 3 && t.size() != 6 && t.size() != 7)
@@ -2794,9 +2820,11 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
         if (!e)
             throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        const char *clientState = e->dhcp6ClientPending ? "pending"
+            : (e->dhcp6ClientState == 3 ? "bound" : "idle");
         std::cout << "dhcp6 " << t[1]
                   << " server=" << (e->dhcp6ServerEnabled ? "on" : "off")
-                  << " client=" << (e->dhcp6ClientPending ? "pending" : "idle")
+                  << " client=" << clientState
                   << " bindings=" << e->dhcp6Bindings.size() << "\n";
         if (e->dhcp6ServerEnabled)
             std::cout << "  pool " << e->dhcp6PoolStart.ToString() << "-"

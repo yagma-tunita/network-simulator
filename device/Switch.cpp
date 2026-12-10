@@ -82,7 +82,7 @@ namespace
     };
 }
 
-void Switch::OnFrame(Port *port, FramePtr frame)
+void Switch::OnFrame(Port *port, const FramePtr &frame)
 {
     if(!port) return;
 
@@ -289,7 +289,7 @@ void Switch::OnFrame(Port *port, FramePtr frame)
     else if(outPort != port) Emit(outPort, vid, frame);
 }
 
-void Switch::Emit(Port *out, uint16_t vid, FramePtr frame)
+void Switch::Emit(Port *out, uint16_t vid, const FramePtr &frame)
 {
     if(out->lacpMember)
     {
@@ -329,7 +329,7 @@ void Switch::Emit(Port *out, uint16_t vid, FramePtr frame)
         out->Send(frame);
 }
 
-void Switch::Flood(Port *except, uint16_t vlan, FramePtr frame)
+void Switch::Flood(Port *except, uint16_t vlan, const FramePtr &frame)
 {
     std::set<uint16_t> lagKeys;
     if(except && except->lacpMember)

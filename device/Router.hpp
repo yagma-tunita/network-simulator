@@ -369,6 +369,15 @@ struct Router : Device
     std::vector<NatForward> natForwards;
     uint16_t nextNatPort = 40000;
     std::map<Port *, Ipv4> dhcpRelayServers;
+    std::map<Port *, Ipv6> dhcp6RelayServers;
+    struct Dhcp6RelayPending
+    {
+        Port *ingress = nullptr;
+        Ipv6 client;
+        Mac clientMac;
+        uint64_t expires = 0;
+    };
+    std::map<uint32_t, Dhcp6RelayPending> dhcp6RelayPending;
     std::map<Port *, bool> ecnMark;
 
     bool ripEnabled = false;
@@ -684,6 +693,11 @@ struct Router : Device
     void ApplyNatEgress(Port *ingress, Port *egress, IpPacket &pkt);
     uint16_t AllocNatPort(uint8_t proto, const Ipv4 &outsideIp);
     void SetDhcpRelay(Port *port, bool on, const Ipv4 &server);
+    void SetDhcp6Relay(Port *port, bool on, const Ipv6 &server);
+    void HandleDhcp6Relay(Port *ingress, const Ipv6Packet &pkt,
+                          const UdpDatagram &dgram, const Mac &srcMac);
+    void SendDhcp6RelayPacket(const Ipv6 &dst,
+                              const std::vector<uint8_t> &payload);
     void SetPim(bool on, const Ipv4 &rp);
     bool PimIsRp() const;
     Ipv4 PimActiveRp() const;
@@ -878,13 +892,15 @@ struct Router : Device
 
     void AddPort(Port* p) override;
     void SetClock(Clock *c) override;
-    void OnFrame(Port *port, FramePtr frame) override;
-    void HandleIpv6(Port *port, FramePtr frame);
+    void OnFrame(Port *port, const FramePtr &frame) override;
+    void HandleIpv6(Port *port, const FramePtr &frame);
+    void ForwardIpv6(Port *ingress, const FramePtr &frame, Ipv6Packet pkt);
     void SendNs6(Port *egress, const Ipv6 &target);
     void SendIcmp6(Port *egress, const Ipv6 &src, const Ipv6 &dst,
                    const Mac &dstMac, const Icmpv6Message &msg);
     void SendIcmp6Error(Port *ingress, const EthernetFrame &origin,
-                        const Ipv6Packet &pkt, uint8_t type, uint8_t code);
+                        const Ipv6Packet &pkt, uint8_t type, uint8_t code,
+                        uint32_t mtu = 1280);
     void AgePending6(uint64_t now);
     void FlushPending6(const Ipv6 &neighbor, const Mac &mac);
     void SendIcmpError(Port *ingress, const EthernetFrame &origin,

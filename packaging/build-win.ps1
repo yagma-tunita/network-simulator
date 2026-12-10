@@ -7,7 +7,7 @@ $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
     & (Join-Path $root 'win\build.ps1')
-    if (-not (Test-Path (Join-Path $root 'netsim.exe'))) { throw "build failed" }
+    if (-not (Test-Path (Join-Path $root 'ysn.exe'))) { throw "build failed" }
 
     $ver = (Get-Content VERSION -Raw).Trim()
     $rel = "$ver-beta"
@@ -22,7 +22,7 @@ try {
         $p = Join-Path $root $d
         if (Test-Path $p) { Copy-Item -Recurse -Force $p (Join-Path $stage $d) }
     }
-    $srcFiles = @('CMakeLists.txt','Makefile','README.md','RELEASE_NOTES.md','LICENSE','COPYRIGHT',
+    $srcFiles = @('CMakeLists.txt','CMakePresets.json','Makefile','README.md','RELEASE_NOTES.md','CODE_SIGNING.md','LICENSE','COPYRIGHT',
                   'THIRD_PARTY_NOTICES.md','SOURCE-CODE.md','CONTRIBUTING.md','SECURITY.md',
                   'VERSION','CHANGELOG.md','DEVELOPMENT_LOG.md','.clang-tidy','.gitignore','.gitattributes')
     foreach ($f in $srcFiles) {
@@ -40,8 +40,8 @@ try {
     if (Test-Path $zip) { Remove-Item $zip -Force }
 
     $items = @(
-        'netsim.exe', 'examples', 'docs',
-        'README.md', 'RELEASE_NOTES.md', 'LICENSE', 'COPYRIGHT',
+        'ysn.exe', 'examples', 'docs',
+        'README.md', 'RELEASE_NOTES.md', 'CODE_SIGNING.md', 'LICENSE', 'COPYRIGHT',
         'THIRD_PARTY_NOTICES.md', 'SOURCE-CODE.md', 'CONTRIBUTING.md',
         'SECURITY.md', 'VERSION', 'CHANGELOG.md'
     )

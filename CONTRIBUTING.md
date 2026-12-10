@@ -7,7 +7,7 @@ well tested.
 ## Build and test
 
 ```sh
-make              # -> ./netsim (bundled Lua, -Werror)
+make              # -> ./ysn (bundled Lua, -Werror)
 make test         # unit + fuzz (ASan/UBSan) + scenarios + CLI
 make check        # test + coverage gate + bounded soak + throughput floor
 ```
@@ -15,7 +15,7 @@ make check        # test + coverage gate + bounded soak + throughput floor
 Windows (PowerShell, MinGW-w64):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File win\build.ps1  # -> netsim.exe
+powershell -ExecutionPolicy Bypass -File win\build.ps1  # -> ysn.exe
 powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1
 ```
 

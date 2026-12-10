@@ -48,7 +48,7 @@ void Link::SetUp(bool up)
     }
 }
 
-void Link::Transmit(Port *from, FramePtr frame)
+void Link::Transmit(Port *from, const FramePtr &frame)
 {
     if(!enabled)
     {

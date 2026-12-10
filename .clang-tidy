@@ -1,10 +1,17 @@
 Checks: >
   -*,
-  bugprone-*,
-  performance-*,
-  modernize-*,
-  readability-*,
-  cppcoreguidelines-*
-WarningsAsErrors: ''
-HeaderFilterRegex: '.*'
+  bugprone-use-after-move,
+  bugprone-dangling-handle,
+  bugprone-macro-parentheses,
+  bugprone-infinite-loop,
+  bugprone-string-constructor,
+  bugprone-undefined-memory-manipulation,
+  bugprone-virtual-near-miss,
+  performance-for-range-copy,
+  performance-move-const-arg,
+  performance-unnecessary-copy-initialization,
+  modernize-use-override,
+  modernize-use-nullptr
+WarningsAsErrors: '*'
+HeaderFilterRegex: ''
 FormatStyle: none

@@ -14,6 +14,11 @@
 #include "core/RouterAdvert.hpp"
 #include "core/IgmpMessage.hpp"
 #include "core/SnmpMessage.hpp"
+#include "core/SnmpV3Message.hpp"
+#include "core/PimMessage.hpp"
+#include "core/Pim6Message.hpp"
+#include "core/IpsecAh.hpp"
+#include "core/Vrrp6Packet.hpp"
 #include "core/Dhcp6Message.hpp"
 #include "core/DhcpMessage.hpp"
 #include "core/DnsMessage.hpp"
@@ -74,6 +79,16 @@ int main()
         (void)IgmpMessage::TryFromBytes(buf, igmp);
         SnmpMessage snmp;
         (void)SnmpMessage::TryFromBytes(buf, snmp);
+        SnmpV3Message snmp3;
+        (void)SnmpV3Message::TryFromBytes(buf, snmp3);
+        PimMessage pim;
+        (void)PimMessage::TryFromBytes(buf, pim);
+        Pim6Message pim6;
+        (void)Pim6Message::TryFromBytes(buf, pim6);
+        IpsecAh ah;
+        (void)IpsecAh::TryFromBytes(buf, Ipv6(), Ipv6(), "sha1", "key", ah);
+        Vrrp6Packet vrrp6;
+        (void)Vrrp6Packet::TryFromBytes(buf, vrrp6, Ipv6(), Ipv6());
         Dhcp6Message dhcp6;
         (void)Dhcp6Message::TryFromBytes(buf, dhcp6);
         UdpDatagram udp;

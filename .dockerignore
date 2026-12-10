@@ -1,0 +1,15 @@
+.git
+.github
+build
+dist
+legacy
+*.o
+*.a
+*.d
+*.gcda
+*.gcno
+*.gcov
+ysn
+ysn.exe
+netsim
+netsim.exe

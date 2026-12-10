@@ -20,15 +20,15 @@ case "$arch" in
 esac
 plat="${plat}-${arch}"
 
-make -j"${JOBS:-4}" netsim
+make -j"${JOBS:-4}" ysn
 
 stage="dist/stage-${plat}"
 rm -rf "$stage"
 mkdir -p "$stage"
-cp netsim "$stage/netsim"
-chmod 755 "$stage/netsim"
+cp ysn "$stage/ysn"
+chmod 755 "$stage/ysn"
 cp -r docs examples "$stage/"
-cp README.md RELEASE_NOTES.md LICENSE COPYRIGHT THIRD_PARTY_NOTICES.md \
+cp README.md RELEASE_NOTES.md CODE_SIGNING.md LICENSE COPYRIGHT THIRD_PARTY_NOTICES.md \
    SOURCE-CODE.md CONTRIBUTING.md SECURITY.md VERSION CHANGELOG.md "$stage/"
 
 bin="dist/yanas-net-${rel}-${plat}.tar.gz"
@@ -41,8 +41,8 @@ tar czf "$src" \
     --exclude='.git' \
     core device link engine topo netstack app script tests win docs examples \
     third_party packaging tools .github \
-    CMakeLists.txt Makefile .clang-tidy .gitignore .gitattributes \
-    README.md RELEASE_NOTES.md LICENSE COPYRIGHT THIRD_PARTY_NOTICES.md \
+    CMakeLists.txt CMakePresets.json Makefile .clang-tidy .gitignore .gitattributes \
+    README.md RELEASE_NOTES.md CODE_SIGNING.md LICENSE COPYRIGHT THIRD_PARTY_NOTICES.md \
     SOURCE-CODE.md CONTRIBUTING.md SECURITY.md VERSION CHANGELOG.md \
     DEVELOPMENT_LOG.md
 

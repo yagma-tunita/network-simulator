@@ -1,0 +1,10 @@
+add-device A end
+add-device B end
+add-port A aa:bb:cc:00:07:01
+add-port B aa:bb:cc:00:07:02
+set-ip6 A:0 2001:db8:7::1/64
+set-ip6 B:0 2001:db8:7::2/64
+connect A:0 B:0
+set-link A:0 mtu 1280
+ping6 A 2001:db8:7::2 1400
+run 300
