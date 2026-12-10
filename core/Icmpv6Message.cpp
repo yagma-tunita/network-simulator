@@ -9,7 +9,6 @@ std::vector<uint8_t> Icmpv6Message::ToBytes(const Ipv6 &src,
                                             const Ipv6 &dst) const
 {
     std::vector<uint8_t> buf;
-    buf.reserve(24 + options.size() + payload.size());
 
     AppendU8(buf, type);
     AppendU8(buf, code);
