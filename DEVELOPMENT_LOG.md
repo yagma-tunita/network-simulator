@@ -3415,9 +3415,9 @@ Conventions:
 ## Phase 216 — Interactive line editor UX (2026-12-10)
 
 - Replaced the single-line `\r\x1b[K` redraw with a terminal-width-aware
-  multi-row renderer that tracks the current input row, clears the old region,
-  and restores the cursor to the exact edit position. Long commands no longer
-  corrupt the prompt or make the cursor jump.
+  horizontal input window that never writes beyond the terminal line, never
+  moves the cursor up, and never clears below the input. This keeps history
+  context intact and avoids wrapped-line cursor jumps.
 - Parsed complete ANSI CSI/SS3 sequences on Unix so Ctrl/Alt/Shift+arrow,
   Home/End, Delete and Page keys cannot leak bytes such as `;5D` into the
   command buffer.

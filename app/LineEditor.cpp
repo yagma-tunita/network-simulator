@@ -25,7 +25,6 @@ namespace
     std::vector<std::string> g_history;
     LineEditor::Completer g_completer;
     const std::size_t kMaxHistory = 500;
-    std::size_t g_lastRows = 0;
 
     std::size_t TerminalColumns()
     {
@@ -114,32 +113,26 @@ namespace
     void Render(const std::string &prompt, const std::string &buf, std::size_t pos)
     {
         const std::size_t cols = TerminalColumns();
-        const std::size_t width = cols > 2 ? cols - 1 : 1;
-        const std::string full = prompt + buf;
-        const std::size_t target =
-            std::min(prompt.size() + pos, full.size());
-        const std::size_t targetRow = target == 0 ? 0 : (target - 1) / width;
-        const std::size_t targetCol = target == 0 ? 0 : (target - 1) % width + 1;
+        const std::size_t promptCols = prompt.size();
+        const std::size_t avail = cols > promptCols + 2
+            ? cols - promptCols - 1 : 1;
 
-        if(g_lastRows > 0)
-            std::cout << "\x1b[" << g_lastRows << "A";
-        std::cout << "\r\x1b[J";
-
-        for(std::size_t i = 0; i < full.size(); i += width)
+        std::size_t start = 0;
+        if(buf.size() > avail)
         {
-            if(i != 0)
-                std::cout << "\r\n";
-            std::cout.write(full.data() + std::ptrdiff_t(i),
-                            std::streamsize(std::min(width, full.size() - i)));
+            const std::size_t half = avail / 2;
+            if(pos > half)
+                start = pos - half;
+            if(start + avail > buf.size())
+                start = buf.size() - avail;
         }
 
-        const std::size_t endRow = full.empty() ? 0 : (full.size() - 1) / width;
-        if(endRow > targetRow)
-            std::cout << "\x1b[" << (endRow - targetRow) << "A";
-        std::cout << '\r';
-        if(targetCol > 0)
-            std::cout << "\x1b[" << targetCol << "C";
-        g_lastRows = targetRow;
+        const std::string visible = buf.substr(start, avail);
+        std::cout << '\r' << prompt << visible << "\x1b[K";
+        const std::size_t cursor = promptCols + (pos - start);
+        const std::size_t end = promptCols + visible.size();
+        if(cursor < end)
+            std::cout << "\x1b[" << (end - cursor) << "D";
         std::cout << std::flush;
     }
 
@@ -169,14 +162,12 @@ namespace
 
         Render(prompt, buf, buf.size());
         std::cout << "\r\n";
-        g_lastRows = 0;
         for(std::size_t i = 0; i < cands.size(); ++i)
         {
             if(i != 0) std::cout << "  ";
             std::cout << cands[i];
         }
         std::cout << "\r\n";
-        g_lastRows = 0;
         Render(prompt, buf, pos);
     }
 
@@ -256,7 +247,6 @@ namespace
             DWORD n = 0;
             if(!ReadConsoleInputW(in, &rec, 1, &n))
             {
-                g_lastRows = 0;
                 std::cout << "\r\n";
                 return false;
             }
@@ -276,7 +266,6 @@ namespace
 
                 if(vk == VK_RETURN || wc == L'\r' || wc == L'\n')
                 {
-                    g_lastRows = 0;
                     std::cout << "\r\n";
                     out = buf;
                     return true;
@@ -285,14 +274,13 @@ namespace
                 int cc = hasCtrl ? CtrlCode(vk) : 0;
                 if(wc == 3 || cc == 3)
                 {
-                    g_lastRows = 0;
                     std::cout << "^C\r\n";
                     out.clear();
                     return true;
                 }
                 if(wc == 4 || cc == 4)
                 {
-                    if(buf.empty()) { g_lastRows = 0; std::cout << "\r\n"; return false; }
+                    if(buf.empty()) { std::cout << "\r\n"; return false; }
                     if(pos < buf.size()) { buf.erase(pos, 1); Render(prompt, buf, pos); }
                     continue;
                 }
@@ -303,7 +291,6 @@ namespace
                 if(wc == 12 || cc == 12)
                 {
                     std::cout << "\x1b[2J\x1b[H";
-                    g_lastRows = 0;
                     Render(prompt, buf, pos);
                     continue;
                 }
@@ -331,13 +318,7 @@ namespace
                 if(wc == 9 || vk == VK_TAB) { DoCompletion(prompt, buf, pos); continue; }
                 if(vk == VK_BACK || wc == 8)
                 {
-                    if(hasCtrl || hasAlt)
-                    {
-                        std::size_t start = WordLeft(buf, pos);
-                        buf.erase(start, pos - start);
-                        pos = start;
-                    }
-                    else if(pos > 0)
+                    if(pos > 0)
                     {
                         buf.erase(pos - 1, 1);
                         --pos;
@@ -442,25 +423,23 @@ namespace
         for(;;)
         {
             unsigned char c = 0;
-            if(!ReadByte(c)) { g_lastRows = 0; std::cout << "\n"; return false; }
+            if(!ReadByte(c)) { std::cout << "\n"; return false; }
 
             if(c == '\r' || c == '\n')
             {
-                g_lastRows = 0;
                 std::cout << "\r\n";
                 out = buf;
                 return true;
             }
             if(c == 3)
             {
-                g_lastRows = 0;
                 std::cout << "^C\r\n";
                 out.clear();
                 return true;
             }
             if(c == 4)
             {
-                if(buf.empty()) { g_lastRows = 0; std::cout << "\r\n"; return false; }
+                if(buf.empty()) { std::cout << "\r\n"; return false; }
                 if(pos < buf.size()) { buf.erase(pos, 1); Render(prompt, buf, pos); }
                 continue;
             }
@@ -475,7 +454,6 @@ namespace
             if(c == 12)
             {
                 std::cout << "\x1b[2J\x1b[H";
-                g_lastRows = 0;
                 Render(prompt, buf, pos);
                 continue;
             }
@@ -562,9 +540,11 @@ namespace
                 }
                 else if(a == 127 || a == 8)
                 {
-                    std::size_t start = WordLeft(buf, pos);
-                    buf.erase(start, pos - start);
-                    pos = start;
+                    if(pos > 0)
+                    {
+                        buf.erase(pos - 1, 1);
+                        --pos;
+                    }
                 }
                 Render(prompt, buf, pos);
                 continue;
