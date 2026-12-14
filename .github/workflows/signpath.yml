@@ -51,7 +51,7 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: signed-ysn
           parameters: |
-            version: "0.1.0.0"
+            version: "0.2.0.0"
 
       - name: Install signed CLI
         shell: powershell
@@ -93,7 +93,7 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: signed-setup
           parameters: |
-            version: "0.1.0.0"
+            version: "0.2.0.0"
 
       - name: Install signed installer
         shell: powershell

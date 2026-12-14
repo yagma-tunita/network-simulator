@@ -11,9 +11,9 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("yanas net")]
 [assembly: AssemblyCompany("yanas")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 yanas")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
-[assembly: AssemblyInformationalVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyInformationalVersion("0.2.0.0")]
 
 namespace YanasInstaller
 {
@@ -45,7 +45,7 @@ namespace YanasInstaller
     internal sealed class InstallerForm : Form
     {
         private const string AppName = "yanas net";
-        private const string Version = "0.1.0 beta";
+        private const string Version = "0.2.0 beta";
         private const string UninstallKey =
             "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\yanasnet";
 
@@ -159,7 +159,7 @@ namespace YanasInstaller
                 AppName + " " + Version + "\r\n\r\n" +
                 "Copyright (C) yanas net contributors.\r\n" +
                 "Licensed under the GNU General Public License version 3 or later.\r\n\r\n" +
-                "This is a 0.1.0 beta test release. Features and scene formats may change " +
+                "This is a 0.2.0 beta test release. Features and scene formats may change " +
                 "before 1.0. Feedback and bug reports are welcome.\r\n\r\n" +
                 "This program is free software: you can redistribute it and/or modify it " +
                 "under the terms of the GNU General Public License as published by the Free " +
@@ -294,7 +294,7 @@ namespace YanasInstaller
                 if(key == null)
                     return;
                 key.SetValue("DisplayName", AppName + " " + Version);
-                key.SetValue("DisplayVersion", "0.1.0");
+                key.SetValue("DisplayVersion", "0.2.0");
                 key.SetValue("Publisher", "yanas net contributors");
                 key.SetValue("InstallLocation", dir);
                 key.SetValue("UninstallString",
