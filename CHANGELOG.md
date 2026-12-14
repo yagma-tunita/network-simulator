@@ -13,6 +13,8 @@ Simulator-foundation release. Work is tracked on branch `0.2.0`; the stable
 - Experiment tooling: topology and traffic-matrix generation, parameter sweeps,
   batch scenarios, and reproducible reports.
 - Observability: per-flow/queue/link metrics, trace/pcap/report stabilization.
+- Command catalog: one metadata source drives help, search, suggestions, and
+  interactive completion (256 command names, including aliases).
 - Data-center-specific topologies and ECMP/PFC/RoCE are deferred until after the
   simulator foundation is complete.
 

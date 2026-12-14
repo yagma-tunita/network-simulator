@@ -51,6 +51,7 @@
 #include "link/Link.hpp"
 #include "netstack/TcpConnection.hpp"
 #include "topo/CommandRunner.hpp"
+#include "topo/CommandCatalog.hpp"
 #include "topo/Export.hpp"
 #include "topo/JsonConfig.hpp"
 #include "topo/Lint.hpp"
@@ -65,6 +66,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <set>
 #include <utility>
 #include <vector>
 static int g_pass = 0;
@@ -2595,6 +2597,25 @@ static void TestMalformedParsers() {
   }
   CHECK(true);
 }
+static void TestCommandCatalog() {
+  const std::vector<CommandInfo> &cmds = Commands();
+  CHECK(cmds.size() >= 200);
+  std::set<std::string> names;
+  for (const CommandInfo &c : cmds) {
+    CHECK(!c.name.empty());
+    CHECK(names.insert(std::string(c.name)).second);
+  }
+  const CommandInfo *dev = FindCommand("add-device");
+  CHECK(dev != nullptr);
+  CHECK(std::string(dev->usage).find("add-device") != std::string::npos);
+  CHECK(FindCommand("no-such-command") == nullptr);
+  std::vector<std::string> bgp = CompleteCommand("bgp");
+  CHECK(!bgp.empty());
+  for (const std::string &s : bgp)
+    CHECK(s.compare(0, 3, "bgp") == 0);
+  CHECK(!CompleteCommand("zzzz-no-match").size());
+}
+
 static void TestLint() {
   Engine e;
   Topology t;
@@ -5092,6 +5113,7 @@ int main() {
   TestScaffold();
   TestMalformedParsers();
   TestLint();
+TestCommandCatalog();
   TestLinkImpair();
   TestDropReasons();
   TestDropReasonNames();

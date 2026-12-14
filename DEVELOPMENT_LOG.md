@@ -3440,6 +3440,17 @@ Conventions:
 
 ---
 
+## Phase 218 — Command catalog (2026-12-13)
+
+- Added `topo/CommandCatalog.{hpp,cpp}` as the single source for 256 command
+  names/usages, including aliases used by completion.
+- CommandRunner help, prefix help, search, and command suggestions now read the
+  catalog; the interactive completer no longer carries a second command list.
+- Added catalog unit coverage (unique names, lookup, prefix completion).
+- Verified: 1908 unit checks, Linux scenarios/golden, Windows 223 scenarios.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.
