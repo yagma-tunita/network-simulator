@@ -2,6 +2,20 @@
 
 All notable changes to yanas net are recorded here.
 
+## 0.2.0 — development
+
+Simulator-foundation release. Work is tracked on branch `0.2.0`; the stable
+0.1.0 beta remains on `release/0.1.0` and tag `v0.1.0-beta`.
+
+- Scale and performance: larger topologies, event throughput, bounded memory.
+- Model fidelity: configurable queues/buffers, link rates, drop policies,
+  fault injection, and clearer switch/router abstractions.
+- Experiment tooling: topology and traffic-matrix generation, parameter sweeps,
+  batch scenarios, and reproducible reports.
+- Observability: per-flow/queue/link metrics, trace/pcap/report stabilization.
+- Data-center-specific topologies and ECMP/PFC/RoCE are deferred until after the
+  simulator foundation is complete.
+
 ## 0.1.0 — 2026-12-02 (beta)
 
 Initial product build.

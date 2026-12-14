@@ -3427,6 +3427,17 @@ Conventions:
 - Completion output now redraws the input cleanly below its candidate list.
 - Added an interactive key hint and documented terminal scrollback behavior.
 
+## Phase 217 — Start 0.2.0 development branch (2026-12-13)
+
+- Created `release/0.1.0` at the 0.1.0 beta commit and `v0.1.0-beta` tag, so the
+  released version remains frozen and reproducible.
+- Created `0.2.0` as the development branch; the GitHub `main` branch remains
+  the 0.1.0 release until the 0.2.0 line is ready.
+- Bumped `VERSION` and Windows PE metadata to 0.2.0.
+- 0.2.0 scope: simulator foundation first — scale/performance, queue and buffer
+  models, fault injection, traffic matrices, observability, and experiment
+  tooling. Data-center-specific topologies and ECMP/PFC/RoCE remain deferred.
+
 ---
 
 ## Deferred work — terminal UX and Lua (2026-11-29)
