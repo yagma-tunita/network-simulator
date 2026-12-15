@@ -15,8 +15,9 @@ Simulator-foundation release. Work is tracked on branch `0.2.0`; the stable
 - Observability: per-flow/queue/link metrics, trace/pcap/report stabilization.
 - Command catalog: one metadata source drives help, search, suggestions, and
   interactive completion (256 command names, including aliases).
-- Typed experiment spec for devices, ports, and links; JSON topology parsing
-  uses the typed serializer instead of ad-hoc command-string assembly.
+- Typed experiment spec for devices, ports, links, switch STP options, and
+  IPv4/IPv6 routes; JSON parsing uses the typed serializer instead of ad-hoc
+  command-string assembly.
 - Data-center-specific topologies and ECMP/PFC/RoCE are deferred until after the
   simulator foundation is complete.
 

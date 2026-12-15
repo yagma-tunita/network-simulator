@@ -31,11 +31,29 @@ struct LinkSpec
     uint64_t delay = 1;
 };
 
+struct SwitchSpec
+{
+    std::string device;
+    int priority = 32768;
+    std::string mode = "stp";
+    bool enabled = true;
+};
+
+struct RouteSpec
+{
+    std::string router;
+    std::string dst;
+    std::string next;
+};
+
 struct ExperimentSpec
 {
     std::vector<DeviceSpec> devices;
     std::vector<PortSpec> ports;
     std::vector<LinkSpec> links;
+    std::vector<SwitchSpec> switches;
+    std::vector<RouteSpec> routes;
+    std::vector<RouteSpec> routes6;
 };
 
 void AppendTopologyCommands(const ExperimentSpec &spec,

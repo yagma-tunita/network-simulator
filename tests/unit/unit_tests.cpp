@@ -2617,9 +2617,12 @@ static void TestExperimentSpec() {
   p2.tagged = true;
   spec.ports.push_back(p2);
   spec.links.push_back(LinkSpec{"PC1", 0, "SW1", 0, 3});
+  spec.switches.push_back(SwitchSpec{"SW1", 4096, "rstp", true});
+  spec.routes.push_back(RouteSpec{"R1", "10.1.0.0/24", "10.0.0.2"});
+  spec.routes6.push_back(RouteSpec{"R1", "2001:db8:1::/64", "2001:db8::2"});
   std::vector<std::string> cmds;
   AppendTopologyCommands(spec, cmds);
-  CHECK(cmds.size() == 7);
+  CHECK(cmds.size() == 12);
   CHECK(cmds[0] == "add-device PC1 end");
   CHECK(cmds[1] == "add-device SW1 switch");
   CHECK(cmds[2] == "add-port PC1 aa:aa:aa:aa:aa:01 10.0.0.1/24");
@@ -2627,6 +2630,11 @@ static void TestExperimentSpec() {
   CHECK(cmds[4] == "set-ip6 SW1:0 2001:db8::1/64");
   CHECK(cmds[5] == "set-trunk SW1:0 10");
   CHECK(cmds[6] == "connect PC1:0 SW1:0 3");
+  CHECK(cmds[7] == "set-bridge SW1 4096");
+  CHECK(cmds[8] == "set-stp-mode SW1 rstp");
+  CHECK(cmds[9] == "set-stp SW1 on");
+  CHECK(cmds[10] == "add-route R1 10.1.0.0/24 10.0.0.2");
+  CHECK(cmds[11] == "add-route6 R1 2001:db8:1::/64 2001:db8::2");
 }
 
 static void TestCommandCatalog() {

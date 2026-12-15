@@ -1638,29 +1638,31 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
         }
     }
 
-    AppendTopologyCommands(spec, cmds);
-
     const JVal *stp = root.Get("stp");
     if(stp && stp->type == JVal::Arr)
     {
         for(const auto &s : stp->arr)
         {
-            std::string dev = s.S("device");
-            cmds.push_back("set-bridge " + dev + " " + Int(s.N("priority", 32768)));
-            cmds.push_back("set-stp-mode " + dev + " " + s.S("mode", "stp"));
-            if(s.B("enabled", true)) cmds.push_back("set-stp " + dev + " on");
+            SwitchSpec ss;
+            ss.device = s.S("device");
+            ss.priority = int(s.N("priority", 32768));
+            ss.mode = s.S("mode", "stp");
+            ss.enabled = s.B("enabled", true);
+            spec.switches.push_back(std::move(ss));
         }
     }
 
     const JVal *routes = root.Get("routes");
     if(routes && routes->type == JVal::Arr)
         for(const auto &r : routes->arr)
-            cmds.push_back("add-route " + r.S("router") + " " + r.S("dst") + " " + r.S("next"));
+            spec.routes.push_back(RouteSpec{ r.S("router"), r.S("dst"), r.S("next") });
 
     const JVal *routes6 = root.Get("routes6");
     if(routes6 && routes6->type == JVal::Arr)
         for(const auto &r : routes6->arr)
-            cmds.push_back("add-route6 " + r.S("router") + " " + r.S("dst") + " " + r.S("next"));
+            spec.routes6.push_back(RouteSpec{ r.S("router"), r.S("dst"), r.S("next") });
+
+    AppendTopologyCommands(spec, cmds);
 
     const JVal *pbr = root.Get("pbr");
     if(pbr && pbr->type == JVal::Arr)

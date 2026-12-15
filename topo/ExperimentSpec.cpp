@@ -29,4 +29,18 @@ void AppendTopologyCommands(const ExperimentSpec &spec,
         cmds.push_back("connect " + l.aDevice + ":" + std::to_string(l.aPort) + " " +
                        l.bDevice + ":" + std::to_string(l.bPort) + " " +
                        std::to_string(l.delay));
+
+    for(const SwitchSpec &s : spec.switches)
+    {
+        cmds.push_back("set-bridge " + s.device + " " + std::to_string(s.priority));
+        cmds.push_back("set-stp-mode " + s.device + " " + s.mode);
+        if(s.enabled)
+            cmds.push_back("set-stp " + s.device + " on");
+    }
+
+    for(const RouteSpec &r : spec.routes)
+        cmds.push_back("add-route " + r.router + " " + r.dst + " " + r.next);
+
+    for(const RouteSpec &r : spec.routes6)
+        cmds.push_back("add-route6 " + r.router + " " + r.dst + " " + r.next);
 }
