@@ -3488,6 +3488,15 @@ Conventions:
 
 ---
 
+## Phase 222 — Queue latency metrics (2026-12-15)
+
+- Port queue entries now carry enqueue timestamps; drains record per-packet
+  queueing delay into `queueDelaySum` and `queueDelayMax`.
+- `queue-status` reports `delay_sum`/`delay_max`; updated queue unit/scenario
+  checks. Verified 1975 unit checks.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

@@ -18,6 +18,7 @@ Simulator-foundation release. Work is tracked on branch `0.2.0`; the stable
   drop and depth/byte/ECN counters.
 - Deterministic UDP flow generator (`udp-flow`/`udp-flow-stop`/
   `udp-flow-status`) and counters-only sink (`udp-sink`/`udp-sink-status`).
+- Port queue latency accounting (`delay_sum`/`delay_max`) in `queue-status`.
 - Command catalog: one metadata source drives help, search, suggestions, and
   interactive completion (256 command names, including aliases).
 - Typed experiment spec for devices, ports, links, switch STP options, and

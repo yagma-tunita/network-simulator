@@ -624,6 +624,8 @@ static void TestPortQueue() {
   e.RunUntil(20);
   CHECK(pa->egressQueue.empty());
   CHECK(pa->queueDrops == 1);
+  CHECK(pa->queueDelaySum == 3);
+  CHECK(pa->queueDelayMax == 2);
   pa->SetPortQueue(0, 0);
 
   auto makeIpFrame = [&]() {
@@ -648,7 +650,7 @@ static void TestPortQueue() {
   CHECK(pa->egressQueue.size() == 2);
   CHECK(pa->queueEcnMarks == 1);
   IpPacket marked;
-  CHECK(IpPacket::TryFromBytes(pa->egressQueue.back()->payload, marked));
+  CHECK(IpPacket::TryFromBytes(pa->egressQueue.back().frame->payload, marked));
   CHECK(marked.ecn == 3);
   pa->SetPortQueue(0, 0);
   e.RunUntil(30);

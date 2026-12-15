@@ -108,7 +108,8 @@ void Port::Send(const FramePtr &frame)
                 ++queueEcnMarks;
             }
         }
-        egressQueue.push_back(stored);
+        uint64_t enqueuedAt = owner && owner->clock ? owner->clock->Now() : 0;
+        egressQueue.push_back(QueuedFrame{stored, enqueuedAt});
         queueBytes += bytes;
         if(egressQueue.size() > queueMaxDepth)
             queueMaxDepth = egressQueue.size();
@@ -351,11 +352,11 @@ void Port::SetPortQueue(uint32_t ratePps, uint32_t capacity,
     queueEcnThreshold = ecnThreshold;
     if(ratePps == 0 && !egressQueue.empty() && link)
     {
-        std::deque<FramePtr> pending = std::move(egressQueue);
+        std::deque<QueuedFrame> pending = std::move(egressQueue);
         egressQueue.clear();
         queueBytes = 0;
-        for(const FramePtr &f : pending)
-            link->Transmit(this, f);
+        for(const QueuedFrame &q : pending)
+            link->Transmit(this, q.frame);
     }
 }
 
@@ -375,11 +376,16 @@ void Port::DrainQueue()
     uint32_t sent = 0;
     while(!egressQueue.empty() && (queueRatePps == 0 || sent < queueRatePps))
     {
-        FramePtr frame = egressQueue.front();
+        QueuedFrame item = egressQueue.front();
         egressQueue.pop_front();
-        std::size_t bytes = FrameBytes(frame);
+        std::size_t bytes = FrameBytes(item.frame);
         queueBytes = queueBytes >= bytes ? queueBytes - bytes : 0;
-        link->Transmit(this, frame);
+        uint64_t now = owner && owner->clock ? owner->clock->Now() : 0;
+        uint64_t delay = now >= item.enqueuedAt ? now - item.enqueuedAt : 0;
+        queueDelaySum += delay;
+        if(delay > queueDelayMax)
+            queueDelayMax = delay;
+        link->Transmit(this, item.frame);
         ++sent;
     }
     if(!egressQueue.empty())

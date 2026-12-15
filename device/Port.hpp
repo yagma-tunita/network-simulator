@@ -146,12 +146,19 @@ struct Port
     uint32_t queueCapacity = 0;
     uint32_t queueCapacityBytes = 0;
     uint32_t queueEcnThreshold = 0;
-    std::deque<FramePtr> egressQueue;
+    struct QueuedFrame
+    {
+        FramePtr frame;
+        uint64_t enqueuedAt = 0;
+    };
+    std::deque<QueuedFrame> egressQueue;
     uint64_t queueDrops = 0;
     uint64_t queueMaxDepth = 0;
     uint64_t queueBytes = 0;
     uint64_t queueMaxBytes = 0;
     uint64_t queueEcnMarks = 0;
+    uint64_t queueDelaySum = 0;
+    uint64_t queueDelayMax = 0;
     bool queueDrainPending = false;
     std::set<uint8_t> qosHigh;
 

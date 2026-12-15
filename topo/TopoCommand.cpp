@@ -1802,6 +1802,8 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                   << " bytes=" << p->queueBytes
                   << " maxbytes=" << p->queueMaxBytes
                   << " ecn=" << p->queueEcnMarks
+                  << " delay_sum=" << p->queueDelaySum
+                  << " delay_max=" << p->queueDelayMax
                   << " drops=" << p->queueDrops << "\n";
     }
     else if (cmd == "set-link")
