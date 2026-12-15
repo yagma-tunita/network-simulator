@@ -1,4 +1,4 @@
-# yanas net
+# yanas net DCN
 
 <img src="docs/logo.svg" alt="yanas net" width="72" align="left">
 
@@ -16,7 +16,14 @@ It is free software under the GNU GPL v3.0 or later.
 > and bug reports are welcome; scene format may change before 1.0.
 
 **Download:** [yanas net 0.1.0 beta — Windows setup, portable packages, source,
-and checksums](https://github.com/yagma-tunita/network-simulator/releases/latest)
+and checksums](https://github.com/yagma-tunita/yanas-net-dcn/releases/latest)
+
+## Version directories
+
+| Folder | Version | Status | Source |
+| --- | --- | --- | --- |
+| [0.1.0](0.1.0/README.md) | 0.1.0 beta | Released / frozen | `release/0.1.0`, tag `v0.1.0-beta` |
+| [0.2.0](0.2.0/README.md) | 0.2.0 development | Active | `0.2.0` branch |
 
 `yanas net` is an **offline local tool**: it requires no internet access and
 contacts no external services. Install it, run it, and keep all scenes, captures,
