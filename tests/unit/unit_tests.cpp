@@ -52,6 +52,7 @@
 #include "netstack/TcpConnection.hpp"
 #include "topo/CommandRunner.hpp"
 #include "topo/CommandCatalog.hpp"
+#include "topo/ExperimentSpec.hpp"
 #include "topo/Export.hpp"
 #include "topo/JsonConfig.hpp"
 #include "topo/Lint.hpp"
@@ -2597,6 +2598,37 @@ static void TestMalformedParsers() {
   }
   CHECK(true);
 }
+static void TestExperimentSpec() {
+  ExperimentSpec spec;
+  spec.devices.push_back(DeviceSpec{"PC1", "end"});
+  spec.devices.push_back(DeviceSpec{"SW1", "switch"});
+  PortSpec p1;
+  p1.device = "PC1";
+  p1.mac = "aa:aa:aa:aa:aa:01";
+  p1.ip = "10.0.0.1";
+  p1.prefix = 24;
+  spec.ports.push_back(p1);
+  PortSpec p2;
+  p2.device = "SW1";
+  p2.mac = "11:11:11:11:11:01";
+  p2.ip6 = "2001:db8::1";
+  p2.prefix6 = 64;
+  p2.vlan = 10;
+  p2.tagged = true;
+  spec.ports.push_back(p2);
+  spec.links.push_back(LinkSpec{"PC1", 0, "SW1", 0, 3});
+  std::vector<std::string> cmds;
+  AppendTopologyCommands(spec, cmds);
+  CHECK(cmds.size() == 7);
+  CHECK(cmds[0] == "add-device PC1 end");
+  CHECK(cmds[1] == "add-device SW1 switch");
+  CHECK(cmds[2] == "add-port PC1 aa:aa:aa:aa:aa:01 10.0.0.1/24");
+  CHECK(cmds[3] == "add-port SW1 11:11:11:11:11:01");
+  CHECK(cmds[4] == "set-ip6 SW1:0 2001:db8::1/64");
+  CHECK(cmds[5] == "set-trunk SW1:0 10");
+  CHECK(cmds[6] == "connect PC1:0 SW1:0 3");
+}
+
 static void TestCommandCatalog() {
   const std::vector<CommandInfo> &cmds = Commands();
   CHECK(cmds.size() >= 200);
@@ -5114,6 +5146,7 @@ int main() {
   TestMalformedParsers();
   TestLint();
 TestCommandCatalog();
+TestExperimentSpec();
   TestLinkImpair();
   TestDropReasons();
   TestDropReasonNames();

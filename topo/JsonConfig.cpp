@@ -1,4 +1,5 @@
 #include "JsonConfig.hpp"
+#include "ExperimentSpec.hpp"
 #include "Topology.hpp"
 #include "../device/Device.hpp"
 #include "../device/EndDevice.hpp"
@@ -1597,54 +1598,28 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
 
     if(root.type != JVal::Obj) { err = "top-level JSON must be an object"; return false; }
 
-    std::map<std::string, std::size_t> idx;
+    ExperimentSpec spec;
 
     const JVal *devs = root.Get("devices");
     if(devs && devs->type == JVal::Arr)
         for(const auto &d : devs->arr)
-            cmds.push_back("add-device " + d.S("name") + " " + d.S("kind"));
+            spec.devices.push_back(DeviceSpec{ d.S("name"), d.S("kind") });
 
     const JVal *ports = root.Get("ports");
     if(ports && ports->type == JVal::Arr)
     {
         for(const auto &p : ports->arr)
         {
-            std::string dev = p.S("device");
-            std::string mac = p.S("mac");
-            std::string ip = p.S("ip");
-            std::string ip6 = p.S("ip6");
-            int prefix6 = int(p.N("prefix6", 64));
-            int prefix = int(p.N("prefix", 0));
-            bool tagged = p.B("tagged", false);
-            int vlan = int(p.N("vlan", 0));
-
-            std::string cmd = "add-port ";
-            cmd += dev;
-            cmd += ' ';
-            cmd += mac;
-            if(!ip.empty())
-            {
-                cmd += ' ';
-                cmd += ip;
-                cmd += '/';
-                cmd += std::to_string(prefix);
-            }
-            cmds.push_back(std::move(cmd));
-
-            std::size_t pi = idx[dev]++;
-            std::string ref = dev + ":" + std::to_string(pi);
-            if(!ip6.empty())
-            {
-                std::string cmd6 = "set-ip6 ";
-                cmd6 += ref;
-                cmd6 += ' ';
-                cmd6 += ip6;
-                cmd6 += '/';
-                cmd6 += std::to_string(prefix6);
-                cmds.push_back(std::move(cmd6));
-            }
-            if(tagged) cmds.push_back("set-trunk " + ref + " " + std::to_string(vlan));
-            else if(vlan != 0) cmds.push_back("set-vlan " + ref + " " + std::to_string(vlan));
+            PortSpec ps;
+            ps.device = p.S("device");
+            ps.mac = p.S("mac");
+            ps.ip = p.S("ip");
+            ps.prefix = int(p.N("prefix", 0));
+            ps.ip6 = p.S("ip6");
+            ps.prefix6 = int(p.N("prefix6", 64));
+            ps.vlan = int(p.N("vlan", 0));
+            ps.tagged = p.B("tagged", false);
+            spec.ports.push_back(std::move(ps));
         }
     }
 
@@ -1653,12 +1628,17 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
     {
         for(const auto &l : links->arr)
         {
-            cmds.push_back("connect " +
-                l.S("a_device") + ":" + Int(l.N("a_port")) + " " +
-                l.S("b_device") + ":" + Int(l.N("b_port")) + " " +
-                Int(l.N("delay", 1)));
+            LinkSpec ls;
+            ls.aDevice = l.S("a_device");
+            ls.aPort = int(l.N("a_port"));
+            ls.bDevice = l.S("b_device");
+            ls.bPort = int(l.N("b_port"));
+            ls.delay = static_cast<uint64_t>(static_cast<long long>(l.N("delay", 1)));
+            spec.links.push_back(std::move(ls));
         }
     }
+
+    AppendTopologyCommands(spec, cmds);
 
     const JVal *stp = root.Get("stp");
     if(stp && stp->type == JVal::Arr)

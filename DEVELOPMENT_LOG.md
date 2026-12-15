@@ -3451,6 +3451,19 @@ Conventions:
 
 ---
 
+## Phase 219 — Typed topology/experiment spec (2026-12-14)
+
+- Added `topo/ExperimentSpec.{hpp,cpp}` with typed `DeviceSpec`, `PortSpec`,
+  `LinkSpec`, and `ExperimentSpec`; `AppendTopologyCommands` is the single
+  serializer for the topology/ports/links command prefix.
+- `ParseConfigJson` now parses devices/ports/links into `ExperimentSpec` and
+  emits the same commands through the typed serializer, removing duplicated
+  string assembly for the topology portion.
+- Added spec serialization unit coverage. Verified 1916 unit checks, Linux
+  scenarios/golden.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.
