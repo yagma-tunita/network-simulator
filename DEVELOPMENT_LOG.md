@@ -3464,6 +3464,18 @@ Conventions:
 
 ---
 
+## Phase 220 — Per-port queue foundation (2026-12-15)
+
+- Added per-port egress FIFO queue state and drain scheduling to `Port`:
+  configurable service rate, packet capacity, queue drops, max depth and drain
+  events driven by the deterministic scheduler.
+- Added `port-queue <dev:idx> on <pps> <capacity> | off` and
+  `queue-status <dev:idx>`; defaults remain disabled for backward compatibility.
+- Added unit test and `tests/port_queue` scenario; verified 1937 unit checks and
+  Windows 224 scenarios.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

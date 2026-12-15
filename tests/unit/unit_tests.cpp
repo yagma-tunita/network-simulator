@@ -601,6 +601,32 @@ static void TestTopologyBuilder() {
   CHECK(t.ports.empty());
   CHECK(t.links.empty());
 }
+static void TestPortQueue() {
+  Engine e;
+  Topology t;
+  t.AddEndDevice("A");
+  t.AddEndDevice("B");
+  t.AddPort("A", Mac("02:00:00:00:40:01"));
+  t.AddPort("B", Mac("02:00:00:00:40:02"));
+  t.Connect("A", 0, "B", 0, 1);
+  t.SetEngine(&e);
+  Port *pa = t.FindPort("A", 0);
+  CHECK(pa != nullptr);
+  pa->SetPortQueue(1, 2);
+  for (int i = 0; i < 3; ++i) {
+    EthernetFrame f(Mac("02:00:00:00:40:02"), Mac("02:00:00:00:40:01"),
+                    EthernetFrame::kIPv4, std::vector<uint8_t>(20, 0));
+    pa->Send(std::make_shared<const EthernetFrame>(f));
+  }
+  CHECK(pa->queueDrops == 1);
+  CHECK(pa->queueMaxDepth == 2);
+  CHECK(pa->egressQueue.size() == 2);
+  e.RunUntil(20);
+  CHECK(pa->egressQueue.empty());
+  CHECK(pa->queueDrops == 1);
+  pa->SetPortQueue(0, 0);
+}
+
 static void TestDropReasons() {
   Port p;
   p.CountDrop(DropReason::Mtu);
@@ -5102,6 +5128,7 @@ int main() {
   TestEngineBasics();
   TestTopologyBuilder();
   TestDropReasons();
+TestPortQueue();
   TestPingEndToEnd();
   TestRouteEndToEnd();
   TestIcmpErrors();
@@ -5157,6 +5184,7 @@ TestCommandCatalog();
 TestExperimentSpec();
   TestLinkImpair();
   TestDropReasons();
+TestPortQueue();
   TestDropReasonNames();
   TestChecksum();
   TestBer();

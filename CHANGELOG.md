@@ -13,6 +13,8 @@ Simulator-foundation release. Work is tracked on branch `0.2.0`; the stable
 - Experiment tooling: topology and traffic-matrix generation, parameter sweeps,
   batch scenarios, and reproducible reports.
 - Observability: per-flow/queue/link metrics, trace/pcap/report stabilization.
+- Per-port egress FIFO queue foundation (`port-queue`/`queue-status`) with
+  configurable service rate, packet capacity, drop and max-depth counters.
 - Command catalog: one metadata source drives help, search, suggestions, and
   interactive completion (256 command names, including aliases).
 - Typed experiment spec for devices, ports, links, switch STP options, and

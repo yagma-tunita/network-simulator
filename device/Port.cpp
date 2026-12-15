@@ -5,8 +5,22 @@
 #include "../core/Ipv6Packet.hpp"
 #include "../core/Ipv6Fragment.hpp"
 #include "../engine/Clock.hpp"
+#include "../engine/Event.hpp"
+#include "../engine/Scheduler.hpp"
+#include <memory>
 #include <utility>
 #include <algorithm>
+
+namespace
+{
+    struct PortQueueEvent : Event
+    {
+        Port *port;
+        explicit PortQueueEvent(Port *p) : port(p) {}
+        void Execute(Engine &) override { port->DrainQueue(); }
+        const char *Name() const override { return "port-queue"; }
+    };
+}
 
 const char *DropReasonName(DropReason reason)
 {
@@ -39,6 +53,21 @@ void Port::Send(const FramePtr &frame)
 {
     if(!link)
         return;
+
+    if(queueRatePps > 0 && owner && owner->scheduler)
+    {
+        if(queueCapacity > 0 && egressQueue.size() >= queueCapacity)
+        {
+            ++queueDrops;
+            CountDrop(DropReason::Qos);
+            return;
+        }
+        egressQueue.push_back(frame);
+        if(egressQueue.size() > queueMaxDepth)
+            queueMaxDepth = egressQueue.size();
+        ScheduleQueueDrain();
+        return;
+    }
 
     if(owner && owner->FragmentIpv6AtEgress() &&
        frame->type == EthernetFrame::kIPv6)
@@ -262,6 +291,44 @@ bool Port::HandleIpv6Fragment(FramePtr &frame, const Ipv6Packet &pkt)
     frame = std::make_shared<const EthernetFrame>(out);
     ip6Fragments.erase(key);
     return true;
+}
+
+void Port::SetPortQueue(uint32_t ratePps, uint32_t capacity)
+{
+    queueRatePps = ratePps;
+    queueCapacity = capacity;
+    if(ratePps == 0 && !egressQueue.empty() && link)
+    {
+        std::deque<FramePtr> pending = std::move(egressQueue);
+        egressQueue.clear();
+        for(const FramePtr &f : pending)
+            link->Transmit(this, f);
+    }
+}
+
+void Port::ScheduleQueueDrain()
+{
+    if(queueDrainPending || !owner || !owner->scheduler)
+        return;
+    queueDrainPending = true;
+    owner->scheduler->ScheduleAfter(1, std::make_unique<PortQueueEvent>(this));
+}
+
+void Port::DrainQueue()
+{
+    queueDrainPending = false;
+    if(!link)
+        return;
+    uint32_t sent = 0;
+    while(!egressQueue.empty() && (queueRatePps == 0 || sent < queueRatePps))
+    {
+        FramePtr frame = egressQueue.front();
+        egressQueue.pop_front();
+        link->Transmit(this, frame);
+        ++sent;
+    }
+    if(!egressQueue.empty())
+        ScheduleQueueDrain();
 }
 
 void Port::SetIp(Ipv4 newip, uint8_t prefix)

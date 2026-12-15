@@ -10,6 +10,7 @@
 #include <map>
 #include <set>
 #include <vector>
+#include <deque>
 
 struct Link;
 struct Device;
@@ -141,6 +142,12 @@ struct Port
     std::map<uint8_t, uint8_t> qosRemark;
     uint32_t qosShapePps = 0;
     uint64_t qosShapeDrops = 0;
+    uint32_t queueRatePps = 0;
+    uint32_t queueCapacity = 0;
+    std::deque<FramePtr> egressQueue;
+    uint64_t queueDrops = 0;
+    uint64_t queueMaxDepth = 0;
+    bool queueDrainPending = false;
     std::set<uint8_t> qosHigh;
 
     uint32_t stpCost = 19;
@@ -201,6 +208,9 @@ struct Port
     bool HandleIpv6Fragment(FramePtr &frame, const Ipv6Packet &pkt);
 
     void SetIp(Ipv4 newip, uint8_t prefix);
+    void SetPortQueue(uint32_t ratePps, uint32_t capacity);
+    void ScheduleQueueDrain();
+    void DrainQueue();
     void Attach(Link *l);
 
     Port() = default;

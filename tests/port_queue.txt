@@ -1,0 +1,14 @@
+add-device A end
+add-device B end
+add-port A aa:bb:cc:00:40:01 10.40.0.1/24
+add-port B aa:bb:cc:00:40:02 10.40.0.2/24
+connect A:0 B:0
+ping A 10.40.0.2
+run 20
+port-queue A:0 on 1 2
+udp-send A 10.40.0.2 5000 one
+udp-send A 10.40.0.2 5000 two
+udp-send A 10.40.0.2 5000 three
+queue-status A:0
+run 20
+queue-status A:0

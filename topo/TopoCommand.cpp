@@ -1755,6 +1755,46 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         std::cout << t[1] << " ";
         sw->PrintStp();
     }
+    else if (cmd == "port-queue")
+    {
+        if (t.size() == 3 && t[2] == "off")
+        {
+            auto ref = ParsePortRef(t[1]);
+            Port *p = topo.FindPort(ref.first, ref.second);
+            if (!p)
+                throw std::invalid_argument("unknown port");
+            p->SetPortQueue(0, 0);
+            return;
+        }
+        if (t.size() != 5 || t[2] != "on")
+            throw std::invalid_argument("port-queue <dev:idx> on <pps> <capacity> | off");
+        auto ref = ParsePortRef(t[1]);
+        Port *p = topo.FindPort(ref.first, ref.second);
+        if (!p)
+            throw std::invalid_argument("unknown port");
+        unsigned long pps = std::stoul(t[3]);
+        unsigned long cap = std::stoul(t[4]);
+        if (pps == 0 || pps > 1000000)
+            throw std::invalid_argument("queue pps must be 1..1000000");
+        if (cap > 1000000)
+            throw std::invalid_argument("queue capacity must be 0..1000000 packets");
+        p->SetPortQueue(uint32_t(pps), uint32_t(cap));
+    }
+    else if (cmd == "queue-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("queue-status <dev:idx>");
+        auto ref = ParsePortRef(t[1]);
+        Port *p = topo.FindPort(ref.first, ref.second);
+        if (!p)
+            throw std::invalid_argument("unknown port");
+        std::cout << "queue " << t[1]
+                  << " rate=" << p->queueRatePps
+                  << " capacity=" << p->queueCapacity
+                  << " depth=" << p->egressQueue.size()
+                  << " max=" << p->queueMaxDepth
+                  << " drops=" << p->queueDrops << "\n";
+    }
     else if (cmd == "set-link")
     {
         if (t.size() < 3)
