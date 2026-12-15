@@ -3477,6 +3477,17 @@ Conventions:
 
 ---
 
+## Phase 221 — Deterministic UDP flow and sink (2026-12-15)
+
+- Added deterministic UDP flow scheduling to `EndDevice`: fixed count/size/interval
+  packets via scheduler event, with stop and status commands.
+- Added counters-only UDP sink (`udp-sink`/`udp-sink-status`) so large traffic
+  experiments do not print every datagram.
+- Added `udp-flow`, `udp-flow-stop`, `udp-flow-status`; unit and scenario tests.
+  Verified 1971 unit checks, Linux/golden and Windows 225 scenarios.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

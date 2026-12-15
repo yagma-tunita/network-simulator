@@ -2178,6 +2178,86 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::runtime_error(err);
         std::cout << "exported " << t[1] << " to " << t[2] << "\n";
     }
+    else if (cmd == "udp-sink")
+    {
+        if (t.size() != 3 && t.size() != 4)
+            throw std::invalid_argument("udp-sink <device> on|off [port]");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        if (t[2] != "on" && t[2] != "off")
+            throw std::invalid_argument("udp-sink <device> on|off [port]");
+        unsigned port = 5000;
+        if (t.size() == 4)
+        {
+            port = std::stoul(t[3]);
+            if (port == 0 || port > 65535)
+                throw std::invalid_argument("udp sink port out of range");
+        }
+        e->SetUdpSink(t[2] == "on", uint16_t(port));
+    }
+    else if (cmd == "udp-sink-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("udp-sink-status <device>");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        std::cout << "udp-sink " << t[1]
+                  << " enabled=" << (e->udpSinkEnabled ? "on" : "off")
+                  << " port=" << e->udpSinkPort
+                  << " packets=" << e->udpSinkPackets
+                  << " bytes=" << e->udpSinkBytes << "\n";
+    }
+    else if (cmd == "udp-flow")
+    {
+        if (t.size() != 7)
+            throw std::invalid_argument("udp-flow <device> <dst> <dport> <count> <size> <interval>");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        Ipv4 dst(t[2]);
+        unsigned dport = std::stoul(t[3]);
+        unsigned long count = std::stoul(t[4]);
+        unsigned long size = std::stoul(t[5]);
+        unsigned long interval = std::stoul(t[6]);
+        if (dport == 0 || dport > 65535)
+            throw std::invalid_argument("udp flow port out of range");
+        if (count == 0 || count > 10000000)
+            throw std::invalid_argument("udp flow count must be 1..10000000");
+        if (size > 60000)
+            throw std::invalid_argument("udp flow size must be 0..60000");
+        if (interval == 0 || interval > 1000000)
+            throw std::invalid_argument("udp flow interval must be 1..1000000");
+        e->StartUdpFlow(dst, uint16_t(dport), uint32_t(count),
+                        uint32_t(size), uint64_t(interval));
+    }
+    else if (cmd == "udp-flow-stop")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("udp-flow-stop <device>");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        e->StopUdpFlow();
+    }
+    else if (cmd == "udp-flow-status")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("udp-flow-status <device>");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        std::cout << "udp-flow " << t[1]
+                  << " active=" << (e->udpFlowActive ? "on" : "off")
+                  << " sent=" << e->udpFlowSent
+                  << " remaining=" << (e->udpFlowCount > e->udpFlowSent
+                        ? e->udpFlowCount - e->udpFlowSent : 0)
+                  << " dst=" << e->udpFlowDst.ToString()
+                  << " port=" << e->udpFlowPort
+                  << " size=" << e->udpFlowSize
+                  << " interval=" << e->udpFlowInterval << "\n";
+    }
     else if (cmd == "udp-echo")
     {
         if (t.size() != 3 && t.size() != 4)

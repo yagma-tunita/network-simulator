@@ -234,6 +234,17 @@ namespace
         const char *Name() const override { return "dhcp-timer"; }
     };
 
+    struct UdpFlowEvent : Event
+    {
+        EndDevice *dev;
+        uint64_t gen;
+
+        UdpFlowEvent(EndDevice *d, uint64_t g) : dev(d), gen(g) {}
+
+        void Execute(Engine &) override { dev->OnUdpFlowTick(gen); }
+        const char *Name() const override { return "udp-flow"; }
+    };
+
 }
 
 void EndDevice::OnFrame(Port *port, const FramePtr &frame)
@@ -717,6 +728,13 @@ void EndDevice::HandleIp(Port *port, const FramePtr &frame)
         if (!UdpDatagram::TryFromBytes(pkt.payload, d))
             return;
 
+        if (udpSinkEnabled && d.dstPort == udpSinkPort)
+        {
+            ++udpSinkPackets;
+            udpSinkBytes += d.payload.size();
+            return;
+        }
+
         if (udpEchoEnabled && d.dstPort == udpEchoPort)
         {
             UdpDatagram rep;
@@ -1008,6 +1026,55 @@ void EndDevice::SetUdpEcho(bool on, uint16_t port)
 {
     udpEchoEnabled = on;
     udpEchoPort = port;
+}
+
+void EndDevice::SetUdpSink(bool on, uint16_t port)
+{
+    udpSinkEnabled = on;
+    udpSinkPort = port;
+}
+
+void EndDevice::StartUdpFlow(Ipv4 dst, uint16_t port, uint32_t count,
+                             uint32_t size, uint64_t interval)
+{
+    ++udpFlowGen;
+    udpFlowDst = dst;
+    udpFlowPort = port;
+    udpFlowCount = count;
+    udpFlowSent = 0;
+    udpFlowSize = size;
+    udpFlowInterval = interval;
+    udpFlowActive = count > 0 && scheduler != nullptr;
+    if(udpFlowActive)
+        scheduler->ScheduleAfter(0,
+            std::make_unique<UdpFlowEvent>(this, udpFlowGen));
+}
+
+void EndDevice::StopUdpFlow()
+{
+    udpFlowActive = false;
+    ++udpFlowGen;
+}
+
+void EndDevice::OnUdpFlowTick(uint64_t gen)
+{
+    if(!udpFlowActive || gen != udpFlowGen)
+        return;
+    if(udpFlowSent >= udpFlowCount)
+    {
+        udpFlowActive = false;
+        return;
+    }
+    std::string payload(udpFlowSize, char('a' + (udpFlowSent % 26)));
+    SendUdp(udpFlowDst, udpFlowPort, payload, 40000);
+    ++udpFlowSent;
+    if(udpFlowSent >= udpFlowCount)
+    {
+        udpFlowActive = false;
+        return;
+    }
+    scheduler->ScheduleAfter(udpFlowInterval,
+        std::make_unique<UdpFlowEvent>(this, udpFlowGen));
 }
 
 void EndDevice::SetTcpEcho(bool on, uint16_t port)

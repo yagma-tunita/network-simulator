@@ -1,0 +1,12 @@
+add-device A end
+add-device B end
+add-port A aa:bb:cc:00:51:01 10.50.0.1/24
+add-port B aa:bb:cc:00:51:02 10.50.0.2/24
+connect A:0 B:0
+ping A 10.50.0.2
+run 20
+udp-sink B on 5000
+udp-flow A 10.50.0.2 5000 5 100 2
+run 30
+udp-flow-status A
+udp-sink-status B

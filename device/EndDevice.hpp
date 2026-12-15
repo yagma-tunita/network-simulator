@@ -59,6 +59,18 @@ struct EndDevice : Device
 
     bool udpEchoEnabled = false;
     uint16_t udpEchoPort = 7;
+    bool udpSinkEnabled = false;
+    uint16_t udpSinkPort = 5000;
+    uint64_t udpSinkPackets = 0;
+    uint64_t udpSinkBytes = 0;
+    bool udpFlowActive = false;
+    Ipv4 udpFlowDst;
+    uint16_t udpFlowPort = 5000;
+    uint32_t udpFlowCount = 0;
+    uint32_t udpFlowSent = 0;
+    uint32_t udpFlowSize = 64;
+    uint64_t udpFlowInterval = 1;
+    uint64_t udpFlowGen = 0;
     bool snmpPending = false;
     uint32_t snmpRequestId = 1;
     std::string snmpPendingOid;
@@ -448,6 +460,11 @@ struct EndDevice : Device
     void SendMulticast6(const Ipv6 &group, uint16_t dstPort,
                         const std::string &payload, Port *egress);
     void SetUdpEcho(bool on, uint16_t port = 7);
+    void SetUdpSink(bool on, uint16_t port = 5000);
+    void StartUdpFlow(Ipv4 dst, uint16_t port, uint32_t count,
+                      uint32_t size, uint64_t interval);
+    void StopUdpFlow();
+    void OnUdpFlowTick(uint64_t gen);
     void SetTcpEcho(bool on, uint16_t port = 0);
     void TcpEchoClient(Ipv4 targetIp, uint16_t dstPort, const std::string &text);
     void SetTcpListen(bool on, uint16_t port = 0);

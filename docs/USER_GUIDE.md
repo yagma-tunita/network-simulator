@@ -147,6 +147,11 @@ arp-table <device> | mac-table <switch>
 export     dot|svg <file>
 udp-echo   <device> on|off [port]
 udp-send   <device> <ip> <dport> [df] <text...>
+udp-sink   <device> on|off [port]
+udp-sink-status <device>
+udp-flow   <device> <dst> <dport> <count> <size> <interval>
+udp-flow-stop <device>
+udp-flow-status <device>
 multicast-send <device> <group> <dport> <text...>
 igmp-join  <device> <group>
 igmp-leave <device> <group>

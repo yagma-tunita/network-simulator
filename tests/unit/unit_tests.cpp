@@ -654,6 +654,32 @@ static void TestPortQueue() {
   e.RunUntil(30);
 }
 
+static void TestUdpFlow() {
+  Engine e;
+  Topology t;
+  t.AddEndDevice("A");
+  t.AddEndDevice("B");
+  t.AddPort("A", Mac("02:00:00:00:51:01"), Ipv4("10.51.0.1"), 24);
+  t.AddPort("B", Mac("02:00:00:00:51:02"), Ipv4("10.51.0.2"), 24);
+  t.Connect("A", 0, "B", 0, 1);
+  t.SetEngine(&e);
+  EndDevice *a = dynamic_cast<EndDevice *>(t.FindDevice("A"));
+  EndDevice *b = dynamic_cast<EndDevice *>(t.FindDevice("B"));
+  CHECK(a != nullptr && b != nullptr);
+  a->SendPing(Ipv4("10.51.0.2"));
+  e.RunUntil(20);
+  b->SetUdpSink(true, 5000);
+  a->StartUdpFlow(Ipv4("10.51.0.2"), 5000, 4, 50, 2);
+  e.RunUntil(60);
+  CHECK(a->udpFlowSent == 4);
+  CHECK(!a->udpFlowActive);
+  CHECK(b->udpSinkPackets == 4);
+  CHECK(b->udpSinkBytes == 200);
+  a->StartUdpFlow(Ipv4("10.51.0.2"), 5000, 10, 50, 2);
+  a->StopUdpFlow();
+  CHECK(!a->udpFlowActive);
+}
+
 static void TestDropReasons() {
   Port p;
   p.CountDrop(DropReason::Mtu);
@@ -5156,6 +5182,7 @@ int main() {
   TestTopologyBuilder();
   TestDropReasons();
 TestPortQueue();
+TestUdpFlow();
   TestPingEndToEnd();
   TestRouteEndToEnd();
   TestIcmpErrors();
@@ -5212,6 +5239,7 @@ TestExperimentSpec();
   TestLinkImpair();
   TestDropReasons();
 TestPortQueue();
+TestUdpFlow();
   TestDropReasonNames();
   TestChecksum();
   TestBer();

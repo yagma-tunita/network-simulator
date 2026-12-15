@@ -988,6 +988,11 @@ traceroute6 <device> <ipv6> [max-hops]         # ICMPv6 traceroute
 export     dot|svg <file>                      # export topology diagram
 udp-echo   <device> on|off [port]              # UDP echo service
 udp-send   <device> <ip> <dport> [df] [dscp <n>] <text...>  # send a UDP datagram
+udp-sink   <device> on|off [port]              # UDP counters-only sink
+udp-sink-status <device>
+udp-flow   <device> <dst> <dport> <count> <size> <interval>
+udp-flow-stop <device>
+udp-flow-status <device>
 multicast-send <device> <group> <dport> <text...> # send IPv4 multicast
 igmp-join  <device> <group>                    # join a multicast group
 igmp-leave <device> <group>                    # leave a multicast group
