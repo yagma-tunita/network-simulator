@@ -3467,12 +3467,13 @@ Conventions:
 ## Phase 220 — Per-port queue foundation (2026-12-15)
 
 - Added per-port egress FIFO queue state and drain scheduling to `Port`:
-  configurable service rate, packet capacity, queue drops, max depth and drain
-  events driven by the deterministic scheduler.
-- Added `port-queue <dev:idx> on <pps> <capacity> | off` and
+  configurable service rate, packet/byte capacity, ECN marking threshold,
+  queue drops, depth/byte/ECN counters and drain events driven by the
+  deterministic scheduler.
+- Added `port-queue <dev:idx> on <pps> <packets> [bytes] [ecn-bytes] | off` and
   `queue-status <dev:idx>`; defaults remain disabled for backward compatibility.
-- Added unit test and `tests/port_queue` scenario; verified 1937 unit checks and
-  Windows 224 scenarios.
+- Added unit tests (capacity, bytes, ECN) and `tests/port_queue` scenario;
+  verified 1949 unit checks and Linux/Windows scenarios.
 
 ---
 

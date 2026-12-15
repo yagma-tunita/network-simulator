@@ -625,6 +625,33 @@ static void TestPortQueue() {
   CHECK(pa->egressQueue.empty());
   CHECK(pa->queueDrops == 1);
   pa->SetPortQueue(0, 0);
+
+  auto makeIpFrame = [&]() {
+    IpPacket ip(Ipv4("10.40.0.1"), Ipv4("10.40.0.2"), IpPacket::kUdp,
+                std::vector<uint8_t>(20, 0));
+    ip.ecn = 2;
+    return std::make_shared<const EthernetFrame>(
+        Mac("02:00:00:00:40:02"), Mac("02:00:00:00:40:01"),
+        EthernetFrame::kIPv4, ip.ToBytes());
+  };
+  uint64_t dropsBefore = pa->queueDrops;
+  pa->SetPortQueue(1, 10, 100, 0);
+  pa->Send(makeIpFrame());
+  pa->Send(makeIpFrame());
+  CHECK(pa->queueDrops == dropsBefore + 1);
+  CHECK(pa->queueBytes == 54);
+  pa->SetPortQueue(0, 0);
+
+  pa->SetPortQueue(1, 10, 1000, 1);
+  pa->Send(makeIpFrame());
+  pa->Send(makeIpFrame());
+  CHECK(pa->egressQueue.size() == 2);
+  CHECK(pa->queueEcnMarks == 1);
+  IpPacket marked;
+  CHECK(IpPacket::TryFromBytes(pa->egressQueue.back()->payload, marked));
+  CHECK(marked.ecn == 3);
+  pa->SetPortQueue(0, 0);
+  e.RunUntil(30);
 }
 
 static void TestDropReasons() {

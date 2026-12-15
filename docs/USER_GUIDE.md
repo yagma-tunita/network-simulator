@@ -188,7 +188,7 @@ qos-mark <router> <dev:idx> <dscp|off>
 qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear
 qos-police <router> <dev:idx> <pps|off>
 qos-shape <router> <dev:idx> <pps|off>
-port-queue <dev:idx> on <pps> <capacity> | off
+port-queue <dev:idx> on <pps> <packets> [bytes] [ecn-bytes] | off
 queue-status <dev:idx>
 qos-priority <router> <dev:idx> <dscp|clear>
 qos-status <router>

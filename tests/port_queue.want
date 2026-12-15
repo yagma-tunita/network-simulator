@@ -1,5 +1,5 @@
 ping reply from 10.40.0.2 seq=1 time=2
-queue A:0 rate=1 capacity=2 depth=2 max=2 drops=1
+queue A:0 rate=1 capacity=2 depth=2 max=2 bytes=90 maxbytes=90 ecn=0 drops=1
 udp from 10.40.0.1:40000 "one"
 udp from 10.40.0.1:40000 "two"
-queue A:0 rate=1 capacity=2 depth=0 max=2 drops=1
+queue A:0 rate=1 capacity=2 depth=0 max=2 bytes=0 maxbytes=90 ecn=0 drops=1

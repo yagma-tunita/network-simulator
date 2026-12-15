@@ -20,6 +20,40 @@ namespace
         void Execute(Engine &) override { port->DrainQueue(); }
         const char *Name() const override { return "port-queue"; }
     };
+
+    std::size_t FrameBytes(const FramePtr &frame)
+    {
+        return std::size_t(14) + frame->payload.size() +
+               (frame->hasVlanTag ? 4 : 0);
+    }
+
+    FramePtr MarkEcn(const FramePtr &frame)
+    {
+        EthernetFrame out = *frame;
+        if(frame->type == EthernetFrame::kIPv4)
+        {
+            IpPacket pkt;
+            if(!IpPacket::TryFromBytes(frame->payload, pkt))
+                return frame;
+            if(pkt.ecn != 1 && pkt.ecn != 2)
+                return frame;
+            pkt.ecn = 3;
+            out.payload = pkt.ToBytes();
+            return std::make_shared<const EthernetFrame>(out);
+        }
+        if(frame->type == EthernetFrame::kIPv6)
+        {
+            Ipv6Packet pkt;
+            if(!Ipv6Packet::TryFromBytes(frame->payload, pkt))
+                return frame;
+            if((pkt.trafficClass & 3) != 1 && (pkt.trafficClass & 3) != 2)
+                return frame;
+            pkt.trafficClass = uint8_t((pkt.trafficClass & ~3u) | 3u);
+            out.payload = pkt.ToBytes();
+            return std::make_shared<const EthernetFrame>(out);
+        }
+        return frame;
+    }
 }
 
 const char *DropReasonName(DropReason reason)
@@ -56,15 +90,30 @@ void Port::Send(const FramePtr &frame)
 
     if(queueRatePps > 0 && owner && owner->scheduler)
     {
-        if(queueCapacity > 0 && egressQueue.size() >= queueCapacity)
+        std::size_t bytes = FrameBytes(frame);
+        if((queueCapacity > 0 && egressQueue.size() >= queueCapacity) ||
+           (queueCapacityBytes > 0 && queueBytes + bytes > queueCapacityBytes))
         {
             ++queueDrops;
             CountDrop(DropReason::Qos);
             return;
         }
-        egressQueue.push_back(frame);
+        FramePtr stored = frame;
+        if(queueEcnThreshold > 0 && queueBytes >= queueEcnThreshold)
+        {
+            FramePtr marked = MarkEcn(frame);
+            if(marked != frame)
+            {
+                stored = marked;
+                ++queueEcnMarks;
+            }
+        }
+        egressQueue.push_back(stored);
+        queueBytes += bytes;
         if(egressQueue.size() > queueMaxDepth)
             queueMaxDepth = egressQueue.size();
+        if(queueBytes > queueMaxBytes)
+            queueMaxBytes = queueBytes;
         ScheduleQueueDrain();
         return;
     }
@@ -293,14 +342,18 @@ bool Port::HandleIpv6Fragment(FramePtr &frame, const Ipv6Packet &pkt)
     return true;
 }
 
-void Port::SetPortQueue(uint32_t ratePps, uint32_t capacity)
+void Port::SetPortQueue(uint32_t ratePps, uint32_t capacity,
+                        uint32_t capacityBytes, uint32_t ecnThreshold)
 {
     queueRatePps = ratePps;
     queueCapacity = capacity;
+    queueCapacityBytes = capacityBytes;
+    queueEcnThreshold = ecnThreshold;
     if(ratePps == 0 && !egressQueue.empty() && link)
     {
         std::deque<FramePtr> pending = std::move(egressQueue);
         egressQueue.clear();
+        queueBytes = 0;
         for(const FramePtr &f : pending)
             link->Transmit(this, f);
     }
@@ -324,6 +377,8 @@ void Port::DrainQueue()
     {
         FramePtr frame = egressQueue.front();
         egressQueue.pop_front();
+        std::size_t bytes = FrameBytes(frame);
+        queueBytes = queueBytes >= bytes ? queueBytes - bytes : 0;
         link->Transmit(this, frame);
         ++sent;
     }

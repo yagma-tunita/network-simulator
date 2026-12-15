@@ -1766,8 +1766,8 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             p->SetPortQueue(0, 0);
             return;
         }
-        if (t.size() != 5 || t[2] != "on")
-            throw std::invalid_argument("port-queue <dev:idx> on <pps> <capacity> | off");
+        if ((t.size() != 5 && t.size() != 6 && t.size() != 7) || t[2] != "on")
+            throw std::invalid_argument("port-queue <dev:idx> on <pps> <packets> [bytes] [ecn-bytes] | off");
         auto ref = ParsePortRef(t[1]);
         Port *p = topo.FindPort(ref.first, ref.second);
         if (!p)
@@ -1778,7 +1778,13 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::invalid_argument("queue pps must be 1..1000000");
         if (cap > 1000000)
             throw std::invalid_argument("queue capacity must be 0..1000000 packets");
-        p->SetPortQueue(uint32_t(pps), uint32_t(cap));
+        unsigned long bytes = t.size() >= 6 ? std::stoul(t[5]) : 0;
+        unsigned long ecn = t.size() >= 7 ? std::stoul(t[6]) : 0;
+        if (bytes > 100000000)
+            throw std::invalid_argument("queue byte capacity must be 0..100000000");
+        if (ecn > 100000000)
+            throw std::invalid_argument("queue ECN threshold must be 0..100000000");
+        p->SetPortQueue(uint32_t(pps), uint32_t(cap), uint32_t(bytes), uint32_t(ecn));
     }
     else if (cmd == "queue-status")
     {
@@ -1793,6 +1799,9 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                   << " capacity=" << p->queueCapacity
                   << " depth=" << p->egressQueue.size()
                   << " max=" << p->queueMaxDepth
+                  << " bytes=" << p->queueBytes
+                  << " maxbytes=" << p->queueMaxBytes
+                  << " ecn=" << p->queueEcnMarks
                   << " drops=" << p->queueDrops << "\n";
     }
     else if (cmd == "set-link")

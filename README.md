@@ -1029,7 +1029,7 @@ qos-mark <router> <dev:idx> <dscp|off>         # egress DSCP mark
 qos-remark <router> <dev:idx> <from-dscp> <to-dscp> | clear
 qos-police <router> <dev:idx> <pps|off>        # egress rate limit
 qos-shape <router> <dev:idx> <pps|off>         # egress shaping queue
-port-queue <dev:idx> on <pps> <capacity> | off # per-port FIFO queue/backlog
+port-queue <dev:idx> on <pps> <packets> [bytes] [ecn-bytes] | off # per-port FIFO queue
 queue-status <dev:idx>                         # queue depth, max depth, drops
 qos-priority <router> <dev:idx> <dscp|clear>   # high-priority DSCP classes
 qos-status <router>                            # marks, maps, policy, queues
