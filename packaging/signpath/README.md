@@ -9,7 +9,7 @@ unsigned.
 
 1. Create a SignPath account and sign in with GitHub.
 2. Open <https://signpath.org/apply> and apply with:
-   - repository: `https://github.com/yagma-tunita/network-simulator`
+   - repository: `https://github.com/yagma-tunita/yanas-net-dcn`
    - license: GNU GPLv3 or later
    - release page: the repository's GitHub Releases page
    - maintainers: `@yagma-tunita`

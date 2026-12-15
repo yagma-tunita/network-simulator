@@ -1,6 +1,6 @@
-# yanas net
+# yanas net DCN
 
-<img src="docs/logo.svg" alt="yanas net" width="72" align="left">
+<img src="docs/logo.svg" alt="yanas net DCN" width="72" align="left">
 
 **yanas net** is an engineering-grade deterministic C++17 network simulator for
 Layer-2/Layer-3 analysis, validation and engineering scenarios: IPv4 subnets,
@@ -16,7 +16,7 @@ It is free software under the GNU GPL v3.0 or later.
 > `release/0.1.0` and tag `v0.1.0-beta`.
 
 **Download:** [yanas net 0.1.0 beta — Windows setup, portable packages, source,
-and checksums](https://github.com/yagma-tunita/network-simulator/releases/latest)
+and checksums](https://github.com/yagma-tunita/yanas-net-dcn/releases/latest)
 
 ### Version branches
 
