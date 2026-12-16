@@ -3497,6 +3497,17 @@ Conventions:
 
 ---
 
+## Phase 223 — Queue configuration in typed spec and JSON (2026-12-16)
+
+- Added `QueueSpec` to `ExperimentSpec`; `AppendTopologyCommands` serializes
+  `port-queue` configuration with packet/byte capacity and ECN threshold.
+- JSON `portQueues` is parsed into the typed spec and written back by
+  `SaveTopologyJson`, enabling queue configurations to round-trip.
+- Added unit coverage for queue serialization and JSON save/parse round-trip.
+  Verified 1977 unit checks, Linux/golden and Windows 225 scenarios.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

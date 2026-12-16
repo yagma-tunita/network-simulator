@@ -1558,6 +1558,27 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     }
     out << "],\n";
 
+    out << "  \"portQueues\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Device *d = kv.second.get();
+        for(std::size_t i = 0; i < d->portList.size(); ++i)
+        {
+            const Port *p = d->portList[i];
+            if(p->queueRatePps == 0)
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"port\":" << Quote(kv.first + ":" + std::to_string(i))
+                << ",\"pps\":" << p->queueRatePps
+                << ",\"packets\":" << p->queueCapacity
+                << ",\"bytes\":" << p->queueCapacityBytes
+                << ",\"ecn\":" << p->queueEcnThreshold << "}";
+        }
+    }
+    out << "],\n";
+
     out << "  \"layout\": [";
     first = true;
     for(const auto &kv : layout)
@@ -1661,6 +1682,21 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
     if(routes6 && routes6->type == JVal::Arr)
         for(const auto &r : routes6->arr)
             spec.routes6.push_back(RouteSpec{ r.S("router"), r.S("dst"), r.S("next") });
+
+    const JVal *portQueues = root.Get("portQueues");
+    if(portQueues && portQueues->type == JVal::Arr)
+    {
+        for(const auto &q : portQueues->arr)
+        {
+            QueueSpec qs;
+            qs.port = q.S("port");
+            qs.ratePps = uint32_t(q.N("pps", 0));
+            qs.packets = uint32_t(q.N("packets", 0));
+            qs.bytes = uint32_t(q.N("bytes", 0));
+            qs.ecn = uint32_t(q.N("ecn", 0));
+            spec.queues.push_back(std::move(qs));
+        }
+    }
 
     AppendTopologyCommands(spec, cmds);
 

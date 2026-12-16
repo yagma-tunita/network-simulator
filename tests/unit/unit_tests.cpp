@@ -802,6 +802,7 @@ static void TestJsonRoundTrip() {
   CHECK(pa != nullptr);
   pa->hasIp6 = true;
   pa->ip6 = Ipv6("2001:db8::1");
+  pa->SetPortQueue(100, 5, 1000, 200);
   LayoutMap layout;
   layout["A"] = std::make_pair(10, 20);
   std::string err;
@@ -813,10 +814,16 @@ static void TestJsonRoundTrip() {
   CHECK(!cmds.empty());
   CHECK(parsed.count("A") == 1);
   bool hasIpv6 = false;
+  bool hasQueue = false;
   for (const std::string &c : cmds)
+  {
     if (c == "set-ip6 A:0 2001:db8::1/64")
       hasIpv6 = true;
+    if (c == "port-queue A:0 on 100 5 1000 200")
+      hasQueue = true;
+  }
   CHECK(hasIpv6);
+  CHECK(hasQueue);
   CHECK(!ParseConfigJson(TmpPath("yanas_missing.yn").c_str(), cmds, parsed,
                          err2));
   std::remove(TmpPath("yanas_unit.yn").c_str());
@@ -2701,9 +2708,10 @@ static void TestExperimentSpec() {
   spec.switches.push_back(SwitchSpec{"SW1", 4096, "rstp", true});
   spec.routes.push_back(RouteSpec{"R1", "10.1.0.0/24", "10.0.0.2"});
   spec.routes6.push_back(RouteSpec{"R1", "2001:db8:1::/64", "2001:db8::2"});
+  spec.queues.push_back(QueueSpec{"SW1:0", 100, 5, 1000, 200});
   std::vector<std::string> cmds;
   AppendTopologyCommands(spec, cmds);
-  CHECK(cmds.size() == 12);
+  CHECK(cmds.size() == 13);
   CHECK(cmds[0] == "add-device PC1 end");
   CHECK(cmds[1] == "add-device SW1 switch");
   CHECK(cmds[2] == "add-port PC1 aa:aa:aa:aa:aa:01 10.0.0.1/24");
@@ -2716,6 +2724,7 @@ static void TestExperimentSpec() {
   CHECK(cmds[9] == "set-stp SW1 on");
   CHECK(cmds[10] == "add-route R1 10.1.0.0/24 10.0.0.2");
   CHECK(cmds[11] == "add-route6 R1 2001:db8:1::/64 2001:db8::2");
+  CHECK(cmds[12] == "port-queue SW1:0 on 100 5 1000 200");
 }
 
 static void TestCommandCatalog() {
