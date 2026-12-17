@@ -3932,6 +3932,21 @@ Conventions:
 
 ---
 
+## Phase 242 — Repository language sweep and 0.2.0 push (2026-12-17)
+
+- Rule: every file in this repository is written in English. A scan over
+  `git ls-files` for CJK ideographs and fullwidth punctuation found three
+  leftovers — the branch table in `README.md` and the titles of
+  `docs/0.2.0-REFACTOR.md` and `docs/0.2.0-REFINE.md`. All three were
+  translated; the re-scan reports zero tracked files with CJK content.
+  No source, test, scenario, build or workflow file was affected.
+- Verified after the edit: 2130 unit checks, 227 Windows scenarios, golden
+  state 4/4, golden trace 4/4 (docs-only change, binary unchanged).
+- Pushed branch `0.2.0` (22 commits ahead of `origin/0.2.0`) to
+  `origin` (`https://github.com/yagma-tunita/yanas-net-dcn.git`).
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.
