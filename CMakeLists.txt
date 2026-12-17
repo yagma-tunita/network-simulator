@@ -40,8 +40,10 @@ if(YANAS_BUILD_TESTS)
     enable_testing()
     set(YANAS_LIB_SOURCES ${YSN_SOURCES})
     list(FILTER YANAS_LIB_SOURCES EXCLUDE REGEX "/app/main\\.cpp$")
+    file(GLOB YANAS_UNIT_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/*.cpp")
     add_executable(unit_tests
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/unit_tests.cpp"
+        ${YANAS_UNIT_SOURCES}
         ${YANAS_LIB_SOURCES}
         "${CMAKE_CURRENT_SOURCE_DIR}/script/LuaScript.cpp")
     target_compile_options(unit_tests PRIVATE -Wall -Wextra)

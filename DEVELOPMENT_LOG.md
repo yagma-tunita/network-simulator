@@ -3826,6 +3826,26 @@ Conventions:
 
 ---
 
+## Phase 236 — unit_tests split by topic (2026-12-17)
+
+- `tests/unit/unit_tests.cpp` (5634 lines, one translation unit) became:
+  `unit_tests.hpp` (CHECK harness, `g_pass`/`g_fail` as inline variables,
+  `Capture`/`TmpPath` helpers and every helper type the tests share, all
+  `inline` so each TU may include it), `unit_main.cpp` (entry point),
+  `unit_core.cpp` (36 tests: values, packets, checksums, hashes, time units),
+  `unit_engine.cpp` (15: engine, topology builder, command runner/smoke,
+  catalog, lint, export, scaffold), `unit_hardware.cpp` (10: port queues, AQM,
+  scheduling, fault model, switch fabric, link rate/impair), `unit_routing.cpp`
+  (32: OSPF/OSPFv6, PIM/PIMv6, BGP, RIP, VRRP, LLDP, LACP, SNMP, ACL, IPsec),
+  `unit_netstack.cpp` (33: TCP suite, DNS, DHCP/DHCPv6, SNMPv3).
+- `CMakeLists.txt` globs `tests/unit/*.cpp` (`CONFIGURE_DEPENDS`) and the
+  Makefile uses `$(wildcard tests/unit/*.cpp)` instead of the single file.
+- Test order inside a group follows the original `main()` order; duplicate
+  calls (`TestPortQueue`, `TestUdpFlow`, `TestDropReasons`) are kept, so the
+  suite still reports 2083 passed / 0 failed, `-Wall -Wextra` clean.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

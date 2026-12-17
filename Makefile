@@ -44,7 +44,7 @@ else
 ASAN_ENV := ASAN_OPTIONS=detect_leaks=1
 endif
 
-UNIT_SRC := tests/unit/unit_tests.cpp
+UNIT_SRC := $(wildcard tests/unit/*.cpp)
 UNIT_BIN := $(BUILD)/unit_tests
 FUZZ_SRC := tests/fuzz_parsers.cpp
 FUZZ_BIN := $(BUILD)/fuzz_parsers
