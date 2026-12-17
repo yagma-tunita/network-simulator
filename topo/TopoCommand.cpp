@@ -1783,28 +1783,54 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             Port *p = topo.FindPort(ref.first, ref.second);
             if (!p)
                 throw std::invalid_argument("unknown port");
-            p->SetPortQueue(0, 0);
+            p->SetPortQueue(false, 0, 0, 0);
             return;
         }
-        if ((t.size() != 5 && t.size() != 6 && t.size() != 7) || t[2] != "on")
-            throw std::invalid_argument("port-queue <dev:idx> on <pps> <packets> [bytes] [ecn-bytes] | off");
+        if (t.size() < 4 || t[2] != "on")
+            throw std::invalid_argument("port-queue <dev:idx> on <bytes> [packets] [mgmt tail-drop|red|wred] [ecn <bytes>] [ecn-mode threshold|red-prob] | off");
         auto ref = ParsePortRef(t[1]);
         Port *p = topo.FindPort(ref.first, ref.second);
         if (!p)
             throw std::invalid_argument("unknown port");
-        unsigned long pps = std::stoul(t[3]);
-        unsigned long cap = std::stoul(t[4]);
-        if (pps == 0 || pps > 1000000)
-            throw std::invalid_argument("queue pps must be 1..1000000");
-        if (cap > 1000000)
-            throw std::invalid_argument("queue capacity must be 0..1000000 packets");
-        unsigned long bytes = t.size() >= 6 ? std::stoul(t[5]) : 0;
-        unsigned long ecn = t.size() >= 7 ? std::stoul(t[6]) : 0;
-        if (bytes > 100000000)
+        unsigned long capBytes = std::stoul(t[3]);
+        unsigned long capPackets = 0;
+        unsigned long ecn = 0;
+        for (std::size_t i = 4; i < t.size(); ++i)
+        {
+            if (t[i] == "mgmt")
+            {
+                if (i + 1 >= t.size())
+                    throw std::invalid_argument("port-queue ... mgmt tail-drop|red|wred");
+                const std::string &m = t[++i];
+                if (m != "tail-drop")
+                    throw std::invalid_argument("queue management must be tail-drop");
+            }
+            else if (t[i] == "ecn")
+            {
+                if (i + 1 >= t.size())
+                    throw std::invalid_argument("port-queue ... ecn <bytes>");
+                ecn = std::stoul(t[++i]);
+            }
+            else if (t[i] == "ecn-mode")
+            {
+                if (i + 1 >= t.size())
+                    throw std::invalid_argument("port-queue ... ecn-mode threshold|red-prob");
+                const std::string &m = t[++i];
+                if (m != "threshold")
+                    throw std::invalid_argument("ecn mode must be threshold");
+            }
+            else
+            {
+                capPackets = std::stoul(t[i]);
+            }
+        }
+        if (capBytes > 100000000)
             throw std::invalid_argument("queue byte capacity must be 0..100000000");
+        if (capPackets > 1000000)
+            throw std::invalid_argument("queue capacity must be 0..1000000 packets");
         if (ecn > 100000000)
             throw std::invalid_argument("queue ECN threshold must be 0..100000000");
-        p->SetPortQueue(uint32_t(pps), uint32_t(cap), uint32_t(bytes), uint32_t(ecn));
+        p->SetPortQueue(true, uint32_t(capPackets), uint32_t(capBytes), uint32_t(ecn));
     }
     else if (cmd == "queue-status")
     {
@@ -1815,13 +1841,15 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         if (!p)
             throw std::invalid_argument("unknown port");
         std::cout << "queue " << t[1]
-                  << " rate=" << p->queueRatePps
+                  << " enabled=" << (p->queueEnabled ? "on" : "off")
                   << " capacity=" << p->queueCapacity
+                  << " capbytes=" << p->queueCapacityBytes
                   << " depth=" << p->egressQueue.size()
                   << " max=" << p->queueMaxDepth
                   << " bytes=" << p->queueBytes
                   << " maxbytes=" << p->queueMaxBytes
                   << " ecn=" << p->queueEcnMarks
+                  << " ecn-threshold=" << p->queueEcnThreshold
                   << " delay_sum=" << p->queueDelaySum
                   << " delay_max=" << p->queueDelayMax
                   << " drops=" << p->queueDrops << "\n";

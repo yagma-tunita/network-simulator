@@ -5,7 +5,7 @@ add-port B aa:bb:cc:00:40:02 10.40.0.2/24
 connect A:0 B:0
 ping A 10.40.0.2
 run 20
-port-queue A:0 on 1 2
+port-queue A:0 on 0 2
 udp-send A 10.40.0.2 5000 one
 udp-send A 10.40.0.2 5000 two
 udp-send A 10.40.0.2 5000 three

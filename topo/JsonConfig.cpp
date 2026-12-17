@@ -1567,12 +1567,11 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         for(std::size_t i = 0; i < d->portList.size(); ++i)
         {
             const Port *p = d->portList[i];
-            if(p->queueRatePps == 0)
+            if(!p->queueEnabled)
                 continue;
             if(!first) out << ",";
             first = false;
             out << "{\"port\":" << Quote(kv.first + ":" + std::to_string(i))
-                << ",\"pps\":" << p->queueRatePps
                 << ",\"packets\":" << p->queueCapacity
                 << ",\"bytes\":" << p->queueCapacityBytes
                 << ",\"ecn\":" << p->queueEcnThreshold << "}";
@@ -1692,7 +1691,6 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
         {
             QueueSpec qs;
             qs.port = q.S("port");
-            qs.ratePps = uint32_t(q.N("pps", 0));
             qs.packets = uint32_t(q.N("packets", 0));
             qs.bytes = uint32_t(q.N("bytes", 0));
             qs.ecn = uint32_t(q.N("ecn", 0));

@@ -89,7 +89,7 @@ void Port::Send(const FramePtr &frame)
     if(!link)
         return;
 
-    if(queueRatePps > 0 && owner && owner->scheduler)
+    if(queueEnabled && owner && owner->scheduler)
     {
         std::size_t bytes = FrameBytes(frame);
         if((queueCapacity > 0 && egressQueue.size() >= queueCapacity) ||
@@ -344,14 +344,14 @@ bool Port::HandleIpv6Fragment(FramePtr &frame, const Ipv6Packet &pkt)
     return true;
 }
 
-void Port::SetPortQueue(uint32_t ratePps, uint32_t capacity,
+void Port::SetPortQueue(bool on, uint32_t capacityPackets,
                         uint32_t capacityBytes, uint32_t ecnThreshold)
 {
-    queueRatePps = ratePps;
-    queueCapacity = capacity;
+    queueEnabled = on;
+    queueCapacity = capacityPackets;
     queueCapacityBytes = capacityBytes;
     queueEcnThreshold = ecnThreshold;
-    if(ratePps == 0 && !egressQueue.empty() && link)
+    if(!on && !egressQueue.empty() && link)
     {
         std::deque<QueuedFrame> pending = std::move(egressQueue);
         egressQueue.clear();
@@ -366,7 +366,10 @@ void Port::ScheduleQueueDrain()
     if(queueDrainPending || !owner || !owner->scheduler)
         return;
     queueDrainPending = true;
-    owner->scheduler->ScheduleAfter(Seconds(1), std::make_unique<PortQueueEvent>(this));
+    uint64_t now = owner->clock ? owner->clock->Now() : 0;
+    uint64_t freeAt = link ? link->FreeAt(this) : now;
+    uint64_t delay = freeAt > now ? freeAt - now : 0;
+    owner->scheduler->ScheduleAfter(delay, std::make_unique<PortQueueEvent>(this));
 }
 
 void Port::DrainQueue()
@@ -374,23 +377,25 @@ void Port::DrainQueue()
     queueDrainPending = false;
     if(!link)
         return;
-    uint32_t sent = 0;
-    while(!egressQueue.empty() && (queueRatePps == 0 || sent < queueRatePps))
+    while(!egressQueue.empty())
     {
+        uint64_t now = owner && owner->clock ? owner->clock->Now() : 0;
+        uint64_t freeAt = link->FreeAt(this);
+        if(freeAt > now)
+        {
+            ScheduleQueueDrain();
+            return;
+        }
         QueuedFrame item = egressQueue.front();
         egressQueue.pop_front();
         std::size_t bytes = FrameBytes(item.frame);
         queueBytes = queueBytes >= bytes ? queueBytes - bytes : 0;
-        uint64_t now = owner && owner->clock ? owner->clock->Now() : 0;
         uint64_t delay = now >= item.enqueuedAt ? now - item.enqueuedAt : 0;
         queueDelaySum += delay;
         if(delay > queueDelayMax)
             queueDelayMax = delay;
         link->Transmit(this, item.frame);
-        ++sent;
     }
-    if(!egressQueue.empty())
-        ScheduleQueueDrain();
 }
 
 void Port::SetIp(Ipv4 newip, uint8_t prefix)

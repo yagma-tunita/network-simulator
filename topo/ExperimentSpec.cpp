@@ -52,12 +52,11 @@ void AppendTopologyCommands(const ExperimentSpec &spec,
     for(const QueueSpec &q : spec.queues)
     {
         std::string cmd = "port-queue " + q.port + " on " +
-                          std::to_string(q.ratePps) + " " +
-                          std::to_string(q.packets);
-        if(q.bytes != 0 || q.ecn != 0)
-            cmd += " " + std::to_string(q.bytes);
+                          std::to_string(q.bytes);
+        if(q.packets != 0)
+            cmd += " " + std::to_string(q.packets);
         if(q.ecn != 0)
-            cmd += " " + std::to_string(q.ecn);
+            cmd += " ecn " + std::to_string(q.ecn);
         cmds.push_back(std::move(cmd));
     }
 }

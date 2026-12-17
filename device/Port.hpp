@@ -142,7 +142,7 @@ struct Port
     std::map<uint8_t, uint8_t> qosRemark;
     uint32_t qosShapePps = 0;
     uint64_t qosShapeDrops = 0;
-    uint32_t queueRatePps = 0;
+    bool queueEnabled = false;
     uint32_t queueCapacity = 0;
     uint32_t queueCapacityBytes = 0;
     uint32_t queueEcnThreshold = 0;
@@ -220,7 +220,7 @@ struct Port
     bool HandleIpv6Fragment(FramePtr &frame, const Ipv6Packet &pkt);
 
     void SetIp(Ipv4 newip, uint8_t prefix);
-    void SetPortQueue(uint32_t ratePps, uint32_t capacity,
+    void SetPortQueue(bool on, uint32_t capacityPackets = 0,
                       uint32_t capacityBytes = 0, uint32_t ecnThreshold = 0);
     void ScheduleQueueDrain();
     void DrainQueue();

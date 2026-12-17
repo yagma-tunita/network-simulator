@@ -613,7 +613,7 @@ static void TestPortQueue() {
   t.SetEngine(&e);
   Port *pa = t.FindPort("A", 0);
   CHECK(pa != nullptr);
-  pa->SetPortQueue(1, 2);
+  pa->SetPortQueue(true, 2, 0, 0);
   for (int i = 0; i < 3; ++i) {
     EthernetFrame f(Mac("02:00:00:00:40:02"), Mac("02:00:00:00:40:01"),
                     EthernetFrame::kIPv4, std::vector<uint8_t>(20, 0));
@@ -625,9 +625,9 @@ static void TestPortQueue() {
   e.RunUntil(Seconds(20));
   CHECK(pa->egressQueue.empty());
   CHECK(pa->queueDrops == 1);
-  CHECK(pa->queueDelaySum == Seconds(3));
-  CHECK(pa->queueDelayMax == Seconds(2));
-  pa->SetPortQueue(0, 0);
+  CHECK(pa->queueDelaySum == 36);
+  CHECK(pa->queueDelayMax == 36);
+  pa->SetPortQueue(false, 0, 0, 0);
 
   auto makeIpFrame = [&]() {
     IpPacket ip(Ipv4("10.40.0.1"), Ipv4("10.40.0.2"), IpPacket::kUdp,
@@ -638,14 +638,14 @@ static void TestPortQueue() {
         EthernetFrame::kIPv4, ip.ToBytes());
   };
   uint64_t dropsBefore = pa->queueDrops;
-  pa->SetPortQueue(1, 10, 100, 0);
+  pa->SetPortQueue(true, 10, 100, 0);
   pa->Send(makeIpFrame());
   pa->Send(makeIpFrame());
   CHECK(pa->queueDrops == dropsBefore + 1);
   CHECK(pa->queueBytes == 54);
-  pa->SetPortQueue(0, 0);
+  pa->SetPortQueue(false, 0, 0, 0);
 
-  pa->SetPortQueue(1, 10, 1000, 1);
+  pa->SetPortQueue(true, 10, 1000, 1);
   pa->Send(makeIpFrame());
   pa->Send(makeIpFrame());
   CHECK(pa->egressQueue.size() == 2);
@@ -653,7 +653,7 @@ static void TestPortQueue() {
   IpPacket marked;
   CHECK(IpPacket::TryFromBytes(pa->egressQueue.back().frame->payload, marked));
   CHECK(marked.ecn == 3);
-  pa->SetPortQueue(0, 0);
+  pa->SetPortQueue(false, 0, 0, 0);
   e.RunUntil(Seconds(30));
 }
 
@@ -803,7 +803,7 @@ static void TestJsonRoundTrip() {
   CHECK(pa != nullptr);
   pa->hasIp6 = true;
   pa->ip6 = Ipv6("2001:db8::1");
-  pa->SetPortQueue(100, 5, 1000, 200);
+  pa->SetPortQueue(true, 5, 1000, 200);
   LayoutMap layout;
   layout["A"] = std::make_pair(10, 20);
   std::string err;
@@ -820,7 +820,7 @@ static void TestJsonRoundTrip() {
   {
     if (c == "set-ip6 A:0 2001:db8::1/64")
       hasIpv6 = true;
-    if (c == "port-queue A:0 on 100 5 1000 200")
+    if (c == "port-queue A:0 on 1000 5 ecn 200")
       hasQueue = true;
   }
   CHECK(hasIpv6);
@@ -2709,7 +2709,7 @@ static void TestExperimentSpec() {
   spec.switches.push_back(SwitchSpec{"SW1", 4096, "rstp", true});
   spec.routes.push_back(RouteSpec{"R1", "10.1.0.0/24", "10.0.0.2"});
   spec.routes6.push_back(RouteSpec{"R1", "2001:db8:1::/64", "2001:db8::2"});
-  spec.queues.push_back(QueueSpec{"SW1:0", 100, 5, 1000, 200});
+  spec.queues.push_back(QueueSpec{"SW1:0", 5, 1000, 200});
   std::vector<std::string> cmds;
   AppendTopologyCommands(spec, cmds);
   CHECK(cmds.size() == 13);
@@ -2725,7 +2725,7 @@ static void TestExperimentSpec() {
   CHECK(cmds[9] == "set-stp SW1 on");
   CHECK(cmds[10] == "add-route R1 10.1.0.0/24 10.0.0.2");
   CHECK(cmds[11] == "add-route6 R1 2001:db8:1::/64 2001:db8::2");
-  CHECK(cmds[12] == "port-queue SW1:0 on 100 5 1000 200");
+  CHECK(cmds[12] == "port-queue SW1:0 on 1000 5 ecn 200");
 }
 
 static void TestCommandCatalog() {

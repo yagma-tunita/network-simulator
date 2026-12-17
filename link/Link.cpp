@@ -14,6 +14,12 @@ void Link::SetDelay(uint64_t d){ delay = d;}
 
 void Link::SetRate(uint64_t bps){ rateBps = bps;}
 
+uint64_t Link::FreeAt(Port *from) const
+{
+    int dir = (from == A) ? 0 : 1;
+    return busyUntil[dir];
+}
+
 uint64_t Link::SerializationTicks(const EthernetFrame &frame) const
 {
     if(rateBps == 0)

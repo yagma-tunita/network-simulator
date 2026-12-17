@@ -36,6 +36,7 @@ struct Link
     void SetMtu(uint16_t bytes) { mtu = bytes; }
     void SetRate(uint64_t bps);
     uint64_t SerializationTicks(const EthernetFrame &frame) const;
+    uint64_t FreeAt(Port *from) const;
     void ClearImpair();
 
     void Transmit(Port *from, const FramePtr &frame);

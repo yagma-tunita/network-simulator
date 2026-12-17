@@ -129,7 +129,7 @@ namespace
         { "qos-shape", "qos-shape <router> <dev:idx> <pps|off>" },
         { "qos-priority", "qos-priority <router> <dev:idx> <dscp|clear>" },
         { "qos-status", "qos-status <router>" },
-        { "port-queue", "port-queue <dev:idx> on <pps> <packets> [bytes] [ecn-bytes] | off" },
+        { "port-queue", "port-queue <dev:idx> on <bytes> [packets] [mgmt tail-drop|red|wred] [ecn <bytes>] [ecn-mode threshold|red-prob] | off" },
         { "queue-status", "queue-status <dev:idx>" },
         { "dns-server", "dns-server <device> on|off" },
         { "dns-ttl", "dns-ttl <device> <seconds>" },

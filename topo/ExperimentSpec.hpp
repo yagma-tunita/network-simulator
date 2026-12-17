@@ -52,7 +52,6 @@ struct RouteSpec
 struct QueueSpec
 {
     std::string port;
-    uint32_t ratePps = 0;
     uint32_t packets = 0;
     uint32_t bytes = 0;
     uint32_t ecn = 0;

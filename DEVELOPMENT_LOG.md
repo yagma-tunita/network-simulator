@@ -3570,6 +3570,31 @@ Conventions:
 
 ---
 
+## Phase 226 — Byte-served port queue (2026-12-17)
+
+- The port egress queue no longer has its own packet rate: the service rate is
+  the link rate. `Port::SetPortQueue(on, capacityPackets, capacityBytes,
+  ecnThreshold)` replaces the pps argument with an on/off switch, and
+  `QueueSpec`/JSON `portQueues` drop the `pps` field.
+- `Port::ScheduleQueueDrain` now waits for the link's free time
+  (`Link::FreeAt(port)`) instead of a one-second tick; `Port::DrainQueue`
+  transmits while the wire is free, clears the queue byte counter per frame,
+  records the queuing delay and re-arms against the busy axis, so frames are
+  released back-to-back at exactly the serialization pace.
+- `port-queue <dev:idx> on <bytes> [packets] [mgmt tail-drop] [ecn <bytes>]
+  [ecn-mode threshold] | off` replaces the old `<pps> <packets> [bytes]
+  [ecn-bytes]` syntax; `queue-status` reports enabled/capacity/capbytes plus
+  the existing counters and the ECN threshold. `red`/`wred` and `red-prob`
+  values are rejected for now.
+- `queue-status` output and the `port_queue` scenario `.want` were updated for
+  the new grammar and byte-driven timings (queue delay 45 ns per 57-byte wire
+  frame at 10G); `TestPortQueue` now expects the link-rate drain (36 ns for a
+  46-byte wire frame).
+- Verified: 2020 unit checks, 226 Windows scenarios, golden state 4/4, golden
+  trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.
