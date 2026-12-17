@@ -55,6 +55,23 @@ namespace
         return "other";
     }
 
+    uint64_t ParseLinkRate(const std::string &s)
+    {
+        if(s.empty())
+            throw std::invalid_argument("rate must be <bps>|10g|25g|100g|400g");
+        double mult = 1.0;
+        std::string num = s;
+        char last = s.back();
+        if(last == 'g' || last == 'G') { mult = 1e9; num = s.substr(0, s.size() - 1); }
+        else if(last == 'm' || last == 'M') { mult = 1e6; num = s.substr(0, s.size() - 1); }
+        if(num.empty())
+            throw std::invalid_argument("rate must be <bps>|10g|25g|100g|400g");
+        double value = std::stod(num) * mult;
+        if(value < 0.0 || value > 1e13)
+            throw std::invalid_argument("link rate out of range");
+        return uint64_t(value);
+    }
+
     uint32_t ParseBgpCommunity(const std::string &s)
     {
         if (s == "internet") return 0;
@@ -1812,7 +1829,7 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
     else if (cmd == "set-link")
     {
         if (t.size() < 3)
-            throw std::invalid_argument("set-link <dev:idx> down|up|loss|dup|jitter|mtu|clear ...");
+            throw std::invalid_argument("set-link <dev:idx> down|up|rate|loss|dup|jitter|mtu|clear ...");
 
         auto ref = ParsePortRef(t[1]);
         Port *p = topo.FindPort(ref.first, ref.second);
@@ -1830,6 +1847,12 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             if (t.size() != 3)
                 throw std::invalid_argument("set-link <dev:idx> clear");
             p->link->ClearImpair();
+        }
+        else if (t[2] == "rate")
+        {
+            if (t.size() != 4)
+                throw std::invalid_argument("set-link <dev:idx> rate <bps|10g|25g|100g|400g>");
+            p->link->SetRate(ParseLinkRate(t[3]));
         }
         else if (t[2] == "loss" || t[2] == "dup" || t[2] == "jitter" ||
                  t[2] == "mtu")
@@ -1862,7 +1885,7 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         }
         else
         {
-            throw std::invalid_argument("set-link <dev:idx> down|up|loss|dup|jitter|mtu|clear");
+            throw std::invalid_argument("set-link <dev:idx> down|up|rate|loss|dup|jitter|mtu|clear");
         }
     }
     else if (cmd == "stats")

@@ -12,6 +12,21 @@ void Link::SetScheduler(Scheduler *s){ scheduler = s;}
 
 void Link::SetDelay(uint64_t d){ delay = d;}
 
+void Link::SetRate(uint64_t bps){ rateBps = bps;}
+
+uint64_t Link::SerializationTicks(const EthernetFrame &frame) const
+{
+    if(rateBps == 0)
+        return 0;
+    uint64_t bytes = uint64_t(8) + 14 + frame.payload.size() +
+                     (frame.hasVlanTag ? 4 : 0) + 4;
+    uint64_t bits = bytes * 8;
+    uint64_t ticks = bits * kSecond / rateBps;
+    if(ticks == 0 && bits > 0)
+        ticks = 1;
+    return ticks;
+}
+
 void Link::SetLoss(double pct)
 {
     lossPct = pct < 0.0 ? 0.0 : (pct > 100.0 ? 100.0 : pct);
@@ -78,23 +93,30 @@ void Link::Transmit(Port *from, const FramePtr &frame)
         extra = dist(rng);
     }
 
-    auto deliver = [&](const FramePtr &f) {
+    int dir = (from == A) ? 0 : 1;
+
+    auto scheduleDelivery = [&](const FramePtr &f, uint64_t due)
+    {
         if(scheduler != nullptr)
-            scheduler->ScheduleAfter(delay + extra,
-                std::make_unique<FrameDelivery>(to, f));
+            scheduler->ScheduleAfter(due, std::make_unique<FrameDelivery>(to, f));
         else
             to->Receive(f);
     };
 
     auto sendFrame = [&](const FramePtr &f) {
+        uint64_t now = scheduler != nullptr ? scheduler->Now() : 0;
+        uint64_t start = busyUntil[dir] > now ? busyUntil[dir] : now;
+        uint64_t serialization = SerializationTicks(*f);
+        busyUntil[dir] = start + serialization;
+        uint64_t due = start + serialization + delay + extra - now;
         if(scheduler != nullptr)
-            scheduler->TapFrame(scheduler->Now(), *f);
-        deliver(f);
+            scheduler->TapFrame(now, *f);
+        scheduleDelivery(f, due);
         if(dupPct > 0.0)
         {
             std::uniform_real_distribution<double> dist(0.0, 100.0);
             if(dist(rng) < dupPct)
-                deliver(f);
+                scheduleDelivery(f, due);
         }
     };
 

@@ -21,6 +21,8 @@ struct Link
     uint64_t jitter = 0;
     uint16_t mtu = 1500;
     uint16_t ipIdCounter = 1;
+    uint64_t rateBps = 10000000000ull;
+    uint64_t busyUntil[2] = { 0, 0 };
     std::mt19937 rng{ 0x5eed1234u };
 
     void SetScheduler(Scheduler *s);
@@ -32,6 +34,8 @@ struct Link
     void SetDup(double pct);
     void SetJitter(uint64_t max);
     void SetMtu(uint16_t bytes) { mtu = bytes; }
+    void SetRate(uint64_t bps);
+    uint64_t SerializationTicks(const EthernetFrame &frame) const;
     void ClearImpair();
 
     void Transmit(Port *from, const FramePtr &frame);

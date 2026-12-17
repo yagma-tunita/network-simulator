@@ -26,9 +26,14 @@ void AppendTopologyCommands(const ExperimentSpec &spec,
     }
 
     for(const LinkSpec &l : spec.links)
-        cmds.push_back("connect " + l.aDevice + ":" + std::to_string(l.aPort) + " " +
-                       l.bDevice + ":" + std::to_string(l.bPort) + " " +
+    {
+        const std::string aRef = l.aDevice + ":" + std::to_string(l.aPort);
+        const std::string bRef = l.bDevice + ":" + std::to_string(l.bPort);
+        cmds.push_back("connect " + aRef + " " + bRef + " " +
                        std::to_string(l.delay) + "ns");
+        if(l.rateBps != 10000000000ull)
+            cmds.push_back("set-link " + aRef + " rate " + std::to_string(l.rateBps));
+    }
 
     for(const SwitchSpec &s : spec.switches)
     {

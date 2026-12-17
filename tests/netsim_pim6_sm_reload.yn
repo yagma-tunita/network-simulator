@@ -25,7 +25,7 @@
   "portSecurity": [],
   "stormControl": [],
   "bgp": [],
-  "links": [{"a_device":"PC1","a_port":0,"b_device":"R1","b_port":0,"delay":1},{"a_device":"R1","a_port":1,"b_device":"R2","b_port":0,"delay":1},{"a_device":"R2","a_port":1,"b_device":"R3","b_port":0,"delay":1},{"a_device":"R3","a_port":1,"b_device":"PC2","b_port":0,"delay":1}],
+  "links": [{"a_device":"PC1","a_port":0,"b_device":"R1","b_port":0,"delay":1000000000},{"a_device":"R1","a_port":1,"b_device":"R2","b_port":0,"delay":1000000000},{"a_device":"R2","a_port":1,"b_device":"R3","b_port":0,"delay":1000000000},{"a_device":"R3","a_port":1,"b_device":"PC2","b_port":0,"delay":1000000000}],
   "stp": [],
   "stpPorts": [],
   "routes": [],
@@ -53,5 +53,6 @@
   "dhcp6pd": [],
   "acl": [],
   "acl6": [],
+  "portQueues": [],
   "layout": []
 }

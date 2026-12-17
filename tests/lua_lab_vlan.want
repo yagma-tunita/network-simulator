@@ -1,3 +1,3 @@
-ping reply from 10.0.0.2 seq=1 time=4000000000
+ping reply from 10.0.0.2 seq=1 time=4000000172
 ping timeout from 10.0.0.3 seq=2
 lua vlan lab done

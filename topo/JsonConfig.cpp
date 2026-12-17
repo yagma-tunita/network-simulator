@@ -1013,7 +1013,8 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             << ",\"a_port\":" << a->second.second
             << ",\"b_device\":" << Quote(b->second.first)
             << ",\"b_port\":" << b->second.second
-            << ",\"delay\":" << l->delay << "}";
+            << ",\"delay\":" << l->delay
+            << ",\"rate\":" << l->rateBps << "}";
     }
     out << "],\n";
 
@@ -1655,6 +1656,7 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
             ls.bDevice = l.S("b_device");
             ls.bPort = int(l.N("b_port"));
             ls.delay = static_cast<uint64_t>(static_cast<long long>(l.N("delay", 1)));
+            ls.rateBps = static_cast<uint64_t>(l.N("rate", 10000000000.0));
             spec.links.push_back(std::move(ls));
         }
     }

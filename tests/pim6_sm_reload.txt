@@ -38,7 +38,7 @@ save tests/netsim_pim6_sm_reload.yn
 new
 load tests/netsim_pim6_sm_reload.yn
 join-group6 PC2 ff3e::1234
-run 10
+run 20
 multicast6-send PC1 ff3e::1234 5000 masked6
 run 100
 pim6-status R1

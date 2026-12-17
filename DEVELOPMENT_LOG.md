@@ -3540,6 +3540,36 @@ Conventions:
 
 ---
 
+## Phase 225 — Link rate and wire serialization (2026-12-17)
+
+- `Link` gained `rateBps` (default 10 Gbps, `0` = unlimited), per-direction
+  wire occupancy (`busyUntil[2]`, full duplex) and `SerializationTicks()`:
+  wire bytes = 8 (preamble/SFD) + 14 (header) + payload + 4 (802.1Q tag)
+  + 4 (FCS), serialization = bits x 1e9 / rate (1500 B at 10G = 1220 ns,
+  at 100G = 122 ns, at 400G = 30 ns).
+- `Link::Transmit` now starts a frame at `max(now, busyUntil[dir])`, advances
+  the busy axis by the serialization time and schedules delivery at
+  `start + serialization + propagation + jitter`. With `rateBps == 0` the
+  previous immediate-transmit behaviour is unchanged.
+- New command `set-link <dev:idx> rate <bps|10g|25g|100g|400g>` (catalog,
+  usage and error text updated); typed spec gained `LinkSpec.rateBps`, JSON
+  `links[].rate` round-trips it, and `AppendTopologyCommands` emits
+  `set-link ... rate` only when the rate differs from the default.
+- Scenario timing fixes caused by the new sub-microsecond serialization:
+  `dhcp_release` waits one second after the release before the next client
+  binds (the smaller DISCOVER frame now overtakes the RELEASE), `qos_shape`
+  samples one second later, and the PIM reload scenarios wait one more join
+  propagation second.
+- Recomputed the ping `time=` values in 8 `.want` files and the golden state
+  and trace hashes.
+- Added `TestLinkRate` (rate math at 10G/25G/100G/400G, VLAN-tagged size,
+  busy-axis serialisation, full-duplex independence, unlimited rate) and the
+  `link_rate` scenario (10G vs 100G ping RTT 86 ns vs 8 ns).
+- Verified: 2020 unit checks, 226 Windows scenarios, golden state 4/4, golden
+  trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

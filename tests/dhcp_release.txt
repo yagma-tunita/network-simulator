@@ -15,5 +15,6 @@ dhcp-server SRV on 10.0.0.100 10.0.0.100 24 10.0.0.1 10.0.0.1
 dhcp-client PC1 0
 run 10
 dhcp-release PC1
+run 2
 dhcp-client PC2 0
 run 10

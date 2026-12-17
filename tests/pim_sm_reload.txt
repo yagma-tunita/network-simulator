@@ -30,7 +30,7 @@ save tests/netsim_pim_sm_reload.yn
 new
 load tests/netsim_pim_sm_reload.yn
 igmp-join PC2 239.1.2.3
-run 10
+run 20
 multicast-send PC1 239.1.2.3 5000 masked
 run 100
 pim-status R1

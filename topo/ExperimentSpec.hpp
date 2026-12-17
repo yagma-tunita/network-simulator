@@ -31,6 +31,7 @@ struct LinkSpec
     std::string bDevice;
     int bPort = 0;
     uint64_t delay = Seconds(1);
+    uint64_t rateBps = 10000000000ull;
 };
 
 struct SwitchSpec

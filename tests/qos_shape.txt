@@ -13,6 +13,6 @@ qos-shape R1 R1:1 1
 udp-send PC1 10.0.0.1 5000 one
 udp-send PC1 10.0.0.1 5000 two
 udp-send PC1 10.0.0.1 5000 three
-run 6
+run 7
 qos-status R1
 run 20

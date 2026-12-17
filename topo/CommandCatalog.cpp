@@ -64,7 +64,7 @@ namespace
         { "dhcp-snooping-status", "dhcp-snooping-status <switch>" },
         { "set-bridge", "set-bridge <switch> <priority>" },
         { "stp-status", "stp-status <switch>" },
-        { "set-link", "set-link <dev:idx> down|up|loss|dup|jitter|mtu|clear ..." },
+        { "set-link", "set-link <dev:idx> down|up|rate|loss|dup|jitter|mtu|clear ..." },
         { "stats", "stats <device>" },
         { "drop-stats", "drop-stats <device>" },
         { "devices", "devices" },

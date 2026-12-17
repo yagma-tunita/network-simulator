@@ -1,0 +1,11 @@
+add-device A end
+add-device B end
+add-port A aa:bb:cc:00:60:01 10.60.0.1/24
+add-port B aa:bb:cc:00:60:02 10.60.0.2/24
+connect A:0 B:0 0
+set-link A:0 rate 10g
+ping A 10.60.0.2
+run 20
+set-link A:0 rate 100g
+ping A 10.60.0.2
+run 20

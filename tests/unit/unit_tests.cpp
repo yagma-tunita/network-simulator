@@ -2843,6 +2843,59 @@ static void TestLinkImpair() {
   e.RunUntil(Seconds(200));
   l->ClearImpair();
 }
+static void TestLinkRate() {
+  Engine e;
+  Topology t;
+  t.AddEndDevice("A");
+  t.AddEndDevice("B");
+  t.AddPort("A", Mac("02:00:00:00:31:01"), Ipv4("10.31.0.1"), 24);
+  t.AddPort("B", Mac("02:00:00:00:31:02"), Ipv4("10.31.0.2"), 24);
+  Link *l = t.Connect("A", 0, "B", 0, Seconds(1));
+  t.SetEngine(&e);
+  CHECK(l != nullptr);
+  CHECK(l->rateBps == 10000000000ull);
+  auto frame = std::make_shared<const EthernetFrame>(
+      Mac("02:00:00:00:31:02"), Mac("02:00:00:00:31:01"),
+      EthernetFrame::kIPv4, std::vector<uint8_t>(1500, 0));
+  CHECK(l->SerializationTicks(*frame) == 1220);
+  l->SetRate(100000000000ull);
+  CHECK(l->SerializationTicks(*frame) == 122);
+  l->SetRate(400000000000ull);
+  CHECK(l->SerializationTicks(*frame) == 30);
+  l->SetRate(0);
+  CHECK(l->SerializationTicks(*frame) == 0);
+  l->SetRate(10000000000ull);
+  EthernetFrame tagged = frame->WithVlan(10, 0, false);
+  CHECK(l->SerializationTicks(tagged) == 1224);
+  l->SetDelay(0);
+  Port *pa = t.FindPort("A", 0);
+  Port *pb = t.FindPort("B", 0);
+  pa->Send(frame);
+  e.RunUntil(10000);
+  CHECK(e.Now() == 1220);
+  e.Reset();
+  l->busyUntil[0] = 0;
+  l->busyUntil[1] = 0;
+  pa->Send(frame);
+  pa->Send(frame);
+  e.RunUntil(10000);
+  CHECK(e.Now() == 2440);
+  e.Reset();
+  l->busyUntil[0] = 0;
+  l->busyUntil[1] = 0;
+  pa->Send(frame);
+  pb->Send(frame);
+  e.RunUntil(10000);
+  CHECK(e.Now() == 1220);
+  l->SetRate(0);
+  e.Reset();
+  l->busyUntil[0] = 0;
+  l->busyUntil[1] = 0;
+  pa->Send(frame);
+  pa->Send(frame);
+  e.RunUntil(10000);
+  CHECK(e.Now() == 0);
+}
 static void TestAes() {
   std::array<uint8_t, 16> key{}, plain{}, expected{};
   for (int i = 0; i < 16; ++i)
@@ -5291,6 +5344,7 @@ TestUdpFlow();
 TestCommandCatalog();
 TestExperimentSpec();
   TestLinkImpair();
+  TestLinkRate();
   TestDropReasons();
 TestPortQueue();
 TestUdpFlow();
