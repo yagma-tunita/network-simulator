@@ -246,6 +246,30 @@ namespace
         return std::to_string((v >> 32) & 0xFFFF) + ":" +
                std::to_string(v & 0xFFFFFFFFu);
     }
+
+    struct JsonArray
+    {
+        std::ostream &out;
+        bool first = true;
+        explicit JsonArray(std::ostream &o) : out(o) {}
+        std::ostream &Item()
+        {
+            if(!first)
+                out << ",";
+            first = false;
+            return out;
+        }
+    };
+
+    template <typename Fn>
+    void ForEachJsonEntry(const JVal &root, const char *key, Fn fn)
+    {
+        const JVal *v = root.Get(key);
+        if(!v || v->type != JVal::Arr)
+            return;
+        for(const auto &e : v->arr)
+            fn(e);
+    }
 }
 
 bool SaveTopologyJson(const Topology &topo, const std::string &path,
@@ -1605,101 +1629,98 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     out << "],\n";
 
     out << "  \"switchHw\": [";
-    first = true;
-    for(const auto &kv : topo.devices)
     {
-        const Switch *sw = dynamic_cast<const Switch *>(kv.second.get());
-        if(!sw || (sw->fabricDelay == 0 && sw->fabricSpeedup == 0.0))
-            continue;
-        if(!first) out << ",";
-        first = false;
-        out << "{\"device\":" << Quote(kv.first)
-            << ",\"delay\":" << sw->fabricDelay
-            << ",\"speedup\":" << sw->fabricSpeedup << "}";
+        JsonArray arr(out);
+        for(const auto &kv : topo.devices)
+        {
+            const Switch *sw = dynamic_cast<const Switch *>(kv.second.get());
+            if(!sw || (sw->fabricDelay == 0 && sw->fabricSpeedup == 0.0))
+                continue;
+            arr.Item() << "{\"device\":" << Quote(kv.first)
+                       << ",\"delay\":" << sw->fabricDelay
+                       << ",\"speedup\":" << sw->fabricSpeedup << "}";
+        }
     }
     out << "],\n";
 
     out << "  \"nicRates\": [";
-    first = true;
-    for(const auto &kv : topo.devices)
     {
-        const EndDevice *ed = dynamic_cast<const EndDevice *>(kv.second.get());
-        if(!ed || ed->nicRateBps == 0)
-            continue;
-        if(!first) out << ",";
-        first = false;
-        out << "{\"device\":" << Quote(kv.first)
-            << ",\"rate\":" << ed->nicRateBps << "}";
+        JsonArray arr(out);
+        for(const auto &kv : topo.devices)
+        {
+            const EndDevice *ed = dynamic_cast<const EndDevice *>(kv.second.get());
+            if(!ed || ed->nicRateBps == 0)
+                continue;
+            arr.Item() << "{\"device\":" << Quote(kv.first)
+                       << ",\"rate\":" << ed->nicRateBps << "}";
+        }
     }
     out << "],\n";
 
     out << "  \"queueSched\": [";
-    first = true;
-    for(const auto &kv : topo.devices)
     {
-        const Device *d = kv.second.get();
-        for(std::size_t i = 0; i < d->portList.size(); ++i)
+        JsonArray arr(out);
+        for(const auto &kv : topo.devices)
         {
-            const Port *p = d->portList[i];
-            if(p->queue.sched == 0 && p->queue.weights.empty())
-                continue;
-            if(!first) out << ",";
-            first = false;
-            out << "{\"port\":" << Quote(kv.first + ":" + std::to_string(i))
-                << ",\"sched\":" << Quote(p->queue.sched == 0 ? "sp" : "wrr")
-                << ",\"weights\":[";
-            for(std::size_t w = 0; w < p->queue.weights.size(); ++w)
+            const Device *d = kv.second.get();
+            for(std::size_t i = 0; i < d->portList.size(); ++i)
             {
-                if(w) out << ",";
-                out << p->queue.weights[w];
+                const Port *p = d->portList[i];
+                if(p->queue.sched == 0 && p->queue.weights.empty())
+                    continue;
+                std::ostream &o = arr.Item();
+                o << "{\"port\":" << Quote(kv.first + ":" + std::to_string(i))
+                  << ",\"sched\":" << Quote(p->queue.sched == 0 ? "sp" : "wrr")
+                  << ",\"weights\":[";
+                for(std::size_t w = 0; w < p->queue.weights.size(); ++w)
+                {
+                    if(w) o << ",";
+                    o << p->queue.weights[w];
+                }
+                o << "]}";
             }
-            out << "]}";
         }
     }
     out << "],\n";
 
     out << "  \"queueClasses\": [";
-    first = true;
-    for(const auto &kv : topo.devices)
     {
-        const Device *d = kv.second.get();
-        for(std::size_t i = 0; i < d->portList.size(); ++i)
+        JsonArray arr(out);
+        for(const auto &kv : topo.devices)
         {
-            const Port *p = d->portList[i];
-            const std::string ref = kv.first + ":" + std::to_string(i);
-            for(std::size_t v = 0; v < p->queue.classes.dscp.size(); ++v)
+            const Device *d = kv.second.get();
+            for(std::size_t i = 0; i < d->portList.size(); ++i)
             {
-                if(p->queue.classes.dscp[v] < 0)
-                    continue;
-                if(!first) out << ",";
-                first = false;
-                out << "{\"port\":" << Quote(ref)
-                    << ",\"kind\":\"dscp\",\"value\":" << v
-                    << ",\"queue\":" << int(p->queue.classes.dscp[v]) << "}";
-            }
-            for(std::size_t v = 0; v < p->queue.classes.pcp.size(); ++v)
-            {
-                if(p->queue.classes.pcp[v] < 0)
-                    continue;
-                if(!first) out << ",";
-                first = false;
-                out << "{\"port\":" << Quote(ref)
-                    << ",\"kind\":\"pcp\",\"value\":" << v
-                    << ",\"queue\":" << int(p->queue.classes.pcp[v]) << "}";
+                const Port *p = d->portList[i];
+                const std::string ref = kv.first + ":" + std::to_string(i);
+                for(std::size_t v = 0; v < p->queue.classes.dscp.size(); ++v)
+                {
+                    if(p->queue.classes.dscp[v] < 0)
+                        continue;
+                    arr.Item() << "{\"port\":" << Quote(ref)
+                               << ",\"kind\":\"dscp\",\"value\":" << v
+                               << ",\"queue\":" << int(p->queue.classes.dscp[v]) << "}";
+                }
+                for(std::size_t v = 0; v < p->queue.classes.pcp.size(); ++v)
+                {
+                    if(p->queue.classes.pcp[v] < 0)
+                        continue;
+                    arr.Item() << "{\"port\":" << Quote(ref)
+                               << ",\"kind\":\"pcp\",\"value\":" << v
+                               << ",\"queue\":" << int(p->queue.classes.pcp[v]) << "}";
+                }
             }
         }
     }
     out << "],\n";
 
     out << "  \"faults\": [";
-    first = true;
-    for(const Topology::FaultSpec &f : topo.faults)
     {
-        if(!first) out << ",";
-        first = false;
-        out << "{\"at\":" << f.at
-            << ",\"target\":" << Quote(f.target)
-            << ",\"action\":" << Quote(f.action) << "}";
+        JsonArray arr(out);
+        for(const Topology::FaultSpec &f : topo.faults)
+            arr.Item() << "{\"at\":" << f.at
+                       << ",\"target\":" << Quote(f.target)
+                       << ",\"action\":" << Quote(f.action) << "}";
     }
     out << "]\n";
 
@@ -1818,62 +1839,51 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
 
     AppendTopologyCommands(spec, cmds);
 
-    const JVal *switchHw = root.Get("switchHw");
-    if(switchHw && switchHw->type == JVal::Arr)
-        for(const auto &s : switchHw->arr)
+    ForEachJsonEntry(root, "switchHw", [&](const JVal &s) {
+        const std::string dev = s.S("device");
+        uint64_t delay = uint64_t(s.N("delay", 0));
+        double speedup = s.N("speedup", 0.0);
+        if(delay != 0)
+            cmds.push_back("switch-delay " + dev + " " +
+                           std::to_string(delay) + "ns");
+        if(speedup > 0.0)
         {
-            const std::string dev = s.S("device");
-            uint64_t delay = uint64_t(s.N("delay", 0));
-            double speedup = s.N("speedup", 0.0);
-            if(delay != 0)
-                cmds.push_back("switch-delay " + dev + " " +
-                               std::to_string(delay) + "ns");
-            if(speedup > 0.0)
-            {
-                std::ostringstream ss;
-                ss << speedup;
-                cmds.push_back("switch-speedup " + dev + " " + ss.str());
-            }
+            std::ostringstream ss;
+            ss << speedup;
+            cmds.push_back("switch-speedup " + dev + " " + ss.str());
         }
+    });
 
-    const JVal *nicRates = root.Get("nicRates");
-    if(nicRates && nicRates->type == JVal::Arr)
-        for(const auto &n : nicRates->arr)
-            cmds.push_back("set-nic " + n.S("device") + " rate " +
-                           std::to_string(uint64_t(n.N("rate", 0))));
+    ForEachJsonEntry(root, "nicRates", [&](const JVal &n) {
+        cmds.push_back("set-nic " + n.S("device") + " rate " +
+                       std::to_string(uint64_t(n.N("rate", 0))));
+    });
 
-    const JVal *queueSched = root.Get("queueSched");
-    if(queueSched && queueSched->type == JVal::Arr)
-        for(const auto &s : queueSched->arr)
-        {
-            const std::string sched = s.S("sched", "sp");
-            std::string cmd = "port-sched " + s.S("port") + " " + sched;
-            const JVal *weights = s.Get("weights");
-            if(sched == "wrr" && weights && weights->type == JVal::Arr)
-                for(const auto &w : weights->arr)
-                    if(w.type == JVal::Num)
-                        cmd += " " + std::to_string(uint64_t(w.num));
-            cmds.push_back(cmd);
-        }
+    ForEachJsonEntry(root, "queueSched", [&](const JVal &s) {
+        const std::string sched = s.S("sched", "sp");
+        std::string cmd = "port-sched " + s.S("port") + " " + sched;
+        const JVal *weights = s.Get("weights");
+        if(sched == "wrr" && weights && weights->type == JVal::Arr)
+            for(const auto &w : weights->arr)
+                if(w.type == JVal::Num)
+                    cmd += " " + std::to_string(uint64_t(w.num));
+        cmds.push_back(cmd);
+    });
 
-    const JVal *queueClasses = root.Get("queueClasses");
-    if(queueClasses && queueClasses->type == JVal::Arr)
-        for(const auto &c : queueClasses->arr)
-        {
-            const std::string kind = c.S("kind", "dscp");
-            std::string cmd = "port-class " + c.S("port") + " ";
-            if(kind == "pcp")
-                cmd += "pcp ";
-            cmd += std::to_string(uint64_t(c.N("value", 0))) + " " +
-                   std::to_string(uint64_t(c.N("queue", 0)));
-            cmds.push_back(cmd);
-        }
+    ForEachJsonEntry(root, "queueClasses", [&](const JVal &c) {
+        const std::string kind = c.S("kind", "dscp");
+        std::string cmd = "port-class " + c.S("port") + " ";
+        if(kind == "pcp")
+            cmd += "pcp ";
+        cmd += std::to_string(uint64_t(c.N("value", 0))) + " " +
+               std::to_string(uint64_t(c.N("queue", 0)));
+        cmds.push_back(cmd);
+    });
 
-    const JVal *faults = root.Get("faults");
-    if(faults && faults->type == JVal::Arr)
-        for(const auto &f : faults->arr)
-            cmds.push_back("fault at " + std::to_string(uint64_t(f.N("at", 0))) +
-                           "ns " + f.S("target") + " " + f.S("action"));
+    ForEachJsonEntry(root, "faults", [&](const JVal &f) {
+        cmds.push_back("fault at " + std::to_string(uint64_t(f.N("at", 0))) +
+                       "ns " + f.S("target") + " " + f.S("action"));
+    });
 
     const JVal *pbr = root.Get("pbr");
     if(pbr && pbr->type == JVal::Arr)

@@ -3846,6 +3846,19 @@ Conventions:
 
 ---
 
+## Phase 237 — JsonConfig hardware sections share two helpers (2026-12-17)
+
+- Added `JsonArray` (writer: `arr.Item() << …` handles the comma) and
+  `ForEachJsonEntry(root, key, fn)` (reader: type-checked array iteration) to
+  the JsonConfig internals; the six 0.2.0 sections (`switchHw`, `nicRates`,
+  `queueSched`, `queueClasses`, `faults`) now use them instead of repeating the
+  `first`-flag skeleton. Emitted JSON is byte-identical (scene round-trip test
+  and the tracked `.yn` artifacts are unchanged).
+- Verified: 2083 unit checks, 227 Windows scenarios, golden state 4/4, golden
+  trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.
