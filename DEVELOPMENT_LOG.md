@@ -3595,6 +3595,37 @@ Conventions:
 
 ---
 
+## Phase 227 — Queue management: RED, WRED and ECN marking probabilities (2026-12-17)
+
+- `Port` gained an active-queue-management state: `queueMgmt`
+  (tail-drop/red/wred), an EWMA queue size (`queueAvgBytes`, weight 1/16,
+  reset when the queue empties), a `QueueRedProfile{minBytes, maxBytes, maxP}`,
+  per-DSCP WRED profiles, a fixed-seed `mt19937` seeded from the port MAC and
+  a `queueRedDrops` counter.
+- Enqueue now runs the AQM decision before the ECN threshold path: the RED
+  probability is 0 below `minBytes`, ramps linearly to `maxP` at `maxBytes`
+  and is 1.0 at or above `maxBytes`; WRED picks the profile matching the frame
+  DSCP (IPv4 header / IPv6 traffic class) and falls back to the plain RED
+  profile. The draw is deterministic for a given scene.
+- `ecn-mode red-prob` turns the RED draw into CE marking for ECT traffic and
+  keeps dropping for non-ECT traffic; the previous `threshold` mode is
+  unchanged.
+- `port-queue` accepts `mgmt tail-drop|red|wred` and `ecn-mode
+  threshold|red-prob`, plus `port-queue <dev:idx> red <q> <min> <max> <max-p> |
+  clear` and `port-queue <dev:idx> wred <q> <dscp> <min> <max> <max-p> | clear`
+  (queue index must be 0 until the multi-queue step).
+- `udp-send` gained an `ecn <n>` option (and `SendUdp` an `ecn` parameter) so
+  scenarios can generate ECT traffic.
+- `queue-status` now reports mgmt, ecn mode, avg, RED thresholds/max-p and RED
+  drops alongside the existing counters.
+- Tests: `TestQueueAqm` (below/inside/above thresholds, deterministic repeat,
+  ECN marking vs dropping, WRED per-DSCP selection) plus the `queue_red`,
+  `queue_wred` and `queue_ecn` scenarios.
+- Verified: 2032 unit checks, 229 Windows scenarios, golden state 4/4, golden
+  trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

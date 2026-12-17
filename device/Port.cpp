@@ -55,6 +55,46 @@ namespace
         }
         return frame;
     }
+
+    uint8_t FrameDscp(const FramePtr &frame)
+    {
+        if(frame->type == EthernetFrame::kIPv4)
+        {
+            IpPacket pkt;
+            if(IpPacket::TryFromBytes(frame->payload, pkt))
+                return pkt.dscp;
+            return 0;
+        }
+        if(frame->type == EthernetFrame::kIPv6)
+        {
+            Ipv6Packet pkt;
+            if(Ipv6Packet::TryFromBytes(frame->payload, pkt))
+                return uint8_t(pkt.trafficClass >> 2);
+        }
+        return 0;
+    }
+
+    double RedProbability(double avgBytes, const Port::QueueRedProfile &prof)
+    {
+        if(prof.maxBytes == 0 || prof.maxP <= 0.0)
+            return 0.0;
+        if(avgBytes < double(prof.minBytes))
+            return 0.0;
+        if(avgBytes >= double(prof.maxBytes))
+            return 1.0;
+        if(prof.maxBytes <= prof.minBytes)
+            return 0.0;
+        double span = double(prof.maxBytes - prof.minBytes);
+        return prof.maxP * (avgBytes - double(prof.minBytes)) / span;
+    }
+
+    uint32_t QueueSeed(const Mac &mac)
+    {
+        uint32_t h = 2166136261u;
+        for(std::size_t i = 0; i < 6; ++i)
+            h = (h ^ mac.bytes[i]) * 16777619u;
+        return h != 0 ? h : 1u;
+    }
 }
 
 const char *DropReasonName(DropReason reason)
@@ -100,15 +140,50 @@ void Port::Send(const FramePtr &frame)
             return;
         }
         FramePtr stored = frame;
-        if(queueEcnThreshold > 0 && queueBytes >= queueEcnThreshold)
+        bool marked = false;
+        if(queueMgmt != QueueTailDrop)
         {
-            FramePtr marked = MarkEcn(frame);
-            if(marked != frame)
+            QueueRedProfile prof = queueRed;
+            if(queueMgmt == QueueWred)
             {
-                stored = marked;
+                auto wit = queueWred.find(FrameDscp(frame));
+                if(wit != queueWred.end())
+                    prof = wit->second;
+            }
+            double p = RedProbability(queueAvgBytes, prof);
+            if(p > 0.0)
+            {
+                std::uniform_real_distribution<double> dist(0.0, 1.0);
+                if(dist(queueRng) < p)
+                {
+                    FramePtr markedFrame = queueEcnProb ? MarkEcn(frame) : frame;
+                    if(markedFrame != frame)
+                    {
+                        stored = markedFrame;
+                        marked = true;
+                        ++queueEcnMarks;
+                    }
+                    else
+                    {
+                        ++queueRedDrops;
+                        ++queueDrops;
+                        CountDrop(DropReason::Qos);
+                        return;
+                    }
+                }
+            }
+        }
+        if(!marked && !queueEcnProb && queueEcnThreshold > 0 &&
+           queueBytes >= queueEcnThreshold)
+        {
+            FramePtr markedFrame = MarkEcn(frame);
+            if(markedFrame != frame)
+            {
+                stored = markedFrame;
                 ++queueEcnMarks;
             }
         }
+        queueAvgBytes += (double(queueBytes) - queueAvgBytes) / 16.0;
         uint64_t enqueuedAt = owner && owner->clock ? owner->clock->Now() : 0;
         egressQueue.push_back(QueuedFrame{stored, enqueuedAt});
         queueBytes += bytes;
@@ -351,6 +426,8 @@ void Port::SetPortQueue(bool on, uint32_t capacityPackets,
     queueCapacity = capacityPackets;
     queueCapacityBytes = capacityBytes;
     queueEcnThreshold = ecnThreshold;
+    queueAvgBytes = 0.0;
+    queueRng.seed(QueueSeed(mac));
     if(!on && !egressQueue.empty() && link)
     {
         std::deque<QueuedFrame> pending = std::move(egressQueue);
@@ -396,6 +473,7 @@ void Port::DrainQueue()
             queueDelayMax = delay;
         link->Transmit(this, item.frame);
     }
+    queueAvgBytes = 0.0;
 }
 
 void Port::SetIp(Ipv4 newip, uint8_t prefix)

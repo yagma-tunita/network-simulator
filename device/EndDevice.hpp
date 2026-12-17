@@ -435,7 +435,7 @@ struct EndDevice : Device
     void Traceroute6(const Ipv6 &targetIp, uint8_t maxHops = 30);
     void SendUdp(Ipv4 targetIp, uint16_t dstPort, const std::string &payload,
                  uint16_t srcPort = 0, bool dontFragment = false,
-                 uint8_t dscp = 0);
+                 uint8_t dscp = 0, uint8_t ecn = 0);
     void SnmpGet(Ipv4 targetIp, const std::string &community,
                  const std::string &oid);
     void SnmpTrap(Ipv4 managerIp, const std::string &community,

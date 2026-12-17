@@ -657,6 +657,76 @@ static void TestPortQueue() {
   e.RunUntil(Seconds(30));
 }
 
+struct AqmResult {
+  uint64_t drops = 0;
+  uint64_t marks = 0;
+  uint64_t redDrops = 0;
+};
+
+static AqmResult RunAqmBurst(int sends, uint8_t dscp, uint8_t ecn, double avg,
+                             uint8_t mgmt, bool ecnProb,
+                             const Port::QueueRedProfile &red,
+                             const std::map<uint8_t, Port::QueueRedProfile> &wred) {
+  Engine e;
+  Topology t;
+  t.AddEndDevice("A");
+  t.AddEndDevice("B");
+  t.AddPort("A", Mac("02:00:00:00:41:01"));
+  t.AddPort("B", Mac("02:00:00:00:41:02"));
+  t.Connect("A", 0, "B", 0, Seconds(1));
+  t.SetEngine(&e);
+  Port *pa = t.FindPort("A", 0);
+  pa->queueMgmt = mgmt;
+  pa->queueEcnProb = ecnProb;
+  pa->queueRed = red;
+  pa->queueWred = wred;
+  pa->SetPortQueue(true, 10000, 0, 0);
+  pa->queueAvgBytes = avg;
+  for (int i = 0; i < sends; ++i) {
+    IpPacket ip(Ipv4("10.41.0.1"), Ipv4("10.41.0.2"), IpPacket::kUdp,
+                std::vector<uint8_t>(20, 0));
+    ip.dscp = dscp;
+    ip.ecn = ecn;
+    pa->Send(std::make_shared<const EthernetFrame>(
+        Mac("02:00:00:00:41:02"), Mac("02:00:00:00:41:01"),
+        EthernetFrame::kIPv4, ip.ToBytes()));
+  }
+  AqmResult r;
+  r.drops = pa->queueDrops;
+  r.marks = pa->queueEcnMarks;
+  r.redDrops = pa->queueRedDrops;
+  return r;
+}
+
+static void TestQueueAqm() {
+  Port::QueueRedProfile red{1000, 2000, 1.0};
+  std::map<uint8_t, Port::QueueRedProfile> none;
+  AqmResult below = RunAqmBurst(10, 0, 0, 0.0, Port::QueueRed, false, red, none);
+  CHECK(below.drops == 0);
+  AqmResult mid = RunAqmBurst(64, 0, 0, 1500.0, Port::QueueRed, false, red, none);
+  CHECK(mid.drops > 0);
+  CHECK(mid.drops < 64);
+  CHECK(mid.redDrops == mid.drops);
+  AqmResult midAgain = RunAqmBurst(64, 0, 0, 1500.0, Port::QueueRed, false, red, none);
+  CHECK(midAgain.drops == mid.drops);
+  AqmResult above = RunAqmBurst(10, 0, 0, 6000.0, Port::QueueRed, false, red, none);
+  CHECK(above.drops == 10);
+  AqmResult marked = RunAqmBurst(10, 0, 2, 6000.0, Port::QueueRed, true, red, none);
+  CHECK(marked.drops == 0);
+  CHECK(marked.marks == 10);
+  AqmResult nonEct = RunAqmBurst(10, 0, 0, 6000.0, Port::QueueRed, true, red, none);
+  CHECK(nonEct.drops == 10);
+  CHECK(nonEct.marks == 0);
+  std::map<uint8_t, Port::QueueRedProfile> wred;
+  wred[46] = Port::QueueRedProfile{0, 1000, 1.0};
+  AqmResult wredDrop = RunAqmBurst(10, 46, 0, 6000.0, Port::QueueWred, false,
+                                   Port::QueueRedProfile{}, wred);
+  CHECK(wredDrop.drops == 10);
+  AqmResult wredPass = RunAqmBurst(10, 0, 0, 6000.0, Port::QueueWred, false,
+                                   Port::QueueRedProfile{}, wred);
+  CHECK(wredPass.drops == 0);
+}
+
 static void TestUdpFlow() {
   Engine e;
   Topology t;
@@ -5345,6 +5415,7 @@ TestCommandCatalog();
 TestExperimentSpec();
   TestLinkImpair();
   TestLinkRate();
+  TestQueueAqm();
   TestDropReasons();
 TestPortQueue();
 TestUdpFlow();

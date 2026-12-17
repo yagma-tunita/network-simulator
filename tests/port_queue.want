@@ -1,5 +1,5 @@
 ping reply from 10.40.0.2 seq=1 time=2000000086
-queue A:0 enabled=on capacity=2 capbytes=0 depth=2 max=2 bytes=90 maxbytes=90 ecn=0 ecn-threshold=0 delay_sum=0 delay_max=0 drops=1
+queue A:0 enabled=on capacity=2 capbytes=0 depth=2 max=2 bytes=90 maxbytes=90 ecn=0 ecn-threshold=0 mgmt=tail-drop ecn-mode=threshold avg=2 redmin=0 redmax=0 redmaxp=0 red-drops=0 delay_sum=0 delay_max=0 drops=1
 udp from 10.40.0.1:40000 "one"
 udp from 10.40.0.1:40000 "two"
-queue A:0 enabled=on capacity=2 capbytes=0 depth=0 max=2 bytes=0 maxbytes=90 ecn=0 ecn-threshold=0 delay_sum=45 delay_max=45 drops=1
+queue A:0 enabled=on capacity=2 capbytes=0 depth=0 max=2 bytes=0 maxbytes=90 ecn=0 ecn-threshold=0 mgmt=tail-drop ecn-mode=threshold avg=0 redmin=0 redmax=0 redmaxp=0 red-drops=0 delay_sum=45 delay_max=45 drops=1

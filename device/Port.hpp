@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <set>
+#include <random>
 #include <vector>
 #include <deque>
 
@@ -160,6 +161,20 @@ struct Port
     uint64_t queueDelaySum = 0;
     uint64_t queueDelayMax = 0;
     bool queueDrainPending = false;
+    enum QueueMgmt : uint8_t { QueueTailDrop = 0, QueueRed = 1, QueueWred = 2 };
+    struct QueueRedProfile
+    {
+        uint32_t minBytes = 0;
+        uint32_t maxBytes = 0;
+        double maxP = 0.0;
+    };
+    uint8_t queueMgmt = QueueTailDrop;
+    bool queueEcnProb = false;
+    QueueRedProfile queueRed;
+    std::map<uint8_t, QueueRedProfile> queueWred;
+    double queueAvgBytes = 0.0;
+    std::mt19937 queueRng{ 0x51ed5eedu };
+    uint64_t queueRedDrops = 0;
     std::set<uint8_t> qosHigh;
 
     uint32_t stpCost = 19;

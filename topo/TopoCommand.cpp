@@ -1786,6 +1786,48 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             p->SetPortQueue(false, 0, 0, 0);
             return;
         }
+        if (t.size() >= 4 && (t[2] == "red" || t[2] == "wred"))
+        {
+            auto ref = ParsePortRef(t[1]);
+            Port *p = topo.FindPort(ref.first, ref.second);
+            if (!p)
+                throw std::invalid_argument("unknown port");
+            uint8_t q = uint8_t(std::stoul(t[3]));
+            if (q != 0)
+                throw std::invalid_argument("queue index must be 0");
+            if (t.size() == 5 && t[4] == "clear")
+            {
+                if (t[2] == "red")
+                    p->queueRed = Port::QueueRedProfile{};
+                else
+                    p->queueWred.clear();
+                return;
+            }
+            std::size_t base = (t[2] == "wred") ? 5 : 4;
+            if (t.size() != base + 3)
+                throw std::invalid_argument(t[2] == "red"
+                    ? "port-queue <dev:idx> red <q> <min-bytes> <max-bytes> <max-p> | clear"
+                    : "port-queue <dev:idx> wred <q> <dscp> <min-bytes> <max-bytes> <max-p> | clear");
+            uint8_t dscp = 0;
+            if (t[2] == "wred")
+                dscp = uint8_t(std::stoul(t[4]));
+            unsigned long minB = std::stoul(t[base]);
+            unsigned long maxB = std::stoul(t[base + 1]);
+            double maxP = std::stod(t[base + 2]);
+            if (minB > 100000000 || maxB > 100000000 || maxB < minB)
+                throw std::invalid_argument("red thresholds out of range");
+            if (maxP < 0.0 || maxP > 1.0)
+                throw std::invalid_argument("red max probability must be 0..1");
+            Port::QueueRedProfile prof;
+            prof.minBytes = uint32_t(minB);
+            prof.maxBytes = uint32_t(maxB);
+            prof.maxP = maxP;
+            if (t[2] == "red")
+                p->queueRed = prof;
+            else
+                p->queueWred[dscp] = prof;
+            return;
+        }
         if (t.size() < 4 || t[2] != "on")
             throw std::invalid_argument("port-queue <dev:idx> on <bytes> [packets] [mgmt tail-drop|red|wred] [ecn <bytes>] [ecn-mode threshold|red-prob] | off");
         auto ref = ParsePortRef(t[1]);
@@ -1795,6 +1837,8 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         unsigned long capBytes = std::stoul(t[3]);
         unsigned long capPackets = 0;
         unsigned long ecn = 0;
+        uint8_t mgmt = Port::QueueTailDrop;
+        bool ecnProb = false;
         for (std::size_t i = 4; i < t.size(); ++i)
         {
             if (t[i] == "mgmt")
@@ -1802,8 +1846,14 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                 if (i + 1 >= t.size())
                     throw std::invalid_argument("port-queue ... mgmt tail-drop|red|wred");
                 const std::string &m = t[++i];
-                if (m != "tail-drop")
-                    throw std::invalid_argument("queue management must be tail-drop");
+                if (m == "tail-drop")
+                    mgmt = Port::QueueTailDrop;
+                else if (m == "red")
+                    mgmt = Port::QueueRed;
+                else if (m == "wred")
+                    mgmt = Port::QueueWred;
+                else
+                    throw std::invalid_argument("queue management must be tail-drop|red|wred");
             }
             else if (t[i] == "ecn")
             {
@@ -1816,8 +1866,12 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                 if (i + 1 >= t.size())
                     throw std::invalid_argument("port-queue ... ecn-mode threshold|red-prob");
                 const std::string &m = t[++i];
-                if (m != "threshold")
-                    throw std::invalid_argument("ecn mode must be threshold");
+                if (m == "threshold")
+                    ecnProb = false;
+                else if (m == "red-prob")
+                    ecnProb = true;
+                else
+                    throw std::invalid_argument("ecn mode must be threshold|red-prob");
             }
             else
             {
@@ -1830,6 +1884,8 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::invalid_argument("queue capacity must be 0..1000000 packets");
         if (ecn > 100000000)
             throw std::invalid_argument("queue ECN threshold must be 0..100000000");
+        p->queueMgmt = mgmt;
+        p->queueEcnProb = ecnProb;
         p->SetPortQueue(true, uint32_t(capPackets), uint32_t(capBytes), uint32_t(ecn));
     }
     else if (cmd == "queue-status")
@@ -1840,6 +1896,9 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         Port *p = topo.FindPort(ref.first, ref.second);
         if (!p)
             throw std::invalid_argument("unknown port");
+        const char *mgmtName = p->queueMgmt == Port::QueueRed ? "red"
+                             : p->queueMgmt == Port::QueueWred ? "wred"
+                             : "tail-drop";
         std::cout << "queue " << t[1]
                   << " enabled=" << (p->queueEnabled ? "on" : "off")
                   << " capacity=" << p->queueCapacity
@@ -1850,6 +1909,13 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                   << " maxbytes=" << p->queueMaxBytes
                   << " ecn=" << p->queueEcnMarks
                   << " ecn-threshold=" << p->queueEcnThreshold
+                  << " mgmt=" << mgmtName
+                  << " ecn-mode=" << (p->queueEcnProb ? "red-prob" : "threshold")
+                  << " avg=" << uint64_t(p->queueAvgBytes)
+                  << " redmin=" << p->queueRed.minBytes
+                  << " redmax=" << p->queueRed.maxBytes
+                  << " redmaxp=" << p->queueRed.maxP
+                  << " red-drops=" << p->queueRedDrops
                   << " delay_sum=" << p->queueDelaySum
                   << " delay_max=" << p->queueDelayMax
                   << " drops=" << p->queueDrops << "\n";
@@ -2339,7 +2405,7 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
     else if (cmd == "udp-send")
     {
         if (t.size() < 4)
-            throw std::invalid_argument("udp-send <device> <ip> <dport> [df] [dscp <n>] <text...>");
+            throw std::invalid_argument("udp-send <device> <ip> <dport> [df] [dscp <n>] [ecn <n>] <text...>");
         EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
         if (!e)
             throw std::invalid_argument("'" + t[1] + "' is not an end device");
@@ -2348,6 +2414,7 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::invalid_argument("udp port out of range");
         bool df = false;
         unsigned dscp = 0;
+        unsigned ecn = 0;
         std::size_t first = 4;
         while (first < t.size())
         {
@@ -2363,6 +2430,13 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                     throw std::invalid_argument("udp dscp out of range");
                 first += 2;
             }
+            else if (t[first] == "ecn" && first + 1 < t.size())
+            {
+                ecn = std::stoul(t[first + 1]);
+                if (ecn > 3)
+                    throw std::invalid_argument("udp ecn out of range");
+                first += 2;
+            }
             else
                 break;
         }
@@ -2372,7 +2446,8 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             if (i > first) text += " ";
             text += t[i];
         }
-        e->SendUdp(Ipv4(t[2]), uint16_t(dport), text, 0, df, uint8_t(dscp));
+        e->SendUdp(Ipv4(t[2]), uint16_t(dport), text, 0, df, uint8_t(dscp),
+                   uint8_t(ecn));
     }
     else if (cmd == "multicast-send")
     {

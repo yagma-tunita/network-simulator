@@ -1,0 +1,9 @@
+ping reply from 10.70.0.2 seq=1 time=2000000086
+queue A:0 enabled=on capacity=100 capbytes=0 depth=6 max=6 bytes=276 maxbytes=276 ecn=0 ecn-threshold=0 mgmt=red ecn-mode=threshold avg=39 redmin=0 redmax=50 redmaxp=1 red-drops=2 delay_sum=0 delay_max=0 drops=2
+udp from 10.70.0.1:40000 "one"
+udp from 10.70.0.1:40000 "two"
+udp from 10.70.0.1:40000 "three"
+udp from 10.70.0.1:40000 "four"
+udp from 10.70.0.1:40000 "five"
+udp from 10.70.0.1:40000 "eight"
+queue A:0 enabled=on capacity=100 capbytes=0 depth=0 max=6 bytes=0 maxbytes=276 ecn=0 ecn-threshold=0 mgmt=red ecn-mode=threshold avg=0 redmin=0 redmax=50 redmaxp=1 red-drops=2 delay_sum=684 delay_max=229 drops=2
