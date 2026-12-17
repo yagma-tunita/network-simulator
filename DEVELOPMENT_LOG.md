@@ -3535,7 +3535,7 @@ Conventions:
 - Recomputed the 4 golden state digests, the golden trace hashes and the 8
   scenario `.want` files that assert raw `time=` / `delay_sum=` / `interval=`
   values.
-- Verified: 2009 unit checks, 225 Windows scenarios, golden state 4/4, golden
+- Verified: 2009 unit checks, 214 Windows scenarios, golden state 4/4, golden
   trace 4/4, Go tool tests.
 
 ---
@@ -3565,7 +3565,7 @@ Conventions:
 - Added `TestLinkRate` (rate math at 10G/25G/100G/400G, VLAN-tagged size,
   busy-axis serialisation, full-duplex independence, unlimited rate) and the
   `link_rate` scenario (10G vs 100G ping RTT 86 ns vs 8 ns).
-- Verified: 2020 unit checks, 226 Windows scenarios, golden state 4/4, golden
+- Verified: 2020 unit checks, 215 Windows scenarios, golden state 4/4, golden
   trace 4/4.
 
 ---
@@ -3590,7 +3590,7 @@ Conventions:
   the new grammar and byte-driven timings (queue delay 45 ns per 57-byte wire
   frame at 10G); `TestPortQueue` now expects the link-rate drain (36 ns for a
   46-byte wire frame).
-- Verified: 2020 unit checks, 226 Windows scenarios, golden state 4/4, golden
+- Verified: 2020 unit checks, 215 Windows scenarios, golden state 4/4, golden
   trace 4/4.
 
 ---
@@ -3621,7 +3621,7 @@ Conventions:
 - Tests: `TestQueueAqm` (below/inside/above thresholds, deterministic repeat,
   ECN marking vs dropping, WRED per-DSCP selection) plus the `queue_red`,
   `queue_wred` and `queue_ecn` scenarios.
-- Verified: 2032 unit checks, 229 Windows scenarios, golden state 4/4, golden
+- Verified: 2032 unit checks, 218 Windows scenarios, golden state 4/4, golden
   trace 4/4.
 
 ---
@@ -3647,7 +3647,7 @@ Conventions:
 - Tests: `TestQueueSched` (per-queue classification, SP ordering, WRR credit
   and drain), regenerated `port_queue`/`queue_red`/`queue_wred`/`queue_ecn`
   `.want` files and new `queue_priority_sp` / `queue_wrr` scenarios.
-- Verified: 2048 unit checks, 231 Windows scenarios, golden state 4/4, golden
+- Verified: 2048 unit checks, 220 Windows scenarios, golden state 4/4, golden
   trace 4/4.
 
 ---
@@ -3670,7 +3670,7 @@ Conventions:
   speedup below 1 slows forwarding, NIC cap slows egress), plus the
   `switch_delay` (172 ns -> 2172 ns) and `nic_rate` (86 ns -> 4363 ns)
   scenarios.
-- Verified: 2059 unit checks, 233 Windows scenarios, golden state 4/4, golden
+- Verified: 2059 unit checks, 222 Windows scenarios, golden state 4/4, golden
   trace 4/4.
 
 ---
@@ -3695,7 +3695,7 @@ Conventions:
 - Tests: `TestFaultModel` (port down/up, device down/up, drop reasons, MTBF
   failure and recovery) plus the `port_down`, `device_down`, `fault_at` and
   `mtbf_failover` scenarios.
-- Verified: 2078 unit checks, 237 Windows scenarios, golden state 4/4, golden
+- Verified: 2078 unit checks, 226 Windows scenarios, golden state 4/4, golden
   trace 4/4.
 
 ---
@@ -3719,8 +3719,29 @@ Conventions:
 - Added the `hw_persist` scenario (save/load round-trip of link rate, switch
   hardware, NIC rate, two queues with RED, WRR scheduling, DSCP classing and a
   timed fault) and added its generated file to the test-runner cleanup list.
-- Verified: 2078 unit checks, 238 Windows scenarios, golden state 4/4, golden
+- Verified: 2078 unit checks, 227 Windows scenarios, golden state 4/4, golden
   trace 4/4.
+
+---
+
+## Phase 232 — Hardware documentation and the 0.2.0 gate (2026-12-17)
+
+- README gained a "Hardware modeling (0.2.0)" section (time base, link rate and
+  serialization, port queues/RED/WRED/ECN, multi-queue scheduling and
+  classification, switch fabric and NIC, fault model, persistence) and a table
+  of contents entry; CHANGELOG lists the whole 0.2.0 hardware line; the user
+  guide gained a hardware-modeling chapter with a runnable example and a
+  command reference table (its example was executed to confirm the output).
+- Corrected the scenario counts recorded in phases 224-231: the suite runs
+  214 scenarios at the 0.2.0 baseline and 227 after this phase (the earlier
+  notes over-counted).
+- Final gate on the official artifact (`win\build.ps1` -> `ysn.exe`):
+  2078 unit checks / 0 failed, 227 scenarios PASS (parallel and serial
+  runners), golden state 4/4, golden trace 4/4, `go test ./...` clean.
+- Still open for a later release (0.3.0): DCN workload generation, metric
+  aggregation, topology generators with equal-budget comparison, ECMP,
+  PFC/DCQCN/RoCE, and the Linux-only parts of `make check` (coverage/soak/perf)
+  which this Windows workstation cannot run without WSL.
 
 ---
 

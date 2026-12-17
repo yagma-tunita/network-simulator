@@ -584,7 +584,68 @@ links, a 5,000,000-event queue, pcap 2,000,000 frames / 256 MiB, scripts 16 MiB 
 1,000,000 lines, scenes 100,000 commands. Lua is sandboxed (no `os`/`io`/
 `package`/`debug`; 50M instructions; 4 MiB) and can be disabled with `--no-lua`.
 
-## 9. Troubleshooting
+## 9. Hardware modeling (0.2.0)
+
+0.2.0 models link bandwidth, queues, switch/NIC hardware and hardware faults.
+Time is in nanoseconds; scene-facing durations stay in seconds unless a suffix
+is given (`500ns`, `10us`, `2ms`); `switch-delay` takes a duration (bare = ns).
+
+```
+add-device A end
+add-device B end
+add-device SW switch
+add-port A aa:bb:cc:00:90:01 10.90.0.1/24
+add-port B aa:bb:cc:00:90:02 10.90.0.2/24
+add-port SW aa:bb:cc:00:90:03
+add-port SW aa:bb:cc:00:90:04
+connect A:0 SW:0 0
+connect SW:1 B:0 0
+set-link A:0 rate 100g
+switch-delay SW 500ns
+switch-speedup SW 2
+set-nic A rate 10g
+port-queue A:0 on 1000 10 mgmt red ecn 200
+port-queue A:0 red 0 0 500 0.5
+port-queue A:0 prio 1 on 2000 20
+port-class A:0 46 1
+port-sched A:0 wrr 1 3
+fault at 20s A:0 down
+fault at 30s A:0 up
+ping A 10.90.0.2
+run 1
+queue-status A:0
+fault list
+fault-stats A
+```
+
+Reference of the new commands:
+
+| Command | Effect |
+| --- | --- |
+| `set-link <dev:idx> rate <bps\|10g\|25g\|100g\|400g>` | link rate; wire serialization uses preamble/header/tag/FCS |
+| `port-queue <dev:idx> on <bytes> [packets] [mgmt tail-drop\|red\|wred] [ecn <bytes>] [ecn-mode threshold\|red-prob]` | queue 0 (service rate = link rate) |
+| `port-queue <dev:idx> prio <q> on ...` | priority queue `q` (0..7) |
+| `port-queue <dev:idx> red <q> <min> <max> <max-p>` | RED profile (`clear` resets) |
+| `port-queue <dev:idx> wred <q> <dscp> <min> <max> <max-p>` | per-DSCP WRED profile |
+| `port-sched <dev:idx> sp \| wrr <w0> [w1 ...]` | strict priority (default) or weighted round robin |
+| `port-class <dev:idx> <dscp> <q>` / `pcp <pcp> <q>` / `clear` | traffic classification |
+| `queue-status <dev:idx>` | one header plus one line per queue |
+| `switch-delay <switch> <duration>` | per-frame forwarding delay (0 = cut-through) |
+| `switch-speedup <switch> <ratio>` | fabric capacity as a multiple of line rate (0 = non-blocking) |
+| `set-nic <device> rate <bps\|10g\|25g\|100g\|400g>` | host NIC cap |
+| `set-port <dev:idx> down\|up` | hard port failure |
+| `set-device <name> down\|up` | hard device failure |
+| `set-port <dev:idx> mtbf <s> [mttr <s>]` | random failure process (fixed seed) |
+| `fault at <time> <dev:idx\|device> down\|up`, `fault list`, `fault clear` | scheduled faults |
+| `fault-stats <device>` | injected / random / recovered counters |
+
+RED/WRED draws use a per-queue seed derived from the port MAC and queue index,
+so identical scenes always produce identical drops. `queue-status` reports
+`drops` (total, including tail-drop) and `red-drops` (AQM drops) separately,
+and `ecn=` counts CE markings. A port that is down counts `port-down` drops, a
+port of a failed device counts `device-down` drops.
+
+## 10. Troubleshooting
 
 - `error: unknown device 'X'` — check `add-device` names and `state`.
 - `error: port index out of range` — use the port index shown by `stats <dev>`.
@@ -592,7 +653,7 @@ links, a 5,000,000-event queue, pcap 2,000,000 frames / 256 MiB, scripts 16 MiB 
   and whether STP has converged (`stp-status`).
 - `no entry` from `lookup` — ARP has not resolved yet; `run` after `arp`/`ping`.
 
-## 10. License
+## 11. License
 
 yanas net is free software under the GNU General Public License v3.0 or later.
 See `LICENSE`, `COPYRIGHT`, and `SOURCE-CODE.md`.

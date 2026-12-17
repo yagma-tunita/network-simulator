@@ -21,11 +21,28 @@ Simulator-foundation release. Work is tracked on branch `0.2.0`; the stable
 - Port queue latency accounting (`delay_sum`/`delay_max`) in `queue-status`.
 - Typed `QueueSpec` and JSON `portQueues` round-trip for reproducible queue
   configurations.
+- Nanosecond time base: the engine tick is now one nanosecond while scenario
+  `run`/`wait`/`connect`/`jitter` bare numbers keep meaning seconds and accept
+  `ns|us|ms|s` suffixes.
+- Link rate and wire serialization: `set-link <dev:idx> rate <bps|10g|25g|
+  100g|400g>` (default 10 Gbps), per-direction wire occupancy with
+  preamble/header/tag/FCS accounting.
+- Byte-served port queues at the link rate, tail-drop/ECN, RED and WRED with
+  deterministic per-queue seeds, `ecn-mode red-prob`, up to 8 priority queues
+  per port, SP and WRR scheduling, and DSCP/PCP classification
+  (`port-queue ... prio <q>`, `port-sched`, `port-class`).
+- Hardware attributes: `switch-delay`, `switch-speedup`, `set-nic ... rate`
+  (NIC cap) plus link/queue/switch hardware round-trip through `.yn` scenes,
+  the typed spec and the `state` snapshot.
+- Fault model: `set-port <dev:idx> down|up`, `set-device <name> down|up`,
+  `fault at <time> <target> down|up`, `fault list`, `fault clear`,
+  `set-port <dev:idx> mtbf <s> [mttr <s>]` and `fault-stats <device>` with
+  `port-down`/`device-down` drop reasons.
 - Command catalog: one metadata source drives help, search, suggestions, and
-  interactive completion (256 command names, including aliases).
-- Typed experiment spec for devices, ports, links, switch STP options, and
-  IPv4/IPv6 routes; JSON parsing uses the typed serializer instead of ad-hoc
-  command-string assembly.
+  interactive completion (272 catalog entries, including aliases).
+- Typed experiment spec for devices, ports, links, switch STP/hardware options,
+  queues, and IPv4/IPv6 routes; JSON parsing uses the typed serializer instead
+  of ad-hoc command-string assembly.
 - Data-center-specific topologies and ECMP/PFC/RoCE are deferred until after the
   simulator foundation is complete.
 

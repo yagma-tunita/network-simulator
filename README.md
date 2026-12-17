@@ -48,10 +48,11 @@ sources are dependency-free and comment-free (all documentation is here and in
 8. [Engine module reference](#engine-module-reference)
 9. [Wire formats](#wire-formats)
 10. [Building](#building)
-11. [Quick start](#quick-start)
-12. [Behavior details](#behavior-details)
-13. [Design notes](#design-notes)
-14. [Status and roadmap](#status-and-roadmap)
+11. [Hardware modeling (0.2.0)](#hardware-modeling-020)
+12. [Quick start](#quick-start)
+13. [Behavior details](#behavior-details)
+14. [Design notes](#design-notes)
+15. [Status and roadmap](#status-and-roadmap)
 
 ---
 
@@ -1247,6 +1248,73 @@ and `coroutine` are available. `os`, `io`, `package`, and `debug` are not loaded
 so scripts cannot spawn processes, open files directly, or load native modules. A
 per-run instruction budget (50M instructions) and a 4 MiB script-size limit stop
 runaway scripts. `--no-lua` disables Lua entirely.
+
+## Hardware modeling (0.2.0)
+
+The 0.2.0 line turns the simulator into a hardware-faithful model: a link has a
+bandwidth, a port has byte-served queues with buffers and drop policies, a
+switch and a NIC have their own attributes, and hardware can fail.
+
+### Time base
+
+The engine tick is **one nanosecond**. Scenario-facing time arguments keep
+their previous meaning: `run`/`wait` durations, `connect ... [delay]` and
+`set-link ... jitter` bare numbers are **seconds** (so existing scenes are
+unchanged); every one of them also accepts an explicit suffix (`500ns`, `10us`,
+`2ms`, `30s`). `switch-delay` takes a duration (bare number = nanoseconds).
+`state`, `--trace` and `ping`/`queue-status` counters report raw nanoseconds.
+
+### Links
+
+`set-link <dev:idx> rate <bps|10g|25g|100g|400g>` sets the link rate (default
+10 Gbps, `0` disables serialization). A frame occupies the wire for its wire
+length (8 preamble/SFD + 14 header + payload + 4 tag + 4 FCS) divided by the
+rate; 1500 B takes 1220 ns at 10G and 122 ns at 100G. Each direction keeps its
+own busy axis (full duplex), so back-to-back frames queue behind one another.
+
+### Port queues
+
+`port-queue <dev:idx> on <bytes> [packets] [mgmt tail-drop|red|wred]
+[ecn <bytes>] [ecn-mode threshold|red-prob]` enables the egress queue with a
+byte (and optional packet) capacity; the service rate is the link rate.
+`port-queue <dev:idx> prio <q> on ...` configures priority queue `q` (up to 8).
+`port-queue <dev:idx> red <q> <min> <max> <max-p>` and
+`port-queue <dev:idx> wred <q> <dscp> <min> <max> <max-p>` configure the
+RED/WRED profiles (WRED picks the profile matching the frame DSCP).
+`port-sched <dev:idx> sp | wrr <w0> [w1 ...]` selects strict-priority (default)
+or weighted round-robin scheduling, and `port-class <dev:idx> <dscp> <q>` /
+`port-class <dev:idx> pcp <pcp> <q>` map traffic onto queues. `queue-status
+<dev:idx>` reports one line per queue with depth, bytes, ECN marks, drops,
+RED drops and queuing delay.
+
+The random draws of RED/WRED use a fixed per-queue seed derived from the port
+MAC and queue index, so every run is reproducible.
+
+### Switch and NIC hardware
+
+`switch-delay <switch> <duration>` adds a per-frame forwarding delay (0 =
+cut-through), `switch-speedup <switch> <ratio>` caps the internal fabric
+aggregate capacity at `ratio` times the line rate (0 = non-blocking), and
+`set-nic <device> rate <bps|10g|25g|100g|400g>` caps a host NIC; the effective
+serialization is the larger of the link and NIC serialization.
+
+### Fault model
+
+- `set-port <dev:idx> down|up` fails or restores a single port and
+  `set-device <name> down|up` fails a whole device; frames on a failed port
+  count as `port-down`/`device-down` drops and the owner is notified like a
+  link flap (STP, LACP, MAC table react).
+- `fault at <time> <dev:idx|device> down|up` schedules a failure or recovery on
+  the logical clock; `fault list` shows the schedule and `fault clear` cancels
+  it.
+- `set-port <dev:idx> mtbf <seconds> [mttr <seconds>]` adds a random failure
+  process: an exponential inter-arrival time is sampled from a fixed-seed RNG,
+  the port goes down and, with MTTR configured, comes back and resamples.
+  `fault-stats <device>` reports injected, random and recovered counters.
+
+All of the above round-trips through `.yn` scenes (`switchHw`, `nicRates`,
+`queueSched`, `queueClasses`, `faults`, `portQueues` with per-queue settings),
+the typed experiment spec and the `state` JSON snapshot.
 
 ## Capture and configuration
 
