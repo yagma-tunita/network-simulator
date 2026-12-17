@@ -3780,6 +3780,34 @@ Conventions:
 
 ---
 
+## Phase 234 — TopoCommand split into command modules with a dispatch table (2026-12-17)
+
+- `topo/TopoCommand.cpp` went from one 5300-line `ExecuteCommand` with 229
+  `if/else if (cmd == …)` branches to a dispatcher: a function-local static
+  `std::unordered_map<std::string, TopoCmdHandler>` built once from five
+  registration functions, so command lookup is one hash instead of up to 229
+  string compares. Unknown commands still throw `unknown command '<name>'`.
+- Handlers moved verbatim (bodies unchanged apart from `cmd` → `t[0]` and the
+  `[[maybe_unused]]` parameter annotation) into per-topic modules:
+  `topo/CmdCore.cpp` (25 names: topology, addressing, queries, export/map/
+  generate), `topo/CmdL2.cpp` (25: VLAN/STP/SPAN/LLDP/LACP/port security/
+  storm/snooping), `topo/CmdL3.cpp` (85: routes, ping/traceroute, RA/SLAAC,
+  VRRP/PBR/mroute/PIM/VRF/RIP/OSPF/OSPFv6/BGP/ACL/NAT), `topo/CmdServices.cpp`
+  (86: SNMP/DHCP/DHCPv6/DNS/TCP/UDP/multicast sources/QoS),
+  `topo/CmdHardware.cpp` (12: the 0.2.0 hardware model).
+- Shared parsers/formatters moved out of the old anonymous namespace into
+  `topo/TopoCmdHelpers.cpp` behind `topo/TopoCommandInternal.hpp`
+  (`TopoCmdEntry`, the five `RegisterTopo*Commands`, `ParsePortRef`,
+  `ParseLinkRate`, `MakeMac`, `GenerateTree`, `ParseIpPrefix`, the name
+  formatters and `FaultAtEvent`).
+- Registry check: all 229 branch names are registered plus the four extra names
+  that used to live in merged `cmd == "a" || cmd == "b"` branches
+  (`set-stp-bpdu-guard`, `snmp-location`, `igmp-leave`, `join-group6`).
+- Verified: 2083 unit checks, 227 Windows scenarios, golden state 4/4, golden
+  trace 4/4 — all unchanged.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.
