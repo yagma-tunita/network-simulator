@@ -3947,6 +3947,20 @@ Conventions:
 
 ---
 
+## Phase 243 — Shared buffer pool visibility (2026-12-17)
+
+- `queue-status <dev:idx>` now appends ` pool=<used>/<size>` when the port
+  belongs to a switch that has a buffer pool configured; ports without a pool
+  print exactly what they printed before, so no scenario snapshot changed.
+- `state` JSON emits `bufferUsed` / `bufferBytes` per port under the same
+  condition (only when the switch has a pool), so the golden state digests are
+  untouched.
+- `TestGentleRedAndSharedBuffer` gained two checks for the `pool=` output.
+- Verified: 2132 unit checks, 227 Windows scenarios, golden state 4/4, golden
+  trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

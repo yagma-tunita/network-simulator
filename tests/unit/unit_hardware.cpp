@@ -585,6 +585,11 @@ static void TestGentleRedAndSharedBuffer() {
   });
   CHECK(ps->queue.list[0].drops > beforePool);
   CHECK(sw->bufferUsed <= 200);
+  std::string poolStatus = Capture([&]() {
+    ExecuteCommand(t, Tokenize("queue-status S:1"));
+  });
+  CHECK(poolStatus.find("pool=") != std::string::npos);
+  CHECK(poolStatus.find("/200") != std::string::npos);
   std::string bad = "";
   try {
     ExecuteCommand(t, Tokenize("switch-buffer A 1000"));

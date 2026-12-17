@@ -111,6 +111,12 @@ namespace
             {
                 const Port *p = d->portList[i];
                 if(i) o << ",";
+                const Switch *poolSw = dynamic_cast<const Switch *>(d);
+                const std::string bufferFields =
+                    (poolSw && poolSw->bufferBytes > 0)
+                        ? (",\"bufferUsed\":" + std::to_string(poolSw->bufferUsed) +
+                           ",\"bufferBytes\":" + std::to_string(poolSw->bufferBytes))
+                        : std::string();
                 o << "{\"index\":" << i
                   << ",\"mac\":" << JsonQuote(p->mac.ToString())
                   << ",\"ip\":" << (p->hasIp
@@ -152,6 +158,7 @@ namespace
                   << ",\"queues\":" << p->queue.list.size()
                   << ",\"queueEnabled\":" << (p->queue.enabled ? "true" : "false")
                   << ",\"queueDrops\":" << [&]() { uint64_t d = 0; for(const Port::PortQueue &q : p->queue.list) d += q.drops; return d; }()
+                  << bufferFields
                   << "}";
             }
             o << "]";

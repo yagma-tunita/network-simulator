@@ -307,6 +307,9 @@ namespace
             std::cout << p->queue.weights[i];
         }
     }
+    if (const Switch *sw = dynamic_cast<const Switch *>(p->owner))
+        if (sw->bufferBytes > 0)
+            std::cout << " pool=" << sw->bufferUsed << "/" << sw->bufferBytes;
     std::cout << "\n";
     if (p->queue.list.empty())
         p->EnsureQueue(0);
