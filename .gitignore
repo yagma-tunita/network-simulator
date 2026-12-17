@@ -71,3 +71,4 @@ vcpkg_installed/
 Testing/
 .cache/
 *.pcap
+tests/netsim_hw_saved.yn
