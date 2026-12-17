@@ -2019,6 +2019,39 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                       << " drops=" << pq.drops << "\n";
         }
     }
+    else if (cmd == "switch-delay")
+    {
+        if (t.size() != 3)
+            throw std::invalid_argument("switch-delay <switch> <duration>");
+        Switch *s = dynamic_cast<Switch *>(topo.FindDevice(t[1]));
+        if (!s)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        uint64_t d = 0;
+        if (!ParseDuration(t[2], d))
+            throw std::invalid_argument("switch-delay <switch> <duration>");
+        s->fabricDelay = d;
+    }
+    else if (cmd == "switch-speedup")
+    {
+        if (t.size() != 3)
+            throw std::invalid_argument("switch-speedup <switch> <ratio>");
+        Switch *s = dynamic_cast<Switch *>(topo.FindDevice(t[1]));
+        if (!s)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        double ratio = std::stod(t[2]);
+        if (ratio < 0.0 || ratio > 100.0)
+            throw std::invalid_argument("switch speedup must be 0..100 (0 = non-blocking)");
+        s->fabricSpeedup = ratio;
+    }
+    else if (cmd == "set-nic")
+    {
+        if (t.size() != 4 || t[2] != "rate")
+            throw std::invalid_argument("set-nic <device> rate <bps|10g|25g|100g|400g>");
+        EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
+        if (!e)
+            throw std::invalid_argument("'" + t[1] + "' is not an end device");
+        e->nicRateBps = ParseLinkRate(t[3]);
+    }
     else if (cmd == "set-link")
     {
         if (t.size() < 3)

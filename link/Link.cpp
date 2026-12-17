@@ -113,6 +113,17 @@ void Link::Transmit(Port *from, const FramePtr &frame)
         uint64_t now = scheduler != nullptr ? scheduler->Now() : 0;
         uint64_t start = busyUntil[dir] > now ? busyUntil[dir] : now;
         uint64_t serialization = SerializationTicks(*f);
+        uint64_t nicCap = from && from->owner ? from->owner->EgressRateLimit() : 0;
+        if(nicCap > 0)
+        {
+            uint64_t bytes = uint64_t(8) + 14 + f->payload.size() +
+                             (f->hasVlanTag ? 4 : 0) + 4;
+            uint64_t nicSer = bytes * 8 * kSecond / nicCap;
+            if(nicSer == 0)
+                nicSer = 1;
+            if(nicSer > serialization)
+                serialization = nicSer;
+        }
         busyUntil[dir] = start + serialization;
         uint64_t due = start + serialization + delay + extra - now;
         if(scheduler != nullptr)

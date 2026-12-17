@@ -3652,6 +3652,29 @@ Conventions:
 
 ---
 
+## Phase 229 — Switch fabric delay/speedup and NIC rate (2026-12-17)
+
+- `Switch` gained `fabricDelay` (per-frame forwarding delay, 0 = cut-through)
+  and `fabricSpeedup` (0 = non-blocking; otherwise the internal fabric serves
+  at speedup x the egress link rate through a switch-wide busy axis).
+  `Emit` now applies the fabric delay (and the fabric serialization wait) by
+  scheduling a `switch-fabric` event that runs the previous logic as `EmitNow`.
+- `Device` gained a virtual `EgressRateLimit()` (default 0); `EndDevice`
+  returns its new `nicRateBps` cap. `Link` uses the larger of the link
+  serialization and the NIC serialization so an attached NIC rate throttles the
+  sender's wire occupancy (and therefore its port queue pacing).
+- New commands `switch-delay <switch> <duration>`, `switch-speedup <switch>
+  <ratio>` and `set-nic <device> rate <bps|10g|25g|100g|400g>` (catalog
+  updated).
+- Tests: `TestSwitchFabric` (fabric delay adds 2x its value to a ping RTT,
+  speedup below 1 slows forwarding, NIC cap slows egress), plus the
+  `switch_delay` (172 ns -> 2172 ns) and `nic_rate` (86 ns -> 4363 ns)
+  scenarios.
+- Verified: 2059 unit checks, 233 Windows scenarios, golden state 4/4, golden
+  trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

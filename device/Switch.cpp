@@ -1,6 +1,7 @@
 #include "Switch.hpp"
 #include "Port.hpp"
 #include "StpBpdu.hpp"
+#include "../link/Link.hpp"
 #include "../core/ARP.hpp"
 #include "../core/IpPacket.hpp"
 #include "../core/Ipv6Packet.hpp"
@@ -79,6 +80,20 @@ namespace
 
         void Execute(Engine &) override { sw->OnRstpFallback(idx); }
         const char *Name() const override { return "rstp-fallback"; }
+    };
+
+    struct SwitchFabricEvent : Event
+    {
+        Switch *sw;
+        Port *out;
+        uint16_t vid;
+        FramePtr frame;
+
+        SwitchFabricEvent(Switch *s, Port *o, uint16_t v, const FramePtr &f)
+            : sw(s), out(o), vid(v), frame(f) {}
+
+        void Execute(Engine &) override { sw->EmitNow(out, vid, frame); }
+        const char *Name() const override { return "switch-fabric"; }
     };
 }
 
@@ -290,6 +305,36 @@ void Switch::OnFrame(Port *port, const FramePtr &frame)
 }
 
 void Switch::Emit(Port *out, uint16_t vid, const FramePtr &frame)
+{
+    uint64_t wait = 0;
+    if(fabricDelay > 0 || fabricSpeedup > 0.0)
+    {
+        uint64_t now = scheduler ? scheduler->Now() : 0;
+        if(fabricSpeedup > 0.0 && out && out->link && out->link->rateBps > 0)
+        {
+            uint64_t rate = uint64_t(fabricSpeedup * double(out->link->rateBps));
+            if(rate == 0)
+                rate = 1;
+            uint64_t bytes = uint64_t(8) + 14 + frame->payload.size() +
+                             (frame->hasVlanTag ? 4 : 0) + 4;
+            uint64_t ser = bytes * 8 * kSecond / rate;
+            if(ser == 0)
+                ser = 1;
+            uint64_t start = fabricBusyUntil > now ? fabricBusyUntil : now;
+            fabricBusyUntil = start + ser;
+            wait = start - now;
+        }
+        wait += fabricDelay;
+    }
+    if(wait == 0 || !scheduler)
+    {
+        EmitNow(out, vid, frame);
+        return;
+    }
+    scheduler->ScheduleAfter(wait, std::make_unique<SwitchFabricEvent>(this, out, vid, frame));
+}
+
+void Switch::EmitNow(Port *out, uint16_t vid, const FramePtr &frame)
 {
     if(out->lacpMember)
     {

@@ -776,6 +776,57 @@ static void TestQueueSched() {
   CHECK(pa->QueueClassFor(frame(46)) == 0);
 }
 
+static uint64_t ExtractPingTime(const std::string &out) {
+  std::size_t pos = out.find("time=");
+  if (pos == std::string::npos)
+    return 0;
+  return std::stoull(out.substr(pos + 5));
+}
+
+static void TestSwitchFabric() {
+  Engine e;
+  Topology t;
+  t.AddEndDevice("A");
+  t.AddSwitch("SW");
+  t.AddEndDevice("B");
+  t.AddPort("A", Mac("02:00:00:00:44:01"), Ipv4("10.44.0.1"), 24);
+  t.AddPort("SW", Mac("02:00:00:00:44:02"));
+  t.AddPort("SW", Mac("02:00:00:00:44:03"));
+  t.AddPort("B", Mac("02:00:00:00:44:04"), Ipv4("10.44.0.2"), 24);
+  t.Connect("A", 0, "SW", 0, 0);
+  t.Connect("SW", 1, "B", 0, 0);
+  t.SetEngine(&e);
+  EndDevice *a = dynamic_cast<EndDevice *>(t.FindDevice("A"));
+  Switch *sw = dynamic_cast<Switch *>(t.FindDevice("SW"));
+  CHECK(a != nullptr && sw != nullptr);
+  uint64_t base = ExtractPingTime(Capture([&]() {
+    a->SendPing(Ipv4("10.44.0.2"));
+    e.RunUntil(Seconds(5));
+  }));
+  CHECK(base > 0);
+  sw->fabricDelay = 1000;
+  uint64_t delayed = ExtractPingTime(Capture([&]() {
+    a->SendPing(Ipv4("10.44.0.2"));
+    e.RunUntil(Seconds(5));
+  }));
+  CHECK(delayed >= base + 2000);
+  sw->fabricDelay = 0;
+  sw->fabricSpeedup = 0.01;
+  uint64_t slow = ExtractPingTime(Capture([&]() {
+    a->SendPing(Ipv4("10.44.0.2"));
+    e.RunUntil(Seconds(5));
+  }));
+  CHECK(slow > base);
+  sw->fabricSpeedup = 0.0;
+  a->nicRateBps = 100000000ull;
+  uint64_t nic = ExtractPingTime(Capture([&]() {
+    a->SendPing(Ipv4("10.44.0.2"));
+    e.RunUntil(Seconds(5));
+  }));
+  CHECK(nic > base);
+  a->nicRateBps = 0;
+}
+
 static void TestUdpFlow() {
   Engine e;
   Topology t;
@@ -5466,6 +5517,7 @@ TestExperimentSpec();
   TestLinkRate();
   TestQueueAqm();
   TestQueueSched();
+  TestSwitchFabric();
   TestDropReasons();
 TestPortQueue();
 TestUdpFlow();

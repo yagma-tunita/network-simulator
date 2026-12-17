@@ -174,6 +174,7 @@ struct EndDevice : Device
         tcpPortCursor = minimum;
     }
     bool tcpKeepalive = false;
+    uint64_t nicRateBps = 0;
     uint64_t tcpKeepIdle = Seconds(300);
     uint64_t tcpKeepInterval = Seconds(75);
     uint8_t tcpKeepCount = 3;
@@ -416,6 +417,7 @@ struct EndDevice : Device
     void OnFrame(Port *port, const FramePtr &frame) override;
     bool FragmentIpv6AtEgress() const override { return true; }
     bool ReassembleIpv6() const override { return true; }
+    uint64_t EgressRateLimit() const override { return nicRateBps; }
     uint16_t PathMtuIpv6(const Ipv6 &dst) const override
     {
         auto it = pathMtu6.find(dst);

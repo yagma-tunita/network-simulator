@@ -1,0 +1,14 @@
+add-device A end
+add-device B end
+add-device SW switch
+add-port A aa:bb:cc:00:75:01 10.75.0.1/24
+add-port B aa:bb:cc:00:75:02 10.75.0.2/24
+add-port SW aa:bb:cc:00:75:03
+add-port SW aa:bb:cc:00:75:04
+connect A:0 SW:0 0
+connect SW:1 B:0 0
+ping A 10.75.0.2
+run 20
+switch-delay SW 1000ns
+ping A 10.75.0.2
+run 20

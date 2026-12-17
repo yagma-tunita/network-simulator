@@ -74,6 +74,9 @@ struct Switch : Device
     bool arpInspection = false;
     bool igmpSnooping = false;
     bool mldSnooping = false;
+    uint64_t fabricDelay = 0;
+    double fabricSpeedup = 0.0;
+    uint64_t fabricBusyUntil = 0;
     std::map<Port*, bool> dhcpTrusted;
     std::map<Ipv4, DhcpBinding> dhcpBindings;
     std::map<Mac, Port*> dhcpClientPorts;
@@ -89,6 +92,7 @@ struct Switch : Device
     void OnLinkUp(Port* port) override;
     void OnLinkDown(Port* port) override;
     void Emit(Port* out, uint16_t vid, const FramePtr &frame);
+    void EmitNow(Port* out, uint16_t vid, const FramePtr &frame);
     void Flood(Port* except, uint16_t vlan, const FramePtr &frame);
     void AgeOut(uint64_t now);
 
