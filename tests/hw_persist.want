@@ -1,0 +1,7 @@
+saved to tests\netsim_hw_saved.yn
+loaded 19 commands from tests\netsim_hw_saved.yn
+queue A:0 enabled=on sched=wrr nqueues=2 weights=1,3
+  q0 capacity=10 capbytes=1000 depth=0 max=0 bytes=0 maxbytes=0 ecn=0 ecn-threshold=200 mgmt=red ecn-mode=red-prob avg=0 redmin=0 redmax=500 redmaxp=0.5 red-drops=0 delay_sum=0 delay_max=0 drops=0
+  q1 capacity=20 capbytes=2000 depth=0 max=0 bytes=0 maxbytes=0 ecn=0 ecn-threshold=0 mgmt=tail-drop ecn-mode=threshold avg=0 redmin=0 redmax=0 redmaxp=0 red-drops=0 delay_sum=0 delay_max=0 drops=0
+fault at=5000000000 target=A:0 action=down
+ping reply from 10.80.0.2 seq=1 time=1133

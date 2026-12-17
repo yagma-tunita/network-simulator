@@ -3700,6 +3700,30 @@ Conventions:
 
 ---
 
+## Phase 231 — Hardware state in scenes, snapshots and the typed spec (2026-12-17)
+
+- JSON scenes now carry `switchHw` (fabric delay/speedup), `nicRates`,
+  `queueSched` (WRR weights), `queueClasses` (DSCP/PCP to queue) and `faults`
+  (timed fault schedule); parsing them back emits `switch-delay`,
+  `switch-speedup`, `set-nic`, `port-sched`, `port-class` and `fault at <ns>ns`
+  commands so a saved scene restores the full hardware configuration.
+- The per-port queue block gained `queue`, `mgmt`, `ecnMode`, `redMin`,
+  `redMax` and `redMaxP` (queue index included), and `QueueSpec` mirror
+  fields; `LinkSpec.rateBps`, `SwitchSpec.fabricDelay/fabricSpeedup` and
+  `PortSpec.nicRateBps` extend the typed spec and serialize to the matching
+  commands.
+- The `state` JSON snapshot now reports link `rate`, per-port `nicRate`,
+  `portDown`/`deviceDown`, queue count/enabled/drop total, switch
+  `fabricDelay`/`fabricSpeedup` and the scheduled fault count; golden state
+  digests were recomputed.
+- Added the `hw_persist` scenario (save/load round-trip of link rate, switch
+  hardware, NIC rate, two queues with RED, WRR scheduling, DSCP classing and a
+  timed fault) and added its generated file to the test-runner cleanup list.
+- Verified: 2078 unit checks, 238 Windows scenarios, golden state 4/4, golden
+  trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

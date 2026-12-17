@@ -1602,6 +1602,101 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             << ",\"x\":" << kv.second.first
             << ",\"y\":" << kv.second.second << "}";
     }
+    out << "],\n";
+
+    out << "  \"switchHw\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Switch *sw = dynamic_cast<const Switch *>(kv.second.get());
+        if(!sw || (sw->fabricDelay == 0 && sw->fabricSpeedup == 0.0))
+            continue;
+        if(!first) out << ",";
+        first = false;
+        out << "{\"device\":" << Quote(kv.first)
+            << ",\"delay\":" << sw->fabricDelay
+            << ",\"speedup\":" << sw->fabricSpeedup << "}";
+    }
+    out << "],\n";
+
+    out << "  \"nicRates\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const EndDevice *ed = dynamic_cast<const EndDevice *>(kv.second.get());
+        if(!ed || ed->nicRateBps == 0)
+            continue;
+        if(!first) out << ",";
+        first = false;
+        out << "{\"device\":" << Quote(kv.first)
+            << ",\"rate\":" << ed->nicRateBps << "}";
+    }
+    out << "],\n";
+
+    out << "  \"queueSched\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Device *d = kv.second.get();
+        for(std::size_t i = 0; i < d->portList.size(); ++i)
+        {
+            const Port *p = d->portList[i];
+            if(p->queueSched == 0 && p->queueWeights.empty())
+                continue;
+            if(!first) out << ",";
+            first = false;
+            out << "{\"port\":" << Quote(kv.first + ":" + std::to_string(i))
+                << ",\"sched\":" << Quote(p->queueSched == 0 ? "sp" : "wrr")
+                << ",\"weights\":[";
+            for(std::size_t w = 0; w < p->queueWeights.size(); ++w)
+            {
+                if(w) out << ",";
+                out << p->queueWeights[w];
+            }
+            out << "]}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"queueClasses\": [";
+    first = true;
+    for(const auto &kv : topo.devices)
+    {
+        const Device *d = kv.second.get();
+        for(std::size_t i = 0; i < d->portList.size(); ++i)
+        {
+            const Port *p = d->portList[i];
+            const std::string ref = kv.first + ":" + std::to_string(i);
+            for(const auto &c : p->queueClassByDscp)
+            {
+                if(!first) out << ",";
+                first = false;
+                out << "{\"port\":" << Quote(ref)
+                    << ",\"kind\":\"dscp\",\"value\":" << int(c.first)
+                    << ",\"queue\":" << int(c.second) << "}";
+            }
+            for(const auto &c : p->queueClassByPcp)
+            {
+                if(!first) out << ",";
+                first = false;
+                out << "{\"port\":" << Quote(ref)
+                    << ",\"kind\":\"pcp\",\"value\":" << int(c.first)
+                    << ",\"queue\":" << int(c.second) << "}";
+            }
+        }
+    }
+    out << "],\n";
+
+    out << "  \"faults\": [";
+    first = true;
+    for(const Topology::FaultSpec &f : topo.faults)
+    {
+        if(!first) out << ",";
+        first = false;
+        out << "{\"at\":" << f.at
+            << ",\"target\":" << Quote(f.target)
+            << ",\"action\":" << Quote(f.action) << "}";
+    }
     out << "]\n";
 
     out << "}\n";
@@ -1718,6 +1813,63 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
     }
 
     AppendTopologyCommands(spec, cmds);
+
+    const JVal *switchHw = root.Get("switchHw");
+    if(switchHw && switchHw->type == JVal::Arr)
+        for(const auto &s : switchHw->arr)
+        {
+            const std::string dev = s.S("device");
+            uint64_t delay = uint64_t(s.N("delay", 0));
+            double speedup = s.N("speedup", 0.0);
+            if(delay != 0)
+                cmds.push_back("switch-delay " + dev + " " +
+                               std::to_string(delay) + "ns");
+            if(speedup > 0.0)
+            {
+                std::ostringstream ss;
+                ss << speedup;
+                cmds.push_back("switch-speedup " + dev + " " + ss.str());
+            }
+        }
+
+    const JVal *nicRates = root.Get("nicRates");
+    if(nicRates && nicRates->type == JVal::Arr)
+        for(const auto &n : nicRates->arr)
+            cmds.push_back("set-nic " + n.S("device") + " rate " +
+                           std::to_string(uint64_t(n.N("rate", 0))));
+
+    const JVal *queueSched = root.Get("queueSched");
+    if(queueSched && queueSched->type == JVal::Arr)
+        for(const auto &s : queueSched->arr)
+        {
+            const std::string sched = s.S("sched", "sp");
+            std::string cmd = "port-sched " + s.S("port") + " " + sched;
+            const JVal *weights = s.Get("weights");
+            if(sched == "wrr" && weights && weights->type == JVal::Arr)
+                for(const auto &w : weights->arr)
+                    if(w.type == JVal::Num)
+                        cmd += " " + std::to_string(uint64_t(w.num));
+            cmds.push_back(cmd);
+        }
+
+    const JVal *queueClasses = root.Get("queueClasses");
+    if(queueClasses && queueClasses->type == JVal::Arr)
+        for(const auto &c : queueClasses->arr)
+        {
+            const std::string kind = c.S("kind", "dscp");
+            std::string cmd = "port-class " + c.S("port") + " ";
+            if(kind == "pcp")
+                cmd += "pcp ";
+            cmd += std::to_string(uint64_t(c.N("value", 0))) + " " +
+                   std::to_string(uint64_t(c.N("queue", 0)));
+            cmds.push_back(cmd);
+        }
+
+    const JVal *faults = root.Get("faults");
+    if(faults && faults->type == JVal::Arr)
+        for(const auto &f : faults->arr)
+            cmds.push_back("fault at " + std::to_string(uint64_t(f.N("at", 0))) +
+                           "ns " + f.S("target") + " " + f.S("action"));
 
     const JVal *pbr = root.Get("pbr");
     if(pbr && pbr->type == JVal::Arr)

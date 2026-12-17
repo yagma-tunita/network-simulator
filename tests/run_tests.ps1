@@ -97,4 +97,5 @@ Remove-Item (Join-Path $root 'tests\bgp6_saved.yn') -Force -ErrorAction Silently
 Remove-Item (Join-Path $root 'tests\netsim_mroute6_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\netsim_pim_sm_saved.yn') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $root 'tests\netsim_pim6_sm_saved.yn') -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $root 'tests\netsim_hw_saved.yn') -Force -ErrorAction SilentlyContinue
 exit $status

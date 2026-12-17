@@ -22,6 +22,7 @@ struct PortSpec
     int prefix6 = 64;
     int vlan = 0;
     bool tagged = false;
+    uint64_t nicRateBps = 0;
 };
 
 struct LinkSpec
@@ -40,6 +41,8 @@ struct SwitchSpec
     int priority = 32768;
     std::string mode = "stp";
     bool enabled = true;
+    uint64_t fabricDelay = 0;
+    double fabricSpeedup = 0.0;
 };
 
 struct RouteSpec

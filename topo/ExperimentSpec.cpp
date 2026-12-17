@@ -24,6 +24,9 @@ void AppendTopologyCommands(const ExperimentSpec &spec,
             cmds.push_back("set-trunk " + ref + " " + std::to_string(p.vlan));
         else if(p.vlan != 0)
             cmds.push_back("set-vlan " + ref + " " + std::to_string(p.vlan));
+        if(p.nicRateBps != 0)
+            cmds.push_back("set-nic " + p.device + " rate " +
+                           std::to_string(p.nicRateBps));
     }
 
     for(const LinkSpec &l : spec.links)
@@ -42,6 +45,15 @@ void AppendTopologyCommands(const ExperimentSpec &spec,
         cmds.push_back("set-stp-mode " + s.device + " " + s.mode);
         if(s.enabled)
             cmds.push_back("set-stp " + s.device + " on");
+        if(s.fabricDelay != 0)
+            cmds.push_back("switch-delay " + s.device + " " +
+                           std::to_string(s.fabricDelay) + "ns");
+        if(s.fabricSpeedup > 0.0)
+        {
+            std::ostringstream ss;
+            ss << s.fabricSpeedup;
+            cmds.push_back("switch-speedup " + s.device + " " + ss.str());
+        }
     }
 
     for(const RouteSpec &r : spec.routes)

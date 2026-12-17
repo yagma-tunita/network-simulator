@@ -140,7 +140,15 @@ namespace
                   << ",\"qosPps\":" << p->qosPps
                   << ",\"qosDrops\":" << p->qosDrops
                   << ",\"rx\":" << p->rx << ",\"tx\":" << p->tx
-                  << ",\"drop\":" << p->drop << "}";
+                  << ",\"drop\":" << p->drop
+                  << ",\"rate\":" << (p->link ? p->link->rateBps : 0)
+                  << ",\"nicRate\":" << p->owner->EgressRateLimit()
+                  << ",\"portDown\":" << (p->portDown ? "true" : "false")
+                  << ",\"deviceDown\":" << (p->deviceDown ? "true" : "false")
+                  << ",\"queues\":" << p->queues.size()
+                  << ",\"queueEnabled\":" << (p->queueEnabled ? "true" : "false")
+                  << ",\"queueDrops\":" << [&]() { uint64_t d = 0; for(const Port::PortQueue &q : p->queues) d += q.drops; return d; }()
+                  << "}";
             }
             o << "]";
 
@@ -186,6 +194,11 @@ namespace
                   << ",\"expires\":" << n.expires << "}";
             }
             o << "]";
+
+            const Switch *sw = dynamic_cast<const Switch *>(d);
+            if(sw)
+                o << ",\"fabricDelay\":" << sw->fabricDelay
+                  << ",\"fabricSpeedup\":" << sw->fabricSpeedup;
 
             if(rt)
             {
@@ -241,9 +254,10 @@ namespace
               << ",\"b\":" << JsonQuote(b->second.first)
               << ",\"bPort\":" << b->second.second
               << ",\"up\":" << (l->enabled ? "true" : "false")
-              << ",\"delay\":" << l->delay << "}";
+              << ",\"delay\":" << l->delay
+              << ",\"rate\":" << l->rateBps << "}";
         }
-        o << "]}";
+        o << "],\"faults\":" << topo.faults.size() << "}";
         return o.str();
     }
 
