@@ -74,6 +74,8 @@ struct Switch : Device
     bool arpInspection = false;
     bool igmpSnooping = false;
     bool mldSnooping = false;
+    uint64_t bufferBytes = 0;
+    uint64_t bufferUsed = 0;
     uint64_t fabricDelay = 0;
     double fabricSpeedup = 0.0;
     uint64_t fabricBusyUntil = 0;
@@ -84,6 +86,8 @@ struct Switch : Device
     std::map<Ipv6, std::set<Port*>> mldMembers;
 
     void OnFrame(Port* port, const FramePtr &frame) override;
+    bool TryReserveBuffer(uint64_t bytes) override;
+    void ReleaseBuffer(uint64_t bytes) override;
     void SetSpan(Port *source, Port *dest)
     {
         spanSource = source;

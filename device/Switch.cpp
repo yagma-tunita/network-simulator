@@ -97,6 +97,23 @@ namespace
     };
 }
 
+bool Switch::TryReserveBuffer(uint64_t bytes)
+{
+    if(bufferBytes == 0)
+        return true;
+    if(bufferUsed + bytes > bufferBytes)
+        return false;
+    bufferUsed += bytes;
+    return true;
+}
+
+void Switch::ReleaseBuffer(uint64_t bytes)
+{
+    if(bufferBytes == 0)
+        return;
+    bufferUsed = bufferUsed >= bytes ? bufferUsed - bytes : 0;
+}
+
 void Switch::OnFrame(Port *port, const FramePtr &frame)
 {
     if(!port) return;

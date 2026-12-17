@@ -150,7 +150,14 @@ struct Port
         std::set<uint8_t> high;
     };
 
-    enum QueueMgmt : uint8_t { QueueTailDrop = 0, QueueRed = 1, QueueWred = 2 };
+    enum QueueMgmt : uint8_t
+    {
+        QueueTailDrop = 0,
+        QueueRed = 1,
+        QueueWred = 2,
+        QueueRedGentle = 3,
+        QueueWredGentle = 4
+    };
 
     struct QueueRedProfile
     {

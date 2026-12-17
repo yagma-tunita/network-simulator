@@ -128,8 +128,12 @@ namespace
                 mgmt = Port::QueueRed;
             else if (m == "wred")
                 mgmt = Port::QueueWred;
+            else if (m == "red-gentle")
+                mgmt = Port::QueueRedGentle;
+            else if (m == "wred-gentle")
+                mgmt = Port::QueueWredGentle;
             else
-                throw std::invalid_argument("queue management must be tail-drop|red|wred");
+                throw std::invalid_argument("queue management must be tail-drop|red|wred|red-gentle|wred-gentle");
         }
         else if (t[i] == "ecn")
         {
@@ -310,7 +314,9 @@ namespace
     {
         const Port::PortQueue &pq = p->queue.list[i];
         const char *mgmtName = pq.mgmt == Port::QueueRed ? "red"
+                             : pq.mgmt == Port::QueueRedGentle ? "red-gentle"
                              : pq.mgmt == Port::QueueWred ? "wred"
+                             : pq.mgmt == Port::QueueWredGentle ? "wred-gentle"
                              : "tail-drop";
         std::cout << "  q" << i
                   << " capacity=" << pq.capacity
@@ -575,6 +581,22 @@ namespace
               << " down=" << down << "\n";
     }
 
+    void CmdSwitchBuffer([[maybe_unused]] Topology &topo, [[maybe_unused]] const std::vector<std::string> &t)
+    {
+        if (t.size() != 3)
+            throw std::invalid_argument("switch-buffer <switch> <bytes>");
+        Switch *sw = dynamic_cast<Switch *>(topo.FindDevice(t[1]));
+        if (!sw)
+            throw std::invalid_argument("'" + t[1] + "' is not a switch");
+        uint64_t bytes = 0;
+        try { bytes = std::stoull(t[2]); }
+        catch (const std::exception &) { throw std::invalid_argument("switch-buffer <switch> <bytes>"); }
+        if (bytes > (uint64_t(1) << 40))
+            throw std::invalid_argument("switch buffer too large");
+        sw->bufferBytes = bytes;
+        sw->bufferUsed = 0;
+    }
+
     void CmdSwitchDelay([[maybe_unused]] Topology &topo, [[maybe_unused]] const std::vector<std::string> &t)
     {
     if (t.size() != 3)
@@ -694,6 +716,7 @@ void RegisterTopoHardwareCommands(std::vector<TopoCmdEntry> &out)
     out.push_back(TopoCmdEntry{ "fault", &CmdFault });
     out.push_back(TopoCmdEntry{ "fault-stats", &CmdFaultStats });
     out.push_back(TopoCmdEntry{ "switch-delay", &CmdSwitchDelay });
+    out.push_back(TopoCmdEntry{ "switch-buffer", &CmdSwitchBuffer });
     out.push_back(TopoCmdEntry{ "switch-speedup", &CmdSwitchSpeedup });
     out.push_back(TopoCmdEntry{ "set-nic", &CmdSetNic });
     out.push_back(TopoCmdEntry{ "set-link", &CmdSetLink });

@@ -64,6 +64,8 @@ struct Device
     virtual void OnLinkDown(Port *) {}
     virtual bool FragmentIpv6AtEgress() const { return false; }
     virtual uint64_t EgressRateLimit() const { return 0; }
+    virtual bool TryReserveBuffer(uint64_t) { return true; }
+    virtual void ReleaseBuffer(uint64_t) {}
     virtual bool ReassembleIpv6() const { return false; }
     virtual uint16_t PathMtuIpv6(const Ipv6 &) const { return 0; }
 

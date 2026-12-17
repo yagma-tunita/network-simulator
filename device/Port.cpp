@@ -93,14 +93,15 @@ namespace
         return 0;
     }
 
-    double RedProbability(double avgBytes, const Port::QueueRedProfile &prof)
+    double RedProbability(double avgBytes, const Port::QueueRedProfile &prof,
+                          bool gentle = false)
     {
         if(prof.maxBytes == 0 || prof.maxP <= 0.0)
             return 0.0;
         if(avgBytes < double(prof.minBytes))
             return 0.0;
         if(avgBytes >= double(prof.maxBytes))
-            return 1.0;
+            return gentle ? prof.maxP : 1.0;
         if(prof.maxBytes <= prof.minBytes)
             return 0.0;
         double span = double(prof.maxBytes - prof.minBytes);
@@ -184,7 +185,7 @@ void Port::Send(const FramePtr &frame)
         if(q.mgmt != QueueTailDrop)
         {
             QueueRedProfile prof = q.red;
-            if(q.mgmt == QueueWred)
+            if(q.mgmt == QueueWred || q.mgmt == QueueWredGentle)
             {
                 if(dscp == 0xFF)
                     dscp = FrameDscp(frame);
@@ -192,7 +193,8 @@ void Port::Send(const FramePtr &frame)
                 if(wit != q.wred.end())
                     prof = wit->second;
             }
-            double p = RedProbability(q.avgBytes, prof);
+            const bool gentle = q.mgmt == QueueRedGentle || q.mgmt == QueueWredGentle;
+            double p = RedProbability(q.avgBytes, prof, gentle);
             if(p > 0.0)
             {
                 std::uniform_real_distribution<double> dist(0.0, 1.0);
@@ -226,6 +228,12 @@ void Port::Send(const FramePtr &frame)
             }
         }
         q.avgBytes += (double(q.bytes) - q.avgBytes) / 16.0;
+        if(owner && !owner->TryReserveBuffer(bytes))
+        {
+            ++q.drops;
+            CountDrop(DropReason::Qos);
+            return;
+        }
         uint64_t enqueuedAt = owner && owner->clock ? owner->clock->Now() : 0;
         q.frames.push_back(QueuedFrame{stored, enqueuedAt});
         q.bytes += bytes;
@@ -568,7 +576,11 @@ void Port::SetPortQueue(bool on, uint32_t capacityPackets,
             pq.bytes = 0;
             pq.avgBytes = 0.0;
             for(const QueuedFrame &f : pending)
+            {
+                if(owner)
+                    owner->ReleaseBuffer(FrameBytes(f.frame));
                 link->Transmit(this, f.frame);
+            }
         }
     }
 }
@@ -607,6 +619,8 @@ void Port::DrainQueue()
         pq.frames.pop_front();
         std::size_t bytes = FrameBytes(item.frame);
         pq.bytes = pq.bytes >= bytes ? pq.bytes - bytes : 0;
+        if(owner)
+            owner->ReleaseBuffer(bytes);
         uint64_t delay = now >= item.enqueuedAt ? now - item.enqueuedAt : 0;
         pq.delaySum += delay;
         ++pq.served;

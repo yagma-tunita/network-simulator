@@ -525,6 +525,75 @@ static void TestLinkMetrics() {
   pa->SetPortQueue(false);
 }
 
+static void TestGentleRedAndSharedBuffer() {
+  Engine e;
+  Topology t;
+  t.AddEndDevice("A");
+  t.AddSwitch("S");
+  t.AddEndDevice("B");
+  t.AddPort("A", Mac("02:00:00:00:4a:01"), Ipv4("10.51.0.1"), 24);
+  t.AddPort("S", Mac("02:00:00:00:4a:02"));
+  t.AddPort("S", Mac("02:00:00:00:4a:03"));
+  t.AddPort("B", Mac("02:00:00:00:4a:04"), Ipv4("10.51.0.2"), 24);
+  t.Connect("A", 0, "S", 0, 0);
+  t.Connect("S", 1, "B", 0, 0);
+  t.SetEngine(&e);
+  Port *ps = t.FindPort("S", 1);
+  Switch *sw = dynamic_cast<Switch *>(t.FindDevice("S"));
+  EndDevice *a = dynamic_cast<EndDevice *>(t.FindDevice("A"));
+  CHECK(ps != nullptr && sw != nullptr && a != nullptr);
+  Capture([&]() {
+    ExecuteCommand(t, Tokenize("ping A 10.51.0.2"));
+    e.RunUntil(e.Now() + Seconds(5));
+  });
+
+  ExecuteCommand(t, Tokenize("port-queue A:0 on 0 100 mgmt red"));
+  ExecuteCommand(t, Tokenize("port-queue A:0 red 0 0 1 0.5"));
+  Capture([&]() {
+    for (int i = 0; i < 20; ++i)
+      a->SendUdp(Ipv4("10.51.0.2"), 5000, "standard");
+    e.RunUntil(e.Now() + Seconds(5));
+  });
+  const uint64_t standardDrops = t.FindPort("A", 0)->queue.list[0].drops;
+
+  ExecuteCommand(t, Tokenize("port-queue A:0 on 0 100 mgmt red-gentle"));
+  ExecuteCommand(t, Tokenize("port-queue A:0 red 0 0 1 0.5"));
+  const uint64_t beforeGentle = t.FindPort("A", 0)->queue.list[0].drops;
+  Capture([&]() {
+    for (int i = 0; i < 20; ++i)
+      a->SendUdp(Ipv4("10.51.0.2"), 5000, "gentle");
+    e.RunUntil(e.Now() + Seconds(5));
+  });
+  const uint64_t gentleDrops = t.FindPort("A", 0)->queue.list[0].drops - beforeGentle;
+  CHECK(standardDrops > 0);
+  CHECK(gentleDrops < standardDrops);
+  std::string q = Capture([&]() {
+    ExecuteCommand(t, Tokenize("queue-status A:0"));
+  });
+  CHECK(q.find("mgmt=red-gentle") != std::string::npos);
+  ExecuteCommand(t, Tokenize("port-queue A:0 off"));
+
+  ExecuteCommand(t, Tokenize("port-queue S:1 on 0 100"));
+  ExecuteCommand(t, Tokenize("set-link S:1 rate 100000"));
+  ExecuteCommand(t, Tokenize("switch-buffer S 200"));
+  CHECK(sw->bufferBytes == 200);
+  const uint64_t beforePool = ps->queue.list[0].drops;
+  Capture([&]() {
+    for (int i = 0; i < 20; ++i)
+      a->SendUdp(Ipv4("10.51.0.2"), 5000, "pool");
+    e.RunUntil(e.Now() + Seconds(5));
+  });
+  CHECK(ps->queue.list[0].drops > beforePool);
+  CHECK(sw->bufferUsed <= 200);
+  std::string bad = "";
+  try {
+    ExecuteCommand(t, Tokenize("switch-buffer A 1000"));
+  } catch (const std::exception &ex) {
+    bad = ex.what();
+  }
+  CHECK(bad.find("not a switch") != std::string::npos);
+}
+
 void RunHardwareTests()
 {
   TestStpBpdu();
@@ -539,5 +608,6 @@ void RunHardwareTests()
   TestFaultModel();
   TestFaultRepeat();
   TestLinkMetrics();
+  TestGentleRedAndSharedBuffer();
   TestPortQueue();
 }

@@ -3899,6 +3899,24 @@ Conventions:
 
 ---
 
+## Phase 240 — Gentle RED and shared switch buffer pool (2026-12-17)
+
+- Queue management keywords grow to `tail-drop | red | wred | red-gentle |
+  wred-gentle` (`Port::QueueRedGentle` / `QueueWredGentle`). Gentle modes cap
+  the drop probability at `maxP` instead of jumping to 1.0 once the average
+  reaches `max`; the existing `red`/`wred` curves are unchanged.
+- `switch-buffer <switch> <bytes>` gives a switch a byte pool shared by every
+  port queue on it (`Device::TryReserveBuffer` / `ReleaseBuffer`, overridden in
+  `Switch`). Enqueue reserves, dequeue and queue-flush release; when the pool
+  cannot cover a frame the port drops it (`queue.drops`, `DropReason::Qos`).
+  `0` switches the pool off.
+- New unit test `TestGentleRedAndSharedBuffer` (7 checks) compares gentle vs
+  standard drops under the same profile and drives the pool to exhaustion.
+- Verified: 2123 unit checks, 227 Windows scenarios, golden state 4/4, golden
+  trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.
