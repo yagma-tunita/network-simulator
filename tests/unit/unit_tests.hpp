@@ -55,6 +55,7 @@
 #include "link/Link.hpp"
 #include "netstack/TcpConnection.hpp"
 #include "topo/CommandRunner.hpp"
+#include "topo/TopoCommand.hpp"
 #include "topo/CommandCatalog.hpp"
 #include "topo/ExperimentSpec.hpp"
 #include "topo/Export.hpp"

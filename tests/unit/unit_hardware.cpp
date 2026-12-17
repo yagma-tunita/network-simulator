@@ -425,6 +425,59 @@ static void TestFaultModel() {
   pa->SetPortDown(false);
 }
 
+static void TestFaultRepeat() {
+  Engine e;
+  Topology t;
+  t.AddEndDevice("A");
+  t.AddEndDevice("B");
+  t.AddPort("A", Mac("02:00:00:00:46:01"), Ipv4("10.46.0.1"), 24);
+  t.AddPort("B", Mac("02:00:00:00:46:02"), Ipv4("10.46.0.2"), 24);
+  t.Connect("A", 0, "B", 0, 0);
+  t.SetEngine(&e);
+  Port *pa = t.FindPort("A", 0);
+  CHECK(pa != nullptr);
+
+  ExecuteCommand(t, Tokenize("fault every 1s A:0 down 3"));
+  CHECK(t.faults.size() == 1);
+  CHECK(t.faults[0].kind == "every");
+  CHECK(t.faults[0].period == Seconds(1));
+  CHECK(t.faults[0].count == 3);
+
+  e.RunUntil(e.Now() + Seconds(1));
+  CHECK(pa->fault.down);
+  CHECK(pa->fault.injected == 1);
+  pa->SetPortDown(false);
+  e.RunUntil(e.Now() + Seconds(1));
+  CHECK(pa->fault.injected == 2);
+  pa->SetPortDown(false);
+  e.RunUntil(e.Now() + Seconds(2));
+  CHECK(pa->fault.injected == 3);
+  pa->SetPortDown(false);
+
+  ExecuteCommand(t, Tokenize("fault clear"));
+  CHECK(t.faults.empty());
+  e.RunUntil(e.Now() + Seconds(5));
+  CHECK(pa->fault.injected == 3);
+
+  ExecuteCommand(t, Tokenize("fault flap A:0 100ms 100ms"));
+  e.RunUntil(e.Now() + Seconds(1));
+  CHECK(pa->fault.injected >= 4);
+  CHECK(pa->fault.recovered >= 3);
+  ExecuteCommand(t, Tokenize("fault clear"));
+  const uint64_t injectedAfterClear = pa->fault.injected;
+  e.RunUntil(e.Now() + Seconds(1));
+  CHECK(pa->fault.injected == injectedAfterClear);
+  pa->SetPortDown(false);
+
+  pa->StartMtbf(1.0, Seconds(1), true);
+  e.RunUntil(e.Now() + Seconds(30));
+  CHECK(pa->fault.random > 0);
+  CHECK(pa->fault.deviceWide);
+  pa->StartMtbf(0.0, 0, true);
+  pa->SetDeviceDown(false);
+  pa->SetPortDown(false);
+}
+
 void RunHardwareTests()
 {
   TestStpBpdu();
@@ -437,5 +490,6 @@ void RunHardwareTests()
   TestQueueSched();
   TestSwitchFabric();
   TestFaultModel();
+  TestFaultRepeat();
   TestPortQueue();
 }

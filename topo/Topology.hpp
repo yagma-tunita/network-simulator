@@ -21,6 +21,11 @@ struct Switch;
 struct Router;
 struct Event;
 
+struct FaultCancel
+{
+    bool cancelled = false;
+};
+
 struct Topology
 {
     static constexpr std::size_t kMaxDevices = 4096;
@@ -33,7 +38,11 @@ struct Topology
         uint64_t at = 0;
         std::string target;
         std::string action;
-        Event *event = nullptr;
+        std::string kind = "at";
+        uint64_t period = 0;
+        uint64_t count = 0;
+        uint64_t up = 0;
+        std::shared_ptr<FaultCancel> cancel;
     };
 
     Engine *engine = nullptr;

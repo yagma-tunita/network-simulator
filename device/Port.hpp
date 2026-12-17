@@ -280,6 +280,7 @@ struct Port
         bool deviceDown = false;
         double mtbfSeconds = 0.0;
         uint64_t mttrTicks = 0;
+        bool deviceWide = false;
         std::mt19937 rng{ 0x1234abcdu };
         uint64_t gen = 0;
         uint64_t injected = 0;
@@ -329,7 +330,7 @@ struct Port
     void SetIp(Ipv4 newip, uint8_t prefix);
     void SetPortDown(bool down);
     void SetDeviceDown(bool down);
-    void StartMtbf(double mtbfSec, uint64_t mttrTicks);
+    void StartMtbf(double mtbfSec, uint64_t mttrTicks, bool deviceWide = false);
     void OnFaultFail(uint64_t gen);
     void OnFaultRecover(uint64_t gen);
     void SetPortQueue(bool on, uint32_t capacityPackets = 0,

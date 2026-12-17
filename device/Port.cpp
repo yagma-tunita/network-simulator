@@ -651,10 +651,11 @@ void Port::SetDeviceDown(bool down)
         owner->OnLinkUp(this);
 }
 
-void Port::StartMtbf(double mtbfSec, uint64_t mttr)
+void Port::StartMtbf(double mtbfSec, uint64_t mttr, bool deviceWide)
 {
     fault.mtbfSeconds = mtbfSec;
     fault.mttrTicks = mttr;
+    fault.deviceWide = deviceWide;
     ++fault.gen;
     if(mtbfSec <= 0.0 || !owner || !owner->scheduler)
         return;
@@ -673,7 +674,10 @@ void Port::OnFaultFail(uint64_t gen)
     if(gen != fault.gen || fault.mtbfSeconds <= 0.0)
         return;
     ++fault.random;
-    SetPortDown(true);
+    if(fault.deviceWide)
+        SetDeviceDown(true);
+    else
+        SetPortDown(true);
     if(fault.mttrTicks > 0 && owner && owner->scheduler)
         owner->scheduler->ScheduleAfter(fault.mttrTicks,
             std::make_unique<FaultRecoverEvent>(this, gen));
@@ -684,7 +688,10 @@ void Port::OnFaultRecover(uint64_t gen)
     if(gen != fault.gen)
         return;
     ++fault.recovered;
-    SetPortDown(false);
+    if(fault.deviceWide)
+        SetDeviceDown(false);
+    else
+        SetPortDown(false);
     if(!owner || !owner->scheduler || fault.mtbfSeconds <= 0.0)
         return;
     std::uniform_real_distribution<double> u(0.0, 1.0);

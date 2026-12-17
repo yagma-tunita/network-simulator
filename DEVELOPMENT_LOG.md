@@ -3859,6 +3859,27 @@ Conventions:
 
 ---
 
+## Phase 238 — Fault model depth: repeating faults, flaps, device MTBF (2026-12-17)
+
+- `fault every <period> <target> down|up [<count>]` schedules a
+  `FaultRepeatEvent` that re-arms itself every `period` (duration syntax, bare
+  = ns) and stops after `<count>` firings (0 = unlimited).
+- `fault flap <dev:idx> <down> <up>` alternates an up/down bounce through
+  `FaultFlapEvent` (first event fires after `<up>`), counting each transition
+  as injected/recovered.
+- `set-device <name> mtbf <seconds> [mttr <seconds>]` runs the exponential
+  MTBF sampling with `Port::Fault::deviceWide`, so the sampled failure takes
+  the whole device down (`SetDeviceDown`) instead of one port.
+- Cancellation moved from a raw `Event*` to a shared `FaultCancel` token that
+  every one-shot/repeat/flap event checks; `fault clear` flips it and drops the
+  list. `fault list` prints the original line for `at` entries and
+  `kind/period/count` for the repeating ones; scenes persist/replay the new
+  kinds through the `faults` section.
+- New unit test `TestFaultRepeat` (16 checks) drives every/flap/clear/device
+  MTBF end to end. Verified: 2099 unit checks, 227 Windows scenarios.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

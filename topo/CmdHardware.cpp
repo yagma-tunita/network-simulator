@@ -326,8 +326,32 @@ namespace
 
     void CmdSetDevice([[maybe_unused]] Topology &topo, [[maybe_unused]] const std::vector<std::string> &t)
     {
+    if (t.size() == 4 || t.size() == 6)
+    {
+        if (t[2] != "mtbf")
+            throw std::invalid_argument("set-device <name> mtbf <seconds> [mttr <seconds>]");
+        double mtbf = std::stod(t[3]);
+        if (mtbf < 0.0 || mtbf > 1e9)
+            throw std::invalid_argument("mtbf must be 0..1e9 seconds");
+        uint64_t mttr = 0;
+        if (t.size() == 6)
+        {
+            if (t[4] != "mttr")
+                throw std::invalid_argument("set-device <name> mtbf <seconds> [mttr <seconds>]");
+            uint64_t ns = 0;
+            if (!ParseSecondsOrSuffixed(t[5], ns))
+                throw std::invalid_argument("set-device <name> mtbf <seconds> [mttr <seconds>]");
+            mttr = ns;
+        }
+        Device *d = topo.FindDevice(t[1]);
+        if (!d)
+            throw std::invalid_argument("unknown device");
+        for (Port *p : d->portList)
+            p->StartMtbf(mtbf, mttr, true);
+        return;
+    }
     if (t.size() != 3 || (t[2] != "down" && t[2] != "up"))
-        throw std::invalid_argument("set-device <name> down|up");
+        throw std::invalid_argument("set-device <name> down|up | mtbf <seconds> [mttr <seconds>]");
     Device *d = topo.FindDevice(t[1]);
     if (!d)
         throw std::invalid_argument("unknown device");
@@ -350,58 +374,128 @@ namespace
             return;
         }
         for (const Topology::FaultSpec &f : topo.faults)
-            std::cout << "fault at=" << f.at << " target=" << f.target
-                      << " action=" << f.action << "\n";
+        {
+            if (f.kind == "at")
+            {
+                std::cout << "fault at=" << f.at << " target=" << f.target
+                          << " action=" << f.action << "\n";
+                continue;
+            }
+            std::cout << "fault " << f.kind << " at=" << f.at
+                      << " target=" << f.target << " action=" << f.action
+                      << " period=" << FormatDuration(f.period)
+                      << " count=" << f.count << "\n";
+        }
         return;
     }
     if (t.size() == 2 && t[1] == "clear")
     {
         for (Topology::FaultSpec &f : topo.faults)
-            if (f.event)
-                f.event->cancelled = true;
+            if (f.cancel)
+                f.cancel->cancelled = true;
         topo.faults.clear();
         return;
     }
-    if (t.size() != 5 || t[1] != "at" || (t[4] != "down" && t[4] != "up"))
-        throw std::invalid_argument("fault at <time> <dev:idx|device> down|up | list | clear");
-    uint64_t delay = 0;
-    if (!ParseSecondsOrSuffixed(t[2], delay))
-        throw std::invalid_argument("fault at <time> ...");
     if (!topo.engine)
         throw std::invalid_argument("fault injection needs an engine");
-    bool down = t[4] == "down";
-    std::function<void()> fn;
-    if (t[3].find(':') != std::string::npos)
-    {
-        auto r = ParsePortRef(t[3]);
-        Port *p = topo.FindPort(r.first, r.second);
-        if (!p)
-            throw std::invalid_argument("unknown port");
-        fn = [p, down]() {
-            p->SetPortDown(down);
-            if (down) ++p->fault.injected;
-        };
-    }
-    else
-    {
-        Device *d = topo.FindDevice(t[3]);
+
+    auto makeAction = [&topo](const std::string &target, bool down) -> std::function<void()> {
+        if (target.find(':') != std::string::npos)
+        {
+            auto r = ParsePortRef(target);
+            Port *p = topo.FindPort(r.first, r.second);
+            if (!p)
+                throw std::invalid_argument("unknown port");
+            return [p, down]() {
+                p->SetPortDown(down);
+                if (down) ++p->fault.injected;
+            };
+        }
+        Device *d = topo.FindDevice(target);
         if (!d)
             throw std::invalid_argument("unknown device");
-        fn = [d, down]() {
+        return [d, down]() {
             for (Port *p : d->portList)
             {
                 p->SetDeviceDown(down);
                 if (down) ++p->fault.injected;
             }
         };
+    };
+
+    if (t.size() >= 2 && t[1] == "every")
+    {
+        if (t.size() < 5 || t.size() > 6 || (t[4] != "down" && t[4] != "up"))
+            throw std::invalid_argument("fault every <period> <dev:idx|device> down|up [<count>]");
+        uint64_t period = 0;
+        if (!ParseSecondsOrSuffixed(t[2], period) || period == 0)
+            throw std::invalid_argument("fault every <period> ...");
+        uint64_t count = 0;
+        if (t.size() == 6)
+        {
+            count = std::stoull(t[5]);
+            if (count == 0)
+                throw std::invalid_argument("fault every count must be >= 1");
+        }
+        bool down = t[4] == "down";
+        auto cancel = std::make_shared<FaultCancel>();
+        std::function<void()> fn = makeAction(t[3], down);
+        Topology::FaultSpec spec;
+        spec.kind = "every";
+        spec.at = topo.engine->Now();
+        spec.period = period;
+        spec.count = count;
+        spec.target = t[3];
+        spec.action = t[4];
+        spec.cancel = cancel;
+        topo.faults.push_back(spec);
+        topo.engine->ScheduleAfter(period, std::make_unique<FaultRepeatEvent>(
+            fn, cancel, period, count));
+        return;
     }
+    if (t.size() >= 2 && t[1] == "flap")
+    {
+        if (t.size() != 5)
+            throw std::invalid_argument("fault flap <dev:idx> <down> <up>");
+        auto r = ParsePortRef(t[2]);
+        Port *p = topo.FindPort(r.first, r.second);
+        if (!p)
+            throw std::invalid_argument("unknown port");
+        uint64_t downTicks = 0, upTicks = 0;
+        if (!ParseSecondsOrSuffixed(t[3], downTicks) || downTicks == 0)
+            throw std::invalid_argument("fault flap <dev:idx> <down> <up>");
+        if (!ParseSecondsOrSuffixed(t[4], upTicks) || upTicks == 0)
+            throw std::invalid_argument("fault flap <dev:idx> <down> <up>");
+        auto cancel = std::make_shared<FaultCancel>();
+        Topology::FaultSpec spec;
+        spec.kind = "flap";
+        spec.at = topo.engine->Now() + upTicks;
+        spec.period = downTicks + upTicks;
+        spec.up = upTicks;
+        spec.target = t[2];
+        spec.action = "flap";
+        spec.cancel = cancel;
+        topo.faults.push_back(spec);
+        topo.engine->ScheduleAfter(upTicks, std::make_unique<FaultFlapEvent>(
+            p, cancel, downTicks, upTicks));
+        return;
+    }
+
+    if (t.size() != 5 || t[1] != "at" || (t[4] != "down" && t[4] != "up"))
+        throw std::invalid_argument(
+            "fault at <time> <dev:idx|device> down|up | every <period> <target> down|up [<count>] | flap <dev:idx> <down> <up> | list | clear");
+    uint64_t delay = 0;
+    if (!ParseSecondsOrSuffixed(t[2], delay))
+        throw std::invalid_argument("fault at <time> ...");
+    bool down = t[4] == "down";
+    std::function<void()> fn = makeAction(t[3], down);
     Topology::FaultSpec spec;
     spec.at = topo.engine->Now() + delay;
     spec.target = t[3];
     spec.action = t[4];
-    auto ev = std::make_unique<FaultAtEvent>(std::move(fn));
-    spec.event = ev.get();
-    topo.engine->ScheduleAt(spec.at, std::move(ev));
+    spec.cancel = std::make_shared<FaultCancel>();
+    topo.engine->ScheduleAt(spec.at,
+        std::make_unique<FaultOnceEvent>(std::move(fn), spec.cancel));
     topo.faults.push_back(spec);
     }
 

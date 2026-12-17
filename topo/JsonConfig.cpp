@@ -1718,9 +1718,18 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
     {
         JsonArray arr(out);
         for(const Topology::FaultSpec &f : topo.faults)
-            arr.Item() << "{\"at\":" << f.at
-                       << ",\"target\":" << Quote(f.target)
-                       << ",\"action\":" << Quote(f.action) << "}";
+        {
+            std::ostream &o = arr.Item();
+            o << "{\"at\":" << f.at
+              << ",\"target\":" << Quote(f.target)
+              << ",\"action\":" << Quote(f.action);
+            if(f.kind != "at")
+                o << ",\"kind\":" << Quote(f.kind)
+                  << ",\"period\":" << f.period
+                  << ",\"count\":" << f.count
+                  << ",\"up\":" << f.up;
+            o << "}";
+        }
     }
     out << "]\n";
 
@@ -1881,6 +1890,27 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
     });
 
     ForEachJsonEntry(root, "faults", [&](const JVal &f) {
+        const std::string kind = f.S("kind", "at");
+        if(kind == "every")
+        {
+            std::string cmd = "fault every " +
+                              std::to_string(uint64_t(f.N("period", 0))) + "ns " +
+                              f.S("target") + " " + f.S("action");
+            uint64_t count = uint64_t(f.N("count", 0));
+            if(count != 0)
+                cmd += " " + std::to_string(count);
+            cmds.push_back(cmd);
+            return;
+        }
+        if(kind == "flap")
+        {
+            uint64_t period = uint64_t(f.N("period", 0));
+            uint64_t up = uint64_t(f.N("up", 0));
+            uint64_t down = period > up ? period - up : up;
+            cmds.push_back("fault flap " + f.S("target") + " " +
+                           std::to_string(down) + "ns " + std::to_string(up) + "ns");
+            return;
+        }
         cmds.push_back("fault at " + std::to_string(uint64_t(f.N("at", 0))) +
                        "ns " + f.S("target") + " " + f.S("action"));
     });

@@ -37,16 +37,71 @@ void RegisterTopoL3Commands(std::vector<TopoCmdEntry> &out);
 void RegisterTopoServicesCommands(std::vector<TopoCmdEntry> &out);
 void RegisterTopoHardwareCommands(std::vector<TopoCmdEntry> &out);
 
-struct FaultAtEvent : Event
+struct FaultOnceEvent : Event
 {
     std::function<void()> fn;
-    explicit FaultAtEvent(std::function<void()> f) : fn(std::move(f)) {}
+    std::shared_ptr<FaultCancel> cancel;
+    FaultOnceEvent(std::function<void()> f, std::shared_ptr<FaultCancel> c)
+        : fn(std::move(f)), cancel(std::move(c)) {}
     void Execute(Engine &) override
     {
-        if(fn)
+        if(!cancel->cancelled && fn)
             fn();
     }
     const char *Name() const override { return "fault-at"; }
+};
+
+struct FaultRepeatEvent : Event
+{
+    std::function<void()> fn;
+    std::shared_ptr<FaultCancel> cancel;
+    uint64_t period = 0;
+    uint64_t remaining = 0;
+    FaultRepeatEvent(std::function<void()> f, std::shared_ptr<FaultCancel> c,
+                     uint64_t per, uint64_t count)
+        : fn(std::move(f)), cancel(std::move(c)), period(per), remaining(count) {}
+    void Execute(Engine &e) override
+    {
+        if(cancel->cancelled)
+            return;
+        if(fn)
+            fn();
+        if(remaining == 1)
+            return;
+        if(remaining > 1)
+            --remaining;
+        e.ScheduleAfter(period,
+            std::make_unique<FaultRepeatEvent>(fn, cancel, period, remaining));
+    }
+    const char *Name() const override { return "fault-every"; }
+};
+
+struct FaultFlapEvent : Event
+{
+    Port *port = nullptr;
+    std::shared_ptr<FaultCancel> cancel;
+    uint64_t downTicks = 0;
+    uint64_t upTicks = 0;
+    bool goingDown = true;
+    FaultFlapEvent(Port *p, std::shared_ptr<FaultCancel> c, uint64_t down,
+                   uint64_t up, bool nextDown = true)
+        : port(p), cancel(std::move(c)), downTicks(down), upTicks(up),
+          goingDown(nextDown) {}
+    void Execute(Engine &e) override
+    {
+        if(cancel->cancelled || !port)
+            return;
+        port->SetPortDown(goingDown);
+        if(goingDown)
+            ++port->fault.injected;
+        else
+            ++port->fault.recovered;
+        goingDown = !goingDown;
+        e.ScheduleAfter(goingDown ? downTicks : upTicks,
+            std::make_unique<FaultFlapEvent>(port, cancel, downTicks, upTicks,
+                                             goingDown));
+    }
+    const char *Name() const override { return "fault-flap"; }
 };
 
 const char *DeviceKind(const Device *d);
