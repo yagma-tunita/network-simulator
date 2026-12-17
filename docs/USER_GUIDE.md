@@ -609,13 +609,18 @@ port-queue A:0 red 0 0 500 0.5
 port-queue A:0 prio 1 on 2000 20
 port-class A:0 46 1
 port-sched A:0 wrr 1 3
+switch-buffer SW 4000
 fault at 20s A:0 down
 fault at 30s A:0 up
+fault every 10s A:0 down 2
+fault flap SW:1 500ms 500ms
 ping A 10.90.0.2
 run 1
 queue-status A:0
+link-stats
 fault list
 fault-stats A
+fault clear
 ```
 
 Reference of the new commands:
@@ -623,7 +628,9 @@ Reference of the new commands:
 | Command | Effect |
 | --- | --- |
 | `set-link <dev:idx> rate <bps\|10g\|25g\|100g\|400g>` | link rate; wire serialization uses preamble/header/tag/FCS |
-| `port-queue <dev:idx> on <bytes> [packets] [mgmt tail-drop\|red\|wred] [ecn <bytes>] [ecn-mode threshold\|red-prob]` | queue 0 (service rate = link rate) |
+| `set-link <dev:idx> ber <rate>` | bit error rate 0..1e-2 per link; bad frames drop as `fcs` (`clear` resets) |
+| `link-stats [<dev:idx>]` | per link and direction: `util=% frames= bytes= drops= busy=` |
+| `port-queue <dev:idx> on <bytes> [packets] [mgmt tail-drop\|red\|wred\|red-gentle\|wred-gentle] [ecn <bytes>] [ecn-mode threshold\|red-prob]` | queue 0 (service rate = link rate) |
 | `port-queue <dev:idx> prio <q> on ...` | priority queue `q` (0..7) |
 | `port-queue <dev:idx> red <q> <min> <max> <max-p>` | RED profile (`clear` resets) |
 | `port-queue <dev:idx> wred <q> <dscp> <min> <max> <max-p>` | per-DSCP WRED profile |
@@ -632,18 +639,31 @@ Reference of the new commands:
 | `queue-status <dev:idx>` | one header plus one line per queue |
 | `switch-delay <switch> <duration>` | per-frame forwarding delay (0 = cut-through) |
 | `switch-speedup <switch> <ratio>` | fabric capacity as a multiple of line rate (0 = non-blocking) |
+| `switch-buffer <switch> <bytes>` | shared byte pool for every queue on the switch (0 = off); exhaustion drops as `qos` |
 | `set-nic <device> rate <bps\|10g\|25g\|100g\|400g>` | host NIC cap |
 | `set-port <dev:idx> down\|up` | hard port failure |
 | `set-device <name> down\|up` | hard device failure |
-| `set-port <dev:idx> mtbf <s> [mttr <s>]` | random failure process (fixed seed) |
+| `set-port <dev:idx> mtbf <s> [mttr <s>]` | random failure process on one port (fixed seed) |
+| `set-device <name> mtbf <s> [mttr <s>]` | random failure process that takes the whole device down |
 | `fault at <time> <dev:idx\|device> down\|up`, `fault list`, `fault clear` | scheduled faults |
+| `fault every <period> <dev:idx\|device> down\|up [<count>]` | repeating fault (count omitted = until `fault clear`) |
+| `fault flap <dev:idx> <down> <up>` | port bounces up/down for ever (cancelled by `fault clear`) |
 | `fault-stats <device>` | injected / random / recovered counters |
 
 RED/WRED draws use a per-queue seed derived from the port MAC and queue index,
 so identical scenes always produce identical drops. `queue-status` reports
 `drops` (total, including tail-drop) and `red-drops` (AQM drops) separately,
-and `ecn=` counts CE markings. A port that is down counts `port-down` drops, a
-port of a failed device counts `device-down` drops.
+`ecn=` counts CE markings, and each queue line ends with `served=` (frames
+dequeued) plus `avg-delay=` (mean queueing delay in ns). A switch that has a
+buffer pool prints `pool=<used>/<size>` on the status header.
+
+Gentle RED (`red-gentle` / `wred-gentle`) keeps the drop probability at `max-p`
+once the average reaches `max`, where the standard curve goes to 1.0.
+`set-link … ber` injects bit errors: each frame fails with probability
+`1 - (1-ber)^bits` and is counted as an `fcs` drop. A port that is down counts
+`port-down` drops, a port of a failed device counts `device-down` drops.
+`state` reports the link counters (`linkBusyNs`, `linkFrames`, `linkBytes`,
+`linkDrops`) and, for a pooled switch, `bufferUsed` / `bufferBytes`.
 
 ## 10. Troubleshooting
 

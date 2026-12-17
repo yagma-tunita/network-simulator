@@ -3961,6 +3961,28 @@ Conventions:
 
 ---
 
+## Phase 244 — Sync the 0.2.0 documentation with what is implemented (2026-12-17)
+
+- 0.2.0 is not finished yet, so the docs were brought up to date with the
+  already-implemented behaviour instead of closing the release:
+  - `README.md` "Hardware modeling (0.2.0)": documents `set-link … ber` and the
+    `fcs` drop reason, `mgmt red-gentle|wred-gentle`, `served=`/`avg-delay=` in
+    `queue-status`, the new "Link and queue metrics" subsection (`link-stats`,
+    `state` link counters), `switch-buffer` with `pool=<used>/<size>`, plus
+    `fault every`, `fault flap` and `set-device … mtbf`.
+  - `docs/USER_GUIDE.md` §9: command reference table gains `set-link … ber`,
+    `link-stats`, `switch-buffer`, `fault every`, `fault flap`,
+    `set-device … mtbf` and the gentle management keywords; the prose explains
+    gentle RED, BER, `served`/`avg-delay`, `pool=` and the `state` fields; the
+    runnable example was extended (and executed to confirm the output).
+  - `CHANGELOG.md` 0.2.0: added the refinement, metrics and internal clean-up
+    bullets; the unimplemented "experiment tooling" bullet was moved to a
+    "Deferred to the next release" line.
+- No source, test or scenario file changed. Verified: 2132 unit checks, 227
+  Windows scenarios, golden state 4/4, golden trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

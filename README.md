@@ -1272,6 +1272,10 @@ length (8 preamble/SFD + 14 header + payload + 4 tag + 4 FCS) divided by the
 rate; 1500 B takes 1220 ns at 10G and 122 ns at 100G. Each direction keeps its
 own busy axis (full duplex), so back-to-back frames queue behind one another.
 
+`set-link <dev:idx> ber <rate>` adds a bit error rate (0..1e-2): a frame fails
+with probability `1 - (1-ber)^bits` and is counted as an `fcs` drop
+(`set-link … clear` resets it together with the other impairments).
+
 ### Port queues
 
 `port-queue <dev:idx> on <bytes> [packets] [mgmt tail-drop|red|wred]
@@ -1288,13 +1292,28 @@ or weighted round-robin scheduling, and `port-class <dev:idx> <dscp> <q>` /
 RED drops and queuing delay.
 
 The random draws of RED/WRED use a fixed per-queue seed derived from the port
-MAC and queue index, so every run is reproducible.
+MAC and queue index, so every run is reproducible. `mgmt red-gentle` /
+`wred-gentle` keep the drop probability at `max-p` once the average reaches
+`max` (the standard curve goes to 1.0 there). `queue-status` ends each queue
+line with `served=` (frames dequeued) and `avg-delay=` (mean queueing delay in
+ns).
+
+### Link and queue metrics
+
+`link-stats [<dev:idx>]` prints, for every link and direction,
+`util=% frames= bytes= drops= busy=` — utilisation is wire busy time over
+elapsed time, so a saturated link reads close to 100 %. The same counters
+appear in the `state` JSON as `linkBusyNs`, `linkFrames`, `linkBytes` and
+`linkDrops` per port.
 
 ### Switch and NIC hardware
 
 `switch-delay <switch> <duration>` adds a per-frame forwarding delay (0 =
 cut-through), `switch-speedup <switch> <ratio>` caps the internal fabric
-aggregate capacity at `ratio` times the line rate (0 = non-blocking), and
+aggregate capacity at `ratio` times the line rate (0 = non-blocking),
+`switch-buffer <switch> <bytes>` gives the switch a byte pool shared by every
+queue on it (0 = off; a frame the pool cannot cover is dropped as `qos`, and
+`queue-status` then shows `pool=<used>/<size>`), and
 `set-nic <device> rate <bps|10g|25g|100g|400g>` caps a host NIC; the effective
 serialization is the larger of the link and NIC serialization.
 
@@ -1306,10 +1325,14 @@ serialization is the larger of the link and NIC serialization.
   link flap (STP, LACP, MAC table react).
 - `fault at <time> <dev:idx|device> down|up` schedules a failure or recovery on
   the logical clock; `fault list` shows the schedule and `fault clear` cancels
-  it.
+  it. `fault every <period> <dev:idx|device> down|up [<count>]` repeats the
+  action every period (count omitted = until `fault clear`) and
+  `fault flap <dev:idx> <down> <up>` bounces a port up and down for ever.
 - `set-port <dev:idx> mtbf <seconds> [mttr <seconds>]` adds a random failure
   process: an exponential inter-arrival time is sampled from a fixed-seed RNG,
   the port goes down and, with MTTR configured, comes back and resamples.
+  `set-device <name> mtbf <seconds> [mttr <seconds>]` runs the same process but
+  takes the whole device down (`device-down`).
   `fault-stats <device>` reports injected, random and recovered counters.
 
 All of the above round-trips through `.yn` scenes (`switchHw`, `nicRates`,

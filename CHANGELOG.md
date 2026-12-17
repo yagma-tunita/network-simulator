@@ -10,8 +10,6 @@ Simulator-foundation release. Work is tracked on branch `0.2.0`; the stable
 - Scale and performance: larger topologies, event throughput, bounded memory.
 - Model fidelity: configurable queues/buffers, link rates, drop policies,
   fault injection, and clearer switch/router abstractions.
-- Experiment tooling: topology and traffic-matrix generation, parameter sweeps,
-  batch scenarios, and reproducible reports.
 - Observability: per-flow/queue/link metrics, trace/pcap/report stabilization.
 - Per-port egress FIFO queue foundation (`port-queue`/`queue-status`) with
   configurable service rate, packet/byte capacity, ECN threshold/marking,
@@ -45,6 +43,24 @@ Simulator-foundation release. Work is tracked on branch `0.2.0`; the stable
   of ad-hoc command-string assembly.
 - Data-center-specific topologies and ECMP/PFC/RoCE are deferred until after the
   simulator foundation is complete.
+- Hardware model refinement: repeating faults (`fault every … [<count>]`), port
+  flaps (`fault flap <dev:idx> <down> <up>`), device-wide MTBF
+  (`set-device <name> mtbf <s> [mttr <s>]`), gentle RED/WRED
+  (`mgmt red-gentle|wred-gentle`), a shared switch buffer pool
+  (`switch-buffer <switch> <bytes>`, reported as `pool=<used>/<size>`), and a
+  per-link bit error rate (`set-link <dev:idx> ber <rate>`) with the new `fcs`
+  drop reason.
+- Metrics: `link-stats [<dev:idx>]` (per-direction utilisation, frames, bytes,
+  drops, busy time), `served=`/`avg-delay=` per queue in `queue-status`, and
+  `linkBusyNs`/`linkFrames`/`linkBytes`/`linkDrops` plus `bufferUsed`/
+  `bufferBytes` in the `state` JSON.
+- Internal clean-up in the same release: the command dispatcher is a hash
+  table over per-topic modules (`CmdCore/CmdL2/CmdL3/CmdServices/CmdHardware`),
+  `Port` fields are grouped into counters/qos/queue/stp/security/storm/lacp/
+  fault sub-structs, classification tables are fixed arrays, the NIC cap is
+  cached on the port, and the unit suite is split into one file per topic.
+- Deferred to the next release: topology and traffic-matrix generation,
+  parameter sweeps, batch scenarios, and reproducible report output.
 
 ## 0.1.0 — 2026-12-02 (beta)
 
