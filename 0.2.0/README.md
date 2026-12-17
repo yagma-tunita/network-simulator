@@ -24,10 +24,17 @@ release. The current plan is:
 
 ## Current progress
 
-- Central command catalog
-- Typed experiment spec for devices, ports, links, switch STP options and routes
+- Central command catalog (single source for help, search, suggestions and completion)
+- Typed experiment spec for devices, ports, links, switch STP options, routes
+  and port queues (`portQueues` JSON round-trip)
 - Version metadata and Windows installer metadata bumped to 0.2.0
+- Per-port egress FIFO queue foundation: service rate, packet/byte capacity,
+  ECN threshold/marking, drop/byte/max-depth counters and queue delay metrics
+- Deterministic UDP flow generator (`udp-flow`) and counters-only sink
+  (`udp-sink`)
 - Existing 0.1.0 protocol surface remains available on the `0.2.0` branch
+- Last verified on the branch: 1977 unit checks, 225 Windows scenarios,
+  Linux scenarios and golden tests
 
 ## Source of truth
 
