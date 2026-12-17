@@ -147,8 +147,8 @@ namespace
     for (std::size_t i = 0; i < d->portList.size(); ++i)
     {
         Port *p = d->portList[i];
-        std::cout << "  p" << i << " rx=" << p->rx << " tx=" << p->tx
-                  << " drop=" << p->drop << "\n";
+        std::cout << "  p" << i << " rx=" << p->counters.rx << " tx=" << p->counters.tx
+                  << " drop=" << p->counters.drop << "\n";
     }
     }
 
@@ -163,13 +163,13 @@ namespace
     for (std::size_t i = 0; i < d->portList.size(); ++i)
     {
         Port *p = d->portList[i];
-        std::cout << "  p" << i << " total=" << p->drop;
+        std::cout << "  p" << i << " total=" << p->counters.drop;
         for (std::size_t r = 1; r < DropReasonCount; ++r)
         {
-            if (p->dropByReason[r] == 0)
+            if (p->counters.dropByReason[r] == 0)
                 continue;
             std::cout << " " << DropReasonName(static_cast<DropReason>(r))
-                      << "=" << p->dropByReason[r];
+                      << "=" << p->counters.dropByReason[r];
         }
         std::cout << "\n";
     }
@@ -289,8 +289,8 @@ namespace
                         : std::string("-"))
                   << " vlan=" << p->vlan << (p->tagged ? " T" : "")
                   << " stp=" << PortState(p)
-                  << " rx=" << p->rx << " tx=" << p->tx
-                  << " drop=" << p->drop << "\n";
+                  << " rx=" << p->counters.rx << " tx=" << p->counters.tx
+                  << " drop=" << p->counters.drop << "\n";
     }
     }
 

@@ -118,18 +118,18 @@ namespace
     {
         if (t[3] != "on" && t[3] != "off")
             throw std::invalid_argument("set-stp-portfast <switch> <dev:idx> on|off");
-        port->stpPortFast = t[3] == "on";
+        port->stp.portFast = t[3] == "on";
     }
     else
     {
         if (t[3] == "recover")
         {
-            port->stpErrDisabled = false;
-            port->stpState = StpPortState::Blocking;
-            port->stpHasBest = false;
+            port->stp.errDisabled = false;
+            port->stp.state = StpPortState::Blocking;
+            port->stp.hasBest = false;
         }
         else if (t[3] == "on" || t[3] == "off")
-            port->stpBpduGuard = t[3] == "on";
+            port->stp.bpduGuard = t[3] == "on";
         else
             throw std::invalid_argument("set-stp-bpdu-guard <switch> <dev:idx> on|off|recover");
     }
@@ -214,10 +214,10 @@ namespace
     {
         for (Port *p : sw->portList)
         {
-            p->lacpMember = false;
-            p->lacpSynced = false;
-            p->lacpSeen = false;
-            p->lacpPartnerState = 0;
+            p->lacp.member = false;
+            p->lacp.synced = false;
+            p->lacp.seen = false;
+            p->lacp.partnerState = 0;
         }
         sw->macTable.clear();
         sw->StartLacp();
@@ -231,10 +231,10 @@ namespace
     Port *port = sw->portList[ref.second];
     if (t[3] == "off")
     {
-        port->lacpMember = false;
-        port->lacpSynced = false;
-        port->lacpSeen = false;
-        port->lacpPartnerState = 0;
+        port->lacp.member = false;
+        port->lacp.synced = false;
+        port->lacp.seen = false;
+        port->lacp.partnerState = 0;
         sw->macTable.clear();
         sw->StartLacp();
         return;
@@ -249,14 +249,14 @@ namespace
         else if (t[4] != "active")
             throw std::invalid_argument("lacp mode must be active or passive");
     }
-    port->lacpMember = true;
-    port->lacpKey = uint16_t(key);
-    port->lacpActive = active;
-    port->lacpSynced = false;
-    port->lacpSeen = false;
-    port->lacpPartnerKey = 0;
-    port->lacpPartnerPort = 0;
-    port->lacpPartnerState = 0;
+    port->lacp.member = true;
+    port->lacp.key = uint16_t(key);
+    port->lacp.active = active;
+    port->lacp.synced = false;
+    port->lacp.seen = false;
+    port->lacp.partnerKey = 0;
+    port->lacp.partnerPort = 0;
+    port->lacp.partnerState = 0;
     sw->macTable.clear();
     sw->StartLacp();
     }
@@ -272,14 +272,14 @@ namespace
     for (std::size_t i = 0; i < sw->portList.size(); ++i)
     {
         Port *p = sw->portList[i];
-        if (!p->lacpMember)
+        if (!p->lacp.member)
             continue;
-        std::cout << "  p" << i << " key=" << p->lacpKey
-                  << " mode=" << (p->lacpActive ? "active" : "passive")
-                  << " synced=" << (p->lacpSynced ? "yes" : "no")
-                  << " partner-key=" << p->lacpPartnerKey
-                  << " partner-port=" << p->lacpPartnerPort
-                  << " partner=" << p->lacpPartnerSystem.ToString()
+        std::cout << "  p" << i << " key=" << p->lacp.key
+                  << " mode=" << (p->lacp.active ? "active" : "passive")
+                  << " synced=" << (p->lacp.synced ? "yes" : "no")
+                  << " partner-key=" << p->lacp.partnerKey
+                  << " partner-port=" << p->lacp.partnerPort
+                  << " partner=" << p->lacp.partnerSystem.ToString()
                   << "\n";
     }
     }
@@ -366,9 +366,9 @@ namespace
     {
         for (Port *p : sw->portList)
         {
-            p->securityEnabled = false;
-            p->securityShutdown = false;
-            p->secureMacs.clear();
+            p->security.enabled = false;
+            p->security.shutdown = false;
+            p->security.macs.clear();
         }
         return;
     }
@@ -380,9 +380,9 @@ namespace
     Port *port = sw->portList[ref.second];
     if (t[3] == "off")
     {
-        port->securityEnabled = false;
-        port->securityShutdown = false;
-        port->secureMacs.clear();
+        port->security.enabled = false;
+        port->security.shutdown = false;
+        port->security.macs.clear();
         return;
     }
     if (t.size() != 6 || t[3] != "max")
@@ -394,12 +394,12 @@ namespace
     if (t[5] == "drop") shutdownAction = false;
     else if (t[5] != "shutdown")
         throw std::invalid_argument("port-security action must be shutdown or drop");
-    port->securityEnabled = true;
-    port->securityMax = uint32_t(max);
-    port->securityShutdownAction = shutdownAction;
-    port->securityShutdown = false;
-    port->securityViolations = 0;
-    port->secureMacs.clear();
+    port->security.enabled = true;
+    port->security.max = uint32_t(max);
+    port->security.shutdownAction = shutdownAction;
+    port->security.shutdown = false;
+    port->security.violations = 0;
+    port->security.macs.clear();
     }
 
     void CmdStormControl([[maybe_unused]] Topology &topo, [[maybe_unused]] const std::vector<std::string> &t)
@@ -413,8 +413,8 @@ namespace
     {
         for (Port *p : sw->portList)
         {
-            p->stormBroadcast = Port::StormBucket{};
-            p->stormMulticast = Port::StormBucket{};
+            p->storm.broadcast = Port::StormBucket{};
+            p->storm.multicast = Port::StormBucket{};
         }
         return;
     }
@@ -426,8 +426,8 @@ namespace
     Port *port = sw->portList[ref.second];
     if (t[3] == "off")
     {
-        port->stormBroadcast = Port::StormBucket{};
-        port->stormMulticast = Port::StormBucket{};
+        port->storm.broadcast = Port::StormBucket{};
+        port->storm.multicast = Port::StormBucket{};
         return;
     }
     if (t.size() != 5 || (t[3] != "broadcast" && t[3] != "multicast"))
@@ -436,7 +436,7 @@ namespace
     if (pps == 0 || pps > 1000000)
         throw std::invalid_argument("storm-control pps must be 1-1000000");
     Port::StormBucket &b = t[3] == "broadcast"
-        ? port->stormBroadcast : port->stormMulticast;
+        ? port->storm.broadcast : port->storm.multicast;
     b.pps = uint32_t(pps);
     b.tokens = double(pps);
     b.last = sw->clock ? sw->clock->Now() : 0;
@@ -453,19 +453,19 @@ namespace
     for (std::size_t i = 0; i < sw->portList.size(); ++i)
     {
         Port *p = sw->portList[i];
-        if (!p->securityEnabled && p->stormBroadcast.pps == 0 &&
-            p->stormMulticast.pps == 0)
+        if (!p->security.enabled && p->storm.broadcast.pps == 0 &&
+            p->storm.multicast.pps == 0)
             continue;
         std::cout << "  p" << i
-                  << " security=" << (p->securityEnabled ? "on" : "off")
-                  << " max=" << p->securityMax
-                  << " violations=" << p->securityViolations
-                  << " secure=" << p->secureMacs.size()
-                  << " state=" << (p->securityShutdown ? "shutdown" : "up")
-                  << " storm-bcast=" << p->stormBroadcast.pps
-                  << " storm-mcast=" << p->stormMulticast.pps
-                  << " storm-drops=" << (p->stormBroadcast.drops +
-                                         p->stormMulticast.drops)
+                  << " security=" << (p->security.enabled ? "on" : "off")
+                  << " max=" << p->security.max
+                  << " violations=" << p->security.violations
+                  << " secure=" << p->security.macs.size()
+                  << " state=" << (p->security.shutdown ? "shutdown" : "up")
+                  << " storm-bcast=" << p->storm.broadcast.pps
+                  << " storm-mcast=" << p->storm.multicast.pps
+                  << " storm-drops=" << (p->storm.broadcast.drops +
+                                         p->storm.multicast.drops)
                   << "\n";
     }
     }

@@ -88,7 +88,7 @@ namespace
         const Switch *sw = dynamic_cast<const Switch *>(p->owner);
         if(!sw || !sw->stpEnabled) return "up";
 
-        switch(p->stpState)
+        switch(p->stp.state)
         {
         case StpPortState::Disabled:   return "disabled";
         case StpPortState::Blocking:   return "blocking";
@@ -140,8 +140,8 @@ namespace
                   << ",\"vlan\":" << p->vlan
                   << ",\"tagged\":" << (p->tagged ? "true" : "false")
                   << ",\"state\":" << JsonQuote(StpStateName(p))
-                  << ",\"rx\":" << p->rx
-                  << ",\"tx\":" << p->tx
+                  << ",\"rx\":" << p->counters.rx
+                  << ",\"tx\":" << p->counters.tx
                   << ",\"drop\":" << p->drop
                   << "}";
             }

@@ -161,7 +161,7 @@ namespace
     if (ecn > 100000000)
         throw std::invalid_argument("queue ECN threshold must be 0..100000000");
     p->ConfigurePortQueue(qidx, uint32_t(capPackets), uint32_t(capBytes), uint32_t(ecn), mgmt, ecnProb);
-    p->queueEnabled = true;
+    p->queue.enabled = true;
     }
 
     void CmdPortSched([[maybe_unused]] Topology &topo, [[maybe_unused]] const std::vector<std::string> &t)
@@ -207,7 +207,7 @@ namespace
         throw std::invalid_argument("unknown port");
     if (t[2] == "clear" && t.size() == 3)
     {
-        p->queueClass.Clear();
+        p->queue.classes.Clear();
         return;
     }
     if (t[2] == "pcp" && t.size() == 5)
@@ -216,7 +216,7 @@ namespace
         unsigned long q = std::stoul(t[4]);
         if (pcp > 7 || q > 7)
             throw std::invalid_argument("pcp and queue must be 0..7");
-        p->queueClass.SetPcp(uint8_t(pcp), int8_t(q));
+        p->queue.classes.SetPcp(uint8_t(pcp), int8_t(q));
         return;
     }
     if (t.size() == 4)
@@ -225,7 +225,7 @@ namespace
         unsigned long q = std::stoul(t[3]);
         if (dscp > 63 || q > 7)
             throw std::invalid_argument("dscp must be 0..63 and queue 0..7");
-        p->queueClass.Set(uint8_t(dscp), int8_t(q));
+        p->queue.classes.Set(uint8_t(dscp), int8_t(q));
         return;
     }
     throw std::invalid_argument("port-class <dev:idx> <dscp> <q> | pcp <pcp> <q> | clear");
@@ -240,24 +240,24 @@ namespace
     if (!p)
         throw std::invalid_argument("unknown port");
     std::cout << "queue " << t[1]
-              << " enabled=" << (p->queueEnabled ? "on" : "off")
-              << " sched=" << (p->queueSched == 0 ? "sp" : "wrr")
-              << " nqueues=" << (p->queues.empty() ? std::size_t(1) : p->queues.size());
-    if (!p->queueWeights.empty())
+              << " enabled=" << (p->queue.enabled ? "on" : "off")
+              << " sched=" << (p->queue.sched == 0 ? "sp" : "wrr")
+              << " nqueues=" << (p->queue.list.empty() ? std::size_t(1) : p->queue.list.size());
+    if (!p->queue.weights.empty())
     {
         std::cout << " weights=";
-        for (std::size_t i = 0; i < p->queueWeights.size(); ++i)
+        for (std::size_t i = 0; i < p->queue.weights.size(); ++i)
         {
             if (i) std::cout << ",";
-            std::cout << p->queueWeights[i];
+            std::cout << p->queue.weights[i];
         }
     }
     std::cout << "\n";
-    if (p->queues.empty())
+    if (p->queue.list.empty())
         p->EnsureQueue(0);
-    for (std::size_t i = 0; i < p->queues.size(); ++i)
+    for (std::size_t i = 0; i < p->queue.list.size(); ++i)
     {
-        const Port::PortQueue &pq = p->queues[i];
+        const Port::PortQueue &pq = p->queue.list[i];
         const char *mgmtName = pq.mgmt == Port::QueueRed ? "red"
                              : pq.mgmt == Port::QueueWred ? "wred"
                              : "tail-drop";
@@ -298,7 +298,7 @@ namespace
         bool down = t[2] == "down";
         p->SetPortDown(down);
         if (down)
-            ++p->faultInjected;
+            ++p->fault.injected;
         return;
     }
     if (t[2] == "mtbf")
@@ -336,7 +336,7 @@ namespace
     {
         p->SetDeviceDown(down);
         if (down)
-            ++p->faultInjected;
+            ++p->fault.injected;
     }
     }
 
@@ -379,7 +379,7 @@ namespace
             throw std::invalid_argument("unknown port");
         fn = [p, down]() {
             p->SetPortDown(down);
-            if (down) ++p->faultInjected;
+            if (down) ++p->fault.injected;
         };
     }
     else
@@ -391,7 +391,7 @@ namespace
             for (Port *p : d->portList)
             {
                 p->SetDeviceDown(down);
-                if (down) ++p->faultInjected;
+                if (down) ++p->fault.injected;
             }
         };
     }
@@ -415,10 +415,10 @@ namespace
     uint64_t injected = 0, random = 0, recovered = 0, down = 0;
     for (Port *p : d->portList)
     {
-        injected += p->faultInjected;
-        random += p->faultRandom;
-        recovered += p->faultRecovered;
-        if (p->portDown || p->deviceDown)
+        injected += p->fault.injected;
+        random += p->fault.random;
+        recovered += p->fault.recovered;
+        if (p->fault.down || p->fault.deviceDown)
             ++down;
     }
     std::cout << "faults " << t[1]

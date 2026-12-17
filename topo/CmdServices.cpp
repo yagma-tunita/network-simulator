@@ -1028,15 +1028,15 @@ namespace
     Port *port = r->portList[ref.second];
     if (t[3] == "off")
     {
-        port->qosMarkSet = false;
-        port->qosMark = 0;
+        port->qos.markSet = false;
+        port->qos.mark = 0;
         return;
     }
     unsigned dscp = std::stoul(t[3]);
     if (dscp > 63)
         throw std::invalid_argument("qos-mark DSCP must be 0-63");
-    port->qosMarkSet = true;
-    port->qosMark = uint8_t(dscp);
+    port->qos.markSet = true;
+    port->qos.mark = uint8_t(dscp);
     }
 
     void CmdQosRemark([[maybe_unused]] Topology &topo, [[maybe_unused]] const std::vector<std::string> &t)
@@ -1052,7 +1052,7 @@ namespace
     Port *port = r->portList[ref.second];
     if (t.size() == 3 && t[2] == "clear")
     {
-        port->qosRemark.clear();
+        port->qos.remark.clear();
         return;
     }
     if (t.size() != 5)
@@ -1061,7 +1061,7 @@ namespace
     unsigned to = std::stoul(t[4]);
     if (from > 63 || to > 63)
         throw std::invalid_argument("qos-remark DSCP must be 0-63");
-    port->qosRemark[uint8_t(from)] = uint8_t(to);
+    port->qos.remark[uint8_t(from)] = uint8_t(to);
     }
 
     void CmdQosPolice([[maybe_unused]] Topology &topo, [[maybe_unused]] const std::vector<std::string> &t)
@@ -1077,18 +1077,18 @@ namespace
     Port *port = r->portList[ref.second];
     if (t[3] == "off")
     {
-        port->qosPps = 0;
-        port->qosTokens = 0;
-        port->qosDrops = 0;
+        port->qos.pps = 0;
+        port->qos.tokens = 0;
+        port->qos.drops = 0;
         return;
     }
     unsigned long pps = std::stoul(t[3]);
     if (pps == 0 || pps > 1000000)
         throw std::invalid_argument("qos-police pps must be 1-1000000");
-    port->qosPps = uint32_t(pps);
-    port->qosTokens = double(pps);
-    port->qosLast = r->clock ? r->clock->Now() : 0;
-    port->qosDrops = 0;
+    port->qos.pps = uint32_t(pps);
+    port->qos.tokens = double(pps);
+    port->qos.last = r->clock ? r->clock->Now() : 0;
+    port->qos.drops = 0;
     }
 
     void CmdQosShape([[maybe_unused]] Topology &topo, [[maybe_unused]] const std::vector<std::string> &t)
@@ -1104,15 +1104,15 @@ namespace
     Port *port = r->portList[ref.second];
     if (t[3] == "off")
     {
-        port->qosShapePps = 0;
+        port->qos.shapePps = 0;
         r->qosQueues.erase(port);
         return;
     }
     unsigned long pps = std::stoul(t[3]);
     if (pps == 0 || pps > 1000000)
         throw std::invalid_argument("qos-shape pps must be 1-1000000");
-    port->qosShapePps = uint32_t(pps);
-    port->qosShapeDrops = 0;
+    port->qos.shapePps = uint32_t(pps);
+    port->qos.shapeDrops = 0;
     r->StartQos();
     }
 
@@ -1129,13 +1129,13 @@ namespace
     Port *port = r->portList[ref.second];
     if (t[3] == "clear")
     {
-        port->qosHigh.clear();
+        port->qos.high.clear();
         return;
     }
     unsigned dscp = std::stoul(t[3]);
     if (dscp > 63)
         throw std::invalid_argument("qos-priority DSCP must be 0-63");
-    port->qosHigh.insert(uint8_t(dscp));
+    port->qos.high.insert(uint8_t(dscp));
     }
 
     void CmdQosStatus([[maybe_unused]] Topology &topo, [[maybe_unused]] const std::vector<std::string> &t)
@@ -1149,36 +1149,36 @@ namespace
     for (std::size_t i = 0; i < r->portList.size(); ++i)
     {
         Port *p = r->portList[i];
-        if (!p->qosMarkSet && p->qosPps == 0 && p->qosRemark.empty() &&
-            p->qosShapePps == 0 && p->qosHigh.empty())
+        if (!p->qos.markSet && p->qos.pps == 0 && p->qos.remark.empty() &&
+            p->qos.shapePps == 0 && p->qos.high.empty())
             continue;
         std::size_t depth = 0;
         auto qit = r->qosQueues.find(p);
         if (qit != r->qosQueues.end())
             depth = qit->second.high.size() + qit->second.low.size();
         std::cout << "  p" << i
-                  << " dscp=" << (p->qosMarkSet ? int(p->qosMark) : -1)
-                  << " police=" << p->qosPps
-                  << " drops=" << p->qosDrops
-                  << " shape=" << p->qosShapePps
+                  << " dscp=" << (p->qos.markSet ? int(p->qos.mark) : -1)
+                  << " police=" << p->qos.pps
+                  << " drops=" << p->qos.drops
+                  << " shape=" << p->qos.shapePps
                   << " queue=" << depth
-                  << " shape-drops=" << p->qosShapeDrops;
-        if (!p->qosHigh.empty())
+                  << " shape-drops=" << p->qos.shapeDrops;
+        if (!p->qos.high.empty())
         {
             std::cout << " priority=";
             bool hf = true;
-            for (uint8_t d : p->qosHigh)
+            for (uint8_t d : p->qos.high)
             {
                 if (!hf) std::cout << ",";
                 hf = false;
                 std::cout << int(d);
             }
         }
-        if (!p->qosRemark.empty())
+        if (!p->qos.remark.empty())
         {
             std::cout << " remark=";
             bool rf = true;
-            for (const auto &rv : p->qosRemark)
+            for (const auto &rv : p->qos.remark)
             {
                 if (!rf) std::cout << ",";
                 rf = false;

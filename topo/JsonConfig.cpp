@@ -664,7 +664,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             continue;
         for(Port *p : sw->portList)
         {
-            if(!p->lacpMember)
+            if(!p->lacp.member)
                 continue;
             auto pit = pmap.find(p);
             if(pit == pmap.end())
@@ -674,8 +674,8 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             out << "{\"switch\":" << Quote(kv.first)
                 << ",\"port\":" << Quote(pit->second.first + ":" +
                                          std::to_string(pit->second.second))
-                << ",\"key\":" << p->lacpKey
-                << ",\"mode\":" << Quote(p->lacpActive ? "active" : "passive")
+                << ",\"key\":" << p->lacp.key
+                << ",\"mode\":" << Quote(p->lacp.active ? "active" : "passive")
                 << "}";
         }
     }
@@ -759,7 +759,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             continue;
         for(Port *p : sw->portList)
         {
-            if(!p->securityEnabled)
+            if(!p->security.enabled)
                 continue;
             auto pit = pmap.find(p);
             if(pit == pmap.end())
@@ -769,8 +769,8 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             out << "{\"switch\":" << Quote(kv.first)
                 << ",\"port\":" << Quote(pit->second.first + ":" +
                                          std::to_string(pit->second.second))
-                << ",\"max\":" << p->securityMax
-                << ",\"action\":" << Quote(p->securityShutdownAction
+                << ",\"max\":" << p->security.max
+                << ",\"action\":" << Quote(p->security.shutdownAction
                                             ? "shutdown" : "drop") << "}";
         }
     }
@@ -790,23 +790,23 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
                 continue;
             std::string ref = pit->second.first + ":" +
                               std::to_string(pit->second.second);
-            if(p->stormBroadcast.pps != 0)
+            if(p->storm.broadcast.pps != 0)
             {
                 if(!first) out << ",";
                 first = false;
                 out << "{\"switch\":" << Quote(kv.first)
                     << ",\"port\":" << Quote(ref)
                     << ",\"kind\":\"broadcast\",\"pps\":"
-                    << p->stormBroadcast.pps << "}";
+                    << p->storm.broadcast.pps << "}";
             }
-            if(p->stormMulticast.pps != 0)
+            if(p->storm.multicast.pps != 0)
             {
                 if(!first) out << ",";
                 first = false;
                 out << "{\"switch\":" << Quote(kv.first)
                     << ",\"port\":" << Quote(ref)
                     << ",\"kind\":\"multicast\",\"pps\":"
-                    << p->stormMulticast.pps << "}";
+                    << p->storm.multicast.pps << "}";
             }
         }
     }
@@ -1042,7 +1042,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             continue;
         for(Port *p : sw->portList)
         {
-            if(!p->stpPortFast && !p->stpBpduGuard)
+            if(!p->stp.portFast && !p->stp.bpduGuard)
                 continue;
             auto pit = pmap.find(p);
             if(pit == pmap.end())
@@ -1052,8 +1052,8 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             out << "{\"switch\":" << Quote(kv.first)
                 << ",\"port\":" << Quote(pit->second.first + ":" +
                                          std::to_string(pit->second.second))
-                << ",\"portfast\":" << (p->stpPortFast ? "true" : "false")
-                << ",\"guard\":" << (p->stpBpduGuard ? "true" : "false")
+                << ",\"portfast\":" << (p->stp.portFast ? "true" : "false")
+                << ",\"guard\":" << (p->stp.bpduGuard ? "true" : "false")
                 << "}";
         }
     }
@@ -1340,7 +1340,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         if(!r) continue;
         for(Port *p : r->portList)
         {
-            if(!p->qosMarkSet)
+            if(!p->qos.markSet)
                 continue;
             auto pit = pmap.find(p);
             if(pit == pmap.end())
@@ -1350,7 +1350,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             out << "{\"router\":" << Quote(kv.first)
                 << ",\"port\":" << Quote(pit->second.first + ":" +
                                          std::to_string(pit->second.second))
-                << ",\"dscp\":" << int(p->qosMark) << "}";
+                << ",\"dscp\":" << int(p->qos.mark) << "}";
         }
     }
     out << "],\n";
@@ -1363,7 +1363,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         if(!r) continue;
         for(Port *p : r->portList)
         {
-            if(p->qosPps == 0)
+            if(p->qos.pps == 0)
                 continue;
             auto pit = pmap.find(p);
             if(pit == pmap.end())
@@ -1373,7 +1373,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             out << "{\"router\":" << Quote(kv.first)
                 << ",\"port\":" << Quote(pit->second.first + ":" +
                                          std::to_string(pit->second.second))
-                << ",\"pps\":" << p->qosPps << "}";
+                << ",\"pps\":" << p->qos.pps << "}";
         }
     }
     out << "],\n";
@@ -1386,7 +1386,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         if(!r) continue;
         for(Port *p : r->portList)
         {
-            if(p->qosShapePps == 0)
+            if(p->qos.shapePps == 0)
                 continue;
             auto pit = pmap.find(p);
             if(pit == pmap.end())
@@ -1396,7 +1396,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             out << "{\"router\":" << Quote(kv.first)
                 << ",\"port\":" << Quote(pit->second.first + ":" +
                                          std::to_string(pit->second.second))
-                << ",\"pps\":" << p->qosShapePps << "}";
+                << ",\"pps\":" << p->qos.shapePps << "}";
         }
     }
     out << "],\n";
@@ -1412,7 +1412,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             auto pit = pmap.find(p);
             if(pit == pmap.end())
                 continue;
-            for(uint8_t d : p->qosHigh)
+            for(uint8_t d : p->qos.high)
             {
                 if(!first) out << ",";
                 first = false;
@@ -1436,7 +1436,7 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             auto pit = pmap.find(p);
             if(pit == pmap.end())
                 continue;
-            for(const auto &rv : p->qosRemark)
+            for(const auto &rv : p->qos.remark)
             {
                 if(!first) out << ",";
                 first = false;
@@ -1567,11 +1567,11 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         for(std::size_t i = 0; i < d->portList.size(); ++i)
         {
             const Port *p = d->portList[i];
-            if(!p->queueEnabled)
+            if(!p->queue.enabled)
                 continue;
-            for(std::size_t qi = 0; qi < p->queues.size(); ++qi)
+            for(std::size_t qi = 0; qi < p->queue.list.size(); ++qi)
             {
-                const Port::PortQueue &pq = p->queues[qi];
+                const Port::PortQueue &pq = p->queue.list[qi];
                 const char *mgmt = pq.mgmt == Port::QueueRed ? "red"
                                  : pq.mgmt == Port::QueueWred ? "wred"
                                  : "tail-drop";
@@ -1641,17 +1641,17 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         for(std::size_t i = 0; i < d->portList.size(); ++i)
         {
             const Port *p = d->portList[i];
-            if(p->queueSched == 0 && p->queueWeights.empty())
+            if(p->queue.sched == 0 && p->queue.weights.empty())
                 continue;
             if(!first) out << ",";
             first = false;
             out << "{\"port\":" << Quote(kv.first + ":" + std::to_string(i))
-                << ",\"sched\":" << Quote(p->queueSched == 0 ? "sp" : "wrr")
+                << ",\"sched\":" << Quote(p->queue.sched == 0 ? "sp" : "wrr")
                 << ",\"weights\":[";
-            for(std::size_t w = 0; w < p->queueWeights.size(); ++w)
+            for(std::size_t w = 0; w < p->queue.weights.size(); ++w)
             {
                 if(w) out << ",";
-                out << p->queueWeights[w];
+                out << p->queue.weights[w];
             }
             out << "]}";
         }
@@ -1667,25 +1667,25 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         {
             const Port *p = d->portList[i];
             const std::string ref = kv.first + ":" + std::to_string(i);
-            for(std::size_t v = 0; v < p->queueClass.dscp.size(); ++v)
+            for(std::size_t v = 0; v < p->queue.classes.dscp.size(); ++v)
             {
-                if(p->queueClass.dscp[v] < 0)
+                if(p->queue.classes.dscp[v] < 0)
                     continue;
                 if(!first) out << ",";
                 first = false;
                 out << "{\"port\":" << Quote(ref)
                     << ",\"kind\":\"dscp\",\"value\":" << v
-                    << ",\"queue\":" << int(p->queueClass.dscp[v]) << "}";
+                    << ",\"queue\":" << int(p->queue.classes.dscp[v]) << "}";
             }
-            for(std::size_t v = 0; v < p->queueClass.pcp.size(); ++v)
+            for(std::size_t v = 0; v < p->queue.classes.pcp.size(); ++v)
             {
-                if(p->queueClass.pcp[v] < 0)
+                if(p->queue.classes.pcp[v] < 0)
                     continue;
                 if(!first) out << ",";
                 first = false;
                 out << "{\"port\":" << Quote(ref)
                     << ",\"kind\":\"pcp\",\"value\":" << v
-                    << ",\"queue\":" << int(p->queueClass.pcp[v]) << "}";
+                    << ",\"queue\":" << int(p->queue.classes.pcp[v]) << "}";
             }
         }
     }

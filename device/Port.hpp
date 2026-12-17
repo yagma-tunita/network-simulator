@@ -127,37 +127,43 @@ struct Port
         uint64_t drops = 0;
     };
 
-    Mac mac;
-    uint16_t vlan = 0;
-    bool tagged = false;
-    bool hasIp = false;
-    Ipv4 ip;
-    Ipv4Subnet subnet;
-    bool hasIp6 = false;
-    Ipv6 ip6;
-    uint8_t prefix6 = 64;
-    bool slaac = false;
-    bool qosMarkSet = false;
-    uint8_t qosMark = 0;
-    uint32_t qosPps = 0;
-    double qosTokens = 0;
-    uint64_t qosLast = 0;
-    uint64_t qosDrops = 0;
-    std::map<uint8_t, uint8_t> qosRemark;
-    uint32_t qosShapePps = 0;
-    uint64_t qosShapeDrops = 0;
+    struct Counters
+    {
+        uint64_t rx = 0;
+        uint64_t tx = 0;
+        uint64_t drop = 0;
+        uint64_t dropByReason[DropReasonCount] = {};
+    };
+
+    struct Qos
+    {
+        bool markSet = false;
+        uint8_t mark = 0;
+        uint32_t pps = 0;
+        double tokens = 0;
+        uint64_t last = 0;
+        uint64_t drops = 0;
+        std::map<uint8_t, uint8_t> remark;
+        uint32_t shapePps = 0;
+        uint64_t shapeDrops = 0;
+        std::set<uint8_t> high;
+    };
+
     enum QueueMgmt : uint8_t { QueueTailDrop = 0, QueueRed = 1, QueueWred = 2 };
+
     struct QueueRedProfile
     {
         uint32_t minBytes = 0;
         uint32_t maxBytes = 0;
         double maxP = 0.0;
     };
+
     struct QueuedFrame
     {
         FramePtr frame;
         uint64_t enqueuedAt = 0;
     };
+
     struct PortQueue
     {
         uint32_t capacity = 0;
@@ -179,18 +185,13 @@ struct Port
         uint64_t delayMax = 0;
         std::mt19937 rng{ 0x51ed5eedu };
     };
-    bool queueEnabled = false;
-    std::vector<PortQueue> queues;
-    uint8_t queueSched = 0;
-    std::vector<uint32_t> queueWeights;
-    uint8_t wrrCursor = 0;
-    long long wrrCredit = 0;
-    struct PortClassTable
+
+    struct ClassTable
     {
         std::array<int8_t, 64> dscp;
         std::array<int8_t, 8> pcp;
         bool any = false;
-        PortClassTable()
+        ClassTable()
         {
             dscp.fill(-1);
             pcp.fill(-1);
@@ -213,66 +214,106 @@ struct Port
         }
         bool Empty() const { return !any; }
     };
-    PortClassTable queueClass;
-    bool queueDrainPending = false;
-    uint64_t nicRateBps = 0;
-    std::set<uint8_t> qosHigh;
 
-    uint32_t stpCost = 19;
-    StpPortState stpState = StpPortState::Forwarding;
-    StpPortRole stpRole = StpPortRole::None;
-    bool stpPortFast = false;
-    bool stpBpduGuard = false;
-    bool stpErrDisabled = false;
-    uint64_t stpBpduGuardCount = 0;
-    bool stpHasBest = false;
-    StpBpdu stpBest;
-    uint64_t stpBestAt = 0;
-    bool stpProposal = false;
-    bool stpAgreement = false;
-    bool stpFallbackPending = false;
+    struct QueueSet
+    {
+        bool enabled = false;
+        std::vector<PortQueue> list;
+        uint8_t sched = 0;
+        std::vector<uint32_t> weights;
+        uint8_t wrrCursor = 0;
+        long long wrrCredit = 0;
+        ClassTable classes;
+        bool drainPending = false;
+    };
+
+    struct Stp
+    {
+        uint32_t cost = 19;
+        StpPortState state = StpPortState::Forwarding;
+        StpPortRole role = StpPortRole::None;
+        bool portFast = false;
+        bool bpduGuard = false;
+        bool errDisabled = false;
+        uint64_t bpduGuardCount = 0;
+        bool hasBest = false;
+        StpBpdu best;
+        uint64_t bestAt = 0;
+        bool proposal = false;
+        bool agreement = false;
+        bool fallbackPending = false;
+    };
+
+    struct Security
+    {
+        bool enabled = false;
+        uint32_t max = 0;
+        bool shutdownAction = true;
+        bool shutdown = false;
+        uint64_t violations = 0;
+        std::set<Mac> macs;
+    };
+
+    struct Storm
+    {
+        StormBucket broadcast;
+        StormBucket multicast;
+    };
+
+    struct Lacp
+    {
+        bool member = false;
+        uint16_t key = 0;
+        bool active = true;
+        bool synced = false;
+        bool seen = false;
+        uint64_t lastRx = 0;
+        uint16_t partnerKey = 0;
+        uint16_t partnerPort = 0;
+        Mac partnerSystem;
+        uint8_t partnerState = 0;
+    };
+
+    struct Fault
+    {
+        bool down = false;
+        bool deviceDown = false;
+        double mtbfSeconds = 0.0;
+        uint64_t mttrTicks = 0;
+        std::mt19937 rng{ 0x1234abcdu };
+        uint64_t gen = 0;
+        uint64_t injected = 0;
+        uint64_t random = 0;
+        uint64_t recovered = 0;
+    };
 
     static constexpr std::size_t kMaxFragBuffers = 64;
 
-    uint64_t rx = 0;
-    uint64_t tx = 0;
-    uint64_t drop = 0;
-    uint64_t dropByReason[DropReasonCount] = {};
+    Mac mac;
+    uint16_t vlan = 0;
+    bool tagged = false;
+    bool hasIp = false;
+    Ipv4 ip;
+    Ipv4Subnet subnet;
+    bool hasIp6 = false;
+    Ipv6 ip6;
+    uint8_t prefix6 = 64;
+    bool slaac = false;
+    uint64_t nicRateBps = 0;
 
-    bool securityEnabled = false;
-    uint32_t securityMax = 0;
-    bool securityShutdownAction = true;
-    bool securityShutdown = false;
-    uint64_t securityViolations = 0;
-    std::set<Mac> secureMacs;
-    StormBucket stormBroadcast;
-    StormBucket stormMulticast;
-
-    bool lacpMember = false;
-    uint16_t lacpKey = 0;
-    bool lacpActive = true;
-    bool lacpSynced = false;
-    bool lacpSeen = false;
-    uint64_t lacpLastRx = 0;
-    uint16_t lacpPartnerKey = 0;
-    uint16_t lacpPartnerPort = 0;
-    Mac lacpPartnerSystem;
-    uint8_t lacpPartnerState = 0;
-
-    bool portDown = false;
-    bool deviceDown = false;
-    double mtbfSeconds = 0.0;
-    uint64_t mttrTicks = 0;
-    std::mt19937 faultRng{ 0x1234abcdu };
-    uint64_t faultGen = 0;
-    uint64_t faultInjected = 0;
-    uint64_t faultRandom = 0;
-    uint64_t faultRecovered = 0;
+    Counters counters;
+    Qos qos;
+    QueueSet queue;
+    Stp stp;
+    Security security;
+    Storm storm;
+    Lacp lacp;
+    Fault fault;
 
     void CountDrop(DropReason reason)
     {
-        ++drop;
-        ++dropByReason[static_cast<std::size_t>(reason)];
+        ++counters.drop;
+        ++counters.dropByReason[static_cast<std::size_t>(reason)];
     }
 
     Link *link = nullptr;

@@ -40,13 +40,13 @@ void Router::QosTick(uint64_t gen)
         Port *port = it->first;
         QosQueue &queue = it->second;
         uint32_t sent = 0;
-        while(!queue.high.empty() && sent < port->qosShapePps)
+        while(!queue.high.empty() && sent < port->qos.shapePps)
         {
             port->Send(queue.high.front());
             queue.high.pop_front();
             ++sent;
         }
-        while(!queue.low.empty() && sent < port->qosShapePps)
+        while(!queue.low.empty() && sent < port->qos.shapePps)
         {
             port->Send(queue.low.front());
             queue.low.pop_front();
@@ -72,18 +72,18 @@ void Router::SendEgress(Port *egress, FramePtr frame, uint8_t dscp)
 {
     if(!egress)
         return;
-    if(egress->qosShapePps == 0)
+    if(egress->qos.shapePps == 0)
     {
         egress->Send(frame);
         return;
     }
 
     QosQueue &queue = qosQueues[egress];
-    bool high = egress->qosHigh.find(dscp) != egress->qosHigh.end();
+    bool high = egress->qos.high.find(dscp) != egress->qos.high.end();
     std::deque<FramePtr> &target = high ? queue.high : queue.low;
     if(queue.high.size() + queue.low.size() >= 1024)
     {
-        ++egress->qosShapeDrops;
+        ++egress->qos.shapeDrops;
         egress->CountDrop(DropReason::Qos);
         return;
     }

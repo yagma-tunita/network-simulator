@@ -619,14 +619,14 @@ static void TestPortQueue() {
                     EthernetFrame::kIPv4, std::vector<uint8_t>(20, 0));
     pa->Send(std::make_shared<const EthernetFrame>(f));
   }
-  CHECK(pa->queues[0].drops == 1);
-  CHECK(pa->queues[0].maxDepth == 2);
-  CHECK(pa->queues[0].frames.size() == 2);
+  CHECK(pa->queue.list[0].drops == 1);
+  CHECK(pa->queue.list[0].maxDepth == 2);
+  CHECK(pa->queue.list[0].frames.size() == 2);
   e.RunUntil(Seconds(20));
-  CHECK(pa->queues[0].frames.empty());
-  CHECK(pa->queues[0].drops == 1);
-  CHECK(pa->queues[0].delaySum == 36);
-  CHECK(pa->queues[0].delayMax == 36);
+  CHECK(pa->queue.list[0].frames.empty());
+  CHECK(pa->queue.list[0].drops == 1);
+  CHECK(pa->queue.list[0].delaySum == 36);
+  CHECK(pa->queue.list[0].delayMax == 36);
   pa->SetPortQueue(false, 0, 0, 0);
 
   auto makeIpFrame = [&]() {
@@ -637,21 +637,21 @@ static void TestPortQueue() {
         Mac("02:00:00:00:40:02"), Mac("02:00:00:00:40:01"),
         EthernetFrame::kIPv4, ip.ToBytes());
   };
-  uint64_t dropsBefore = pa->queues[0].drops;
+  uint64_t dropsBefore = pa->queue.list[0].drops;
   pa->SetPortQueue(true, 10, 100, 0);
   pa->Send(makeIpFrame());
   pa->Send(makeIpFrame());
-  CHECK(pa->queues[0].drops == dropsBefore + 1);
-  CHECK(pa->queues[0].bytes == 54);
+  CHECK(pa->queue.list[0].drops == dropsBefore + 1);
+  CHECK(pa->queue.list[0].bytes == 54);
   pa->SetPortQueue(false, 0, 0, 0);
 
   pa->SetPortQueue(true, 10, 1000, 1);
   pa->Send(makeIpFrame());
   pa->Send(makeIpFrame());
-  CHECK(pa->queues[0].frames.size() == 2);
-  CHECK(pa->queues[0].ecnMarks == 1);
+  CHECK(pa->queue.list[0].frames.size() == 2);
+  CHECK(pa->queue.list[0].ecnMarks == 1);
   IpPacket marked;
-  CHECK(IpPacket::TryFromBytes(pa->queues[0].frames.back().frame->payload, marked));
+  CHECK(IpPacket::TryFromBytes(pa->queue.list[0].frames.back().frame->payload, marked));
   CHECK(marked.ecn == 3);
   pa->SetPortQueue(false, 0, 0, 0);
   e.RunUntil(Seconds(30));
@@ -677,7 +677,7 @@ static AqmResult RunAqmBurst(int sends, uint8_t dscp, uint8_t ecn, double avg,
   t.SetEngine(&e);
   Port *pa = t.FindPort("A", 0);
   pa->SetPortQueue(true, 10000, 0, 0);
-  Port::PortQueue &pq0 = pa->queues[0];
+  Port::PortQueue &pq0 = pa->queue.list[0];
   pq0.mgmt = mgmt;
   pq0.ecnProb = ecnProb;
   pq0.red = red;
@@ -693,9 +693,9 @@ static AqmResult RunAqmBurst(int sends, uint8_t dscp, uint8_t ecn, double avg,
         EthernetFrame::kIPv4, ip.ToBytes()));
   }
   AqmResult r;
-  r.drops = pa->queues[0].drops;
-  r.marks = pa->queues[0].ecnMarks;
-  r.redDrops = pa->queues[0].redDrops;
+  r.drops = pa->queue.list[0].drops;
+  r.marks = pa->queue.list[0].ecnMarks;
+  r.redDrops = pa->queue.list[0].redDrops;
   return r;
 }
 
@@ -740,8 +740,8 @@ static void TestQueueSched() {
   Port *pa = t.FindPort("A", 0);
   pa->ConfigurePortQueue(0, 100, 0, 0, Port::QueueTailDrop, false);
   pa->ConfigurePortQueue(1, 100, 0, 0, Port::QueueTailDrop, false);
-  pa->queueClass.Set(46, 1);
-  pa->queueEnabled = true;
+  pa->queue.classes.Set(46, 1);
+  pa->queue.enabled = true;
   auto frame = [](uint8_t dscp) {
     IpPacket ip(Ipv4("10.42.0.1"), Ipv4("10.42.0.2"), IpPacket::kUdp,
                 std::vector<uint8_t>(20, 0));
@@ -752,37 +752,37 @@ static void TestQueueSched() {
   };
   pa->Send(frame(0));
   pa->Send(frame(46));
-  CHECK(pa->queues[0].frames.size() == 1);
-  CHECK(pa->queues[1].frames.size() == 1);
+  CHECK(pa->queue.list[0].frames.size() == 1);
+  CHECK(pa->queue.list[1].frames.size() == 1);
   CHECK(pa->PickQueue() == 1);
   e.RunUntil(10000);
-  CHECK(pa->queues[0].frames.empty());
-  CHECK(pa->queues[1].frames.empty());
+  CHECK(pa->queue.list[0].frames.empty());
+  CHECK(pa->queue.list[1].frames.empty());
   pa->SetQueueSched(1, {1, 3});
-  CHECK(pa->queueSched == 1);
+  CHECK(pa->queue.sched == 1);
   for (int i = 0; i < 3; ++i) {
     pa->Send(frame(0));
     pa->Send(frame(46));
   }
   CHECK(pa->PickQueue() == 0);
-  uint64_t credit = pa->wrrCredit;
+  uint64_t credit = pa->queue.wrrCredit;
   CHECK(credit == 1500);
   e.RunUntil(100000);
-  CHECK(pa->queues[0].frames.empty());
-  CHECK(pa->queues[1].frames.empty());
+  CHECK(pa->queue.list[0].frames.empty());
+  CHECK(pa->queue.list[1].frames.empty());
   pa->SetQueueSched(0, {});
-  CHECK(pa->queueSched == 0);
-  pa->queueClass.Clear();
+  CHECK(pa->queue.sched == 0);
+  pa->queue.classes.Clear();
   uint8_t dscpOut = 0;
   CHECK(pa->QueueClassIndex(frame(46), dscpOut) == 0);
   CHECK(dscpOut == 0);
-  pa->queueClass.Set(46, 1);
+  pa->queue.classes.Set(46, 1);
   CHECK(pa->QueueClassIndex(frame(46), dscpOut) == 1);
   CHECK(dscpOut == 46);
-  pa->queueClass.SetPcp(5, 0);
-  CHECK(pa->queueClass.pcp[5] == 0);
-  pa->queueClass.Clear();
-  CHECK(pa->queueClass.Empty());
+  pa->queue.classes.SetPcp(5, 0);
+  CHECK(pa->queue.classes.pcp[5] == 0);
+  pa->queue.classes.Clear();
+  CHECK(pa->queue.classes.Empty());
 }
 
 static void TestFaultModel() {
@@ -803,13 +803,13 @@ static void TestFaultModel() {
   });
   CHECK(first.find("ping reply") != std::string::npos);
   pa->SetPortDown(true);
-  CHECK(pa->portDown);
+  CHECK(pa->fault.down);
   std::string down = Capture([&]() {
     a->SendPing(Ipv4("10.45.0.2"));
     e.RunUntil(e.Now() + Seconds(60));
   });
   CHECK(down.find("ping timeout") != std::string::npos);
-  CHECK(pa->dropByReason[static_cast<std::size_t>(DropReason::PortDown)] > 0);
+  CHECK(pa->counters.dropByReason[static_cast<std::size_t>(DropReason::PortDown)] > 0);
   pa->SetPortDown(false);
   std::string up = Capture([&]() {
     a->SendPing(Ipv4("10.45.0.2"));
@@ -817,18 +817,18 @@ static void TestFaultModel() {
   });
   CHECK(up.find("ping reply") != std::string::npos);
   pa->SetDeviceDown(true);
-  CHECK(pa->deviceDown);
+  CHECK(pa->fault.deviceDown);
   std::string devDown = Capture([&]() {
     a->SendPing(Ipv4("10.45.0.2"));
     e.RunUntil(e.Now() + Seconds(60));
   });
   CHECK(devDown.find("ping timeout") != std::string::npos);
-  CHECK(pa->dropByReason[static_cast<std::size_t>(DropReason::DeviceDown)] > 0);
+  CHECK(pa->counters.dropByReason[static_cast<std::size_t>(DropReason::DeviceDown)] > 0);
   pa->SetDeviceDown(false);
   pa->StartMtbf(1.0, Seconds(1));
   e.RunUntil(e.Now() + Seconds(30));
-  CHECK(pa->faultRandom > 0);
-  CHECK(pa->faultRecovered > 0);
+  CHECK(pa->fault.random > 0);
+  CHECK(pa->fault.recovered > 0);
   pa->StartMtbf(0.0, 0);
   e.RunUntil(e.Now() + Seconds(2));
   pa->SetPortDown(false);
@@ -916,9 +916,9 @@ static void TestDropReasons() {
   p.CountDrop(DropReason::Mtu);
   p.CountDrop(DropReason::Mtu);
   p.CountDrop(DropReason::Acl);
-  CHECK(p.drop == 3);
-  CHECK(p.dropByReason[static_cast<std::size_t>(DropReason::Mtu)] == 2);
-  CHECK(p.dropByReason[static_cast<std::size_t>(DropReason::Acl)] == 1);
+  CHECK(p.counters.drop == 3);
+  CHECK(p.counters.dropByReason[static_cast<std::size_t>(DropReason::Mtu)] == 2);
+  CHECK(p.counters.dropByReason[static_cast<std::size_t>(DropReason::Acl)] == 1);
   CHECK(std::string(DropReasonName(DropReason::Mtu)) == "mtu");
   CHECK(std::string(DropReasonName(DropReason::NoRoute)) == "no-route");
 }

@@ -148,12 +148,12 @@ const char *DropReasonName(DropReason reason)
 
 void Port::Send(const FramePtr &frame)
 {
-    if(portDown)
+    if(fault.down)
     {
         CountDrop(DropReason::PortDown);
         return;
     }
-    if(deviceDown)
+    if(fault.deviceDown)
     {
         CountDrop(DropReason::DeviceDown);
         return;
@@ -161,77 +161,77 @@ void Port::Send(const FramePtr &frame)
     if(!link)
         return;
 
-    if(queueEnabled && owner && owner->scheduler)
+    if(queue.enabled && owner && owner->scheduler)
     {
         uint8_t dscp = 0xFF;
         std::size_t qi = QueueClassIndex(frame, dscp);
-        if(qi >= queues.size())
+        if(qi >= queue.list.size())
             qi = 0;
-        if(queues.empty())
+        if(queue.list.empty())
             EnsureQueue(0);
-        PortQueue &queue = queues[qi];
+        PortQueue &q = queue.list[qi];
         std::size_t bytes = FrameBytes(frame);
-        if((queue.capacity > 0 && queue.frames.size() >= queue.capacity) ||
-           (queue.capacityBytes > 0 && queue.bytes + bytes > queue.capacityBytes))
+        if((q.capacity > 0 && q.frames.size() >= q.capacity) ||
+           (q.capacityBytes > 0 && q.bytes + bytes > q.capacityBytes))
         {
-            ++queue.drops;
+            ++q.drops;
             CountDrop(DropReason::Qos);
             return;
         }
         FramePtr stored = frame;
         bool marked = false;
-        if(queue.mgmt != QueueTailDrop)
+        if(q.mgmt != QueueTailDrop)
         {
-            QueueRedProfile prof = queue.red;
-            if(queue.mgmt == QueueWred)
+            QueueRedProfile prof = q.red;
+            if(q.mgmt == QueueWred)
             {
                 if(dscp == 0xFF)
                     dscp = FrameDscp(frame);
-                auto wit = queue.wred.find(dscp);
-                if(wit != queue.wred.end())
+                auto wit = q.wred.find(dscp);
+                if(wit != q.wred.end())
                     prof = wit->second;
             }
-            double p = RedProbability(queue.avgBytes, prof);
+            double p = RedProbability(q.avgBytes, prof);
             if(p > 0.0)
             {
                 std::uniform_real_distribution<double> dist(0.0, 1.0);
-                if(dist(queue.rng) < p)
+                if(dist(q.rng) < p)
                 {
-                    FramePtr markedFrame = queue.ecnProb ? MarkEcn(frame) : frame;
+                    FramePtr markedFrame = q.ecnProb ? MarkEcn(frame) : frame;
                     if(markedFrame != frame)
                     {
                         stored = markedFrame;
                         marked = true;
-                        ++queue.ecnMarks;
+                        ++q.ecnMarks;
                     }
                     else
                     {
-                        ++queue.redDrops;
-                        ++queue.drops;
+                        ++q.redDrops;
+                        ++q.drops;
                         CountDrop(DropReason::Qos);
                         return;
                     }
                 }
             }
         }
-        if(!marked && !queue.ecnProb && queue.ecnThreshold > 0 &&
-           queue.bytes >= queue.ecnThreshold)
+        if(!marked && !q.ecnProb && q.ecnThreshold > 0 &&
+           q.bytes >= q.ecnThreshold)
         {
             FramePtr markedFrame = MarkEcn(frame);
             if(markedFrame != frame)
             {
                 stored = markedFrame;
-                ++queue.ecnMarks;
+                ++q.ecnMarks;
             }
         }
-        queue.avgBytes += (double(queue.bytes) - queue.avgBytes) / 16.0;
+        q.avgBytes += (double(q.bytes) - q.avgBytes) / 16.0;
         uint64_t enqueuedAt = owner && owner->clock ? owner->clock->Now() : 0;
-        queue.frames.push_back(QueuedFrame{stored, enqueuedAt});
-        queue.bytes += bytes;
-        if(queue.frames.size() > queue.maxDepth)
-            queue.maxDepth = queue.frames.size();
-        if(queue.bytes > queue.maxBytes)
-            queue.maxBytes = queue.bytes;
+        q.frames.push_back(QueuedFrame{stored, enqueuedAt});
+        q.bytes += bytes;
+        if(q.frames.size() > q.maxDepth)
+            q.maxDepth = q.frames.size();
+        if(q.bytes > q.maxBytes)
+            q.maxBytes = q.bytes;
         ScheduleQueueDrain();
         return;
     }
@@ -273,13 +273,13 @@ void Port::Send(const FramePtr &frame)
 
 void Port::Receive(FramePtr frame)
 {
-    ++rx;
-    if(portDown)
+    ++counters.rx;
+    if(fault.down)
     {
         CountDrop(DropReason::PortDown);
         return;
     }
-    if(deviceDown)
+    if(fault.deviceDown)
     {
         CountDrop(DropReason::DeviceDown);
         return;
@@ -472,12 +472,12 @@ bool Port::HandleIpv6Fragment(FramePtr &frame, const Ipv6Packet &pkt)
 
 Port::PortQueue &Port::EnsureQueue(std::size_t index)
 {
-    std::size_t old = queues.size();
+    std::size_t old = queue.list.size();
     if(old <= index)
-        queues.resize(index + 1);
-    for(std::size_t i = old; i < queues.size(); ++i)
-        queues[i].rng.seed(QueueSeed(mac, i));
-    return queues[index];
+        queue.list.resize(index + 1);
+    for(std::size_t i = old; i < queue.list.size(); ++i)
+        queue.list[i].rng.seed(QueueSeed(mac, i));
+    return queue.list[index];
 }
 
 void Port::ConfigurePortQueue(std::size_t index, uint32_t capacityPackets,
@@ -494,24 +494,24 @@ void Port::ConfigurePortQueue(std::size_t index, uint32_t capacityPackets,
 
 void Port::SetQueueSched(uint8_t sched, const std::vector<uint32_t> &weights)
 {
-    queueSched = sched;
-    queueWeights = weights;
-    wrrCursor = 0;
-    wrrCredit = 0;
+    queue.sched = sched;
+    queue.weights = weights;
+    queue.wrrCursor = 0;
+    queue.wrrCredit = 0;
 }
 
 std::size_t Port::QueueClassIndex(const FramePtr &frame, uint8_t &dscp) const
 {
-    if(!queueClass.any)
+    if(!queue.classes.any)
         return 0;
     if(frame->hasVlanTag)
     {
-        int8_t pcpClass = queueClass.pcp[frame->vlanPcp & 7u];
+        int8_t pcpClass = queue.classes.pcp[frame->vlanPcp & 7u];
         if(pcpClass >= 0)
             return std::size_t(pcpClass);
     }
     dscp = FrameDscp(frame);
-    int8_t dscpClass = queueClass.dscp[dscp & 63u];
+    int8_t dscpClass = queue.classes.dscp[dscp & 63u];
     if(dscpClass >= 0)
         return std::size_t(dscpClass);
     return 0;
@@ -519,32 +519,32 @@ std::size_t Port::QueueClassIndex(const FramePtr &frame, uint8_t &dscp) const
 
 int Port::PickQueue()
 {
-    if(queues.empty())
+    if(queue.list.empty())
         return -1;
-    if(queueSched == 0)
+    if(queue.sched == 0)
     {
-        for(std::size_t i = queues.size(); i > 0; --i)
-            if(!queues[i - 1].frames.empty())
+        for(std::size_t i = queue.list.size(); i > 0; --i)
+            if(!queue.list[i - 1].frames.empty())
                 return int(i - 1);
         return -1;
     }
-    std::size_t n = queues.size();
+    std::size_t n = queue.list.size();
     for(std::size_t tries = 0; tries <= n * 2; ++tries)
     {
-        std::size_t q = std::size_t(wrrCursor) % n;
-        if(!queues[q].frames.empty())
+        std::size_t q = std::size_t(queue.wrrCursor) % n;
+        if(!queue.list[q].frames.empty())
         {
-            if(wrrCredit <= 0)
+            if(queue.wrrCredit <= 0)
             {
-                uint32_t w = q < queueWeights.size() ? queueWeights[q] : 1;
+                uint32_t w = q < queue.weights.size() ? queue.weights[q] : 1;
                 if(w == 0)
                     w = 1;
-                wrrCredit = (long long)w * 1500;
+                queue.wrrCredit = (long long)w * 1500;
             }
             return int(q);
         }
-        wrrCredit = 0;
-        wrrCursor = uint8_t((q + 1) % n);
+        queue.wrrCredit = 0;
+        queue.wrrCursor = uint8_t((q + 1) % n);
     }
     return -1;
 }
@@ -557,10 +557,10 @@ void Port::SetPortQueue(bool on, uint32_t capacityPackets,
     q.capacityBytes = capacityBytes;
     q.ecnThreshold = ecnThreshold;
     q.avgBytes = 0.0;
-    queueEnabled = on;
+    queue.enabled = on;
     if(!on && link)
     {
-        for(PortQueue &pq : queues)
+        for(PortQueue &pq : queue.list)
         {
             std::deque<QueuedFrame> pending = std::move(pq.frames);
             pq.frames.clear();
@@ -574,19 +574,19 @@ void Port::SetPortQueue(bool on, uint32_t capacityPackets,
 
 void Port::ScheduleQueueDrain()
 {
-    if(queueDrainPending || !owner || !owner->scheduler)
+    if(queue.drainPending || !owner || !owner->scheduler)
         return;
     uint64_t now = owner->clock ? owner->clock->Now() : 0;
     uint64_t freeAt = link ? link->FreeAt(this) : now;
     uint64_t delay = freeAt > now ? freeAt - now : 0;
-    queueDrainPending = true;
+    queue.drainPending = true;
     owner->scheduler->ScheduleAfter(delay,
         std::make_unique<PortQueueEvent>(this));
 }
 
 void Port::DrainQueue()
 {
-    queueDrainPending = false;
+    queue.drainPending = false;
     if(!link)
         return;
     while(true)
@@ -601,7 +601,7 @@ void Port::DrainQueue()
             ScheduleQueueDrain();
             return;
         }
-        PortQueue &pq = queues[std::size_t(picked)];
+        PortQueue &pq = queue.list[std::size_t(picked)];
         QueuedFrame item = pq.frames.front();
         pq.frames.pop_front();
         std::size_t bytes = FrameBytes(item.frame);
@@ -611,25 +611,25 @@ void Port::DrainQueue()
         if(delay > pq.delayMax)
             pq.delayMax = delay;
         link->Transmit(this, item.frame);
-        if(queueSched != 0)
+        if(queue.sched != 0)
         {
-            wrrCredit -= (long long)bytes;
-            if(wrrCredit <= 0)
+            queue.wrrCredit -= (long long)bytes;
+            if(queue.wrrCredit <= 0)
             {
-                wrrCredit = 0;
-                wrrCursor = uint8_t((std::size_t(picked) + 1) % queues.size());
+                queue.wrrCredit = 0;
+                queue.wrrCursor = uint8_t((std::size_t(picked) + 1) % queue.list.size());
             }
         }
     }
-    for(PortQueue &pq : queues)
+    for(PortQueue &pq : queue.list)
         pq.avgBytes = 0.0;
 }
 
 void Port::SetPortDown(bool down)
 {
-    if(portDown == down)
+    if(fault.down == down)
         return;
-    portDown = down;
+    fault.down = down;
     if(!owner)
         return;
     if(down)
@@ -640,9 +640,9 @@ void Port::SetPortDown(bool down)
 
 void Port::SetDeviceDown(bool down)
 {
-    if(deviceDown == down)
+    if(fault.deviceDown == down)
         return;
-    deviceDown = down;
+    fault.deviceDown = down;
     if(!owner)
         return;
     if(down)
@@ -653,43 +653,43 @@ void Port::SetDeviceDown(bool down)
 
 void Port::StartMtbf(double mtbfSec, uint64_t mttr)
 {
-    mtbfSeconds = mtbfSec;
-    mttrTicks = mttr;
-    ++faultGen;
+    fault.mtbfSeconds = mtbfSec;
+    fault.mttrTicks = mttr;
+    ++fault.gen;
     if(mtbfSec <= 0.0 || !owner || !owner->scheduler)
         return;
     std::uniform_real_distribution<double> u(0.0, 1.0);
-    double draw = u(faultRng);
+    double draw = u(fault.rng);
     double secs = -mtbfSec * std::log(1.0 - draw);
     uint64_t ticks = uint64_t(secs * double(kSecond));
     if(ticks < 1)
         ticks = 1;
     owner->scheduler->ScheduleAfter(ticks,
-        std::make_unique<FaultFailEvent>(this, faultGen));
+        std::make_unique<FaultFailEvent>(this, fault.gen));
 }
 
 void Port::OnFaultFail(uint64_t gen)
 {
-    if(gen != faultGen || mtbfSeconds <= 0.0)
+    if(gen != fault.gen || fault.mtbfSeconds <= 0.0)
         return;
-    ++faultRandom;
+    ++fault.random;
     SetPortDown(true);
-    if(mttrTicks > 0 && owner && owner->scheduler)
-        owner->scheduler->ScheduleAfter(mttrTicks,
+    if(fault.mttrTicks > 0 && owner && owner->scheduler)
+        owner->scheduler->ScheduleAfter(fault.mttrTicks,
             std::make_unique<FaultRecoverEvent>(this, gen));
 }
 
 void Port::OnFaultRecover(uint64_t gen)
 {
-    if(gen != faultGen)
+    if(gen != fault.gen)
         return;
-    ++faultRecovered;
+    ++fault.recovered;
     SetPortDown(false);
-    if(!owner || !owner->scheduler || mtbfSeconds <= 0.0)
+    if(!owner || !owner->scheduler || fault.mtbfSeconds <= 0.0)
         return;
     std::uniform_real_distribution<double> u(0.0, 1.0);
-    double draw = u(faultRng);
-    double secs = -mtbfSeconds * std::log(1.0 - draw);
+    double draw = u(fault.rng);
+    double secs = -fault.mtbfSeconds * std::log(1.0 - draw);
     uint64_t ticks = uint64_t(secs * double(kSecond));
     if(ticks < 1)
         ticks = 1;

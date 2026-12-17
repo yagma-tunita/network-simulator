@@ -101,7 +101,7 @@ void Switch::OnFrame(Port *port, const FramePtr &frame)
 {
     if(!port) return;
 
-    if(port->stpErrDisabled)
+    if(port->stp.errDisabled)
     {
         port->CountDrop(DropReason::BpduGuard);
         return;
@@ -128,17 +128,17 @@ void Switch::OnFrame(Port *port, const FramePtr &frame)
         return;
     }
 
-    if(port->lacpMember)
+    if(port->lacp.member)
     {
-        if(!port->lacpSynced)
+        if(!port->lacp.synced)
         {
             port->CountDrop(DropReason::Lacp);
             return;
         }
     }
     else if(stpEnabled &&
-       port->stpState != StpPortState::Learning &&
-       port->stpState != StpPortState::Forwarding)
+       port->stp.state != StpPortState::Learning &&
+       port->stp.state != StpPortState::Forwarding)
     {
         port->CountDrop(DropReason::Stp);
         return;
@@ -160,25 +160,25 @@ void Switch::OnFrame(Port *port, const FramePtr &frame)
         }
     }
 
-    if(port->securityShutdown)
+    if(port->security.shutdown)
     {
         port->CountDrop(DropReason::Security);
         return;
     }
 
-    if(port->securityEnabled && !frame->src.IsGroup())
+    if(port->security.enabled && !frame->src.IsGroup())
     {
-        if(!port->secureMacs.count(frame->src))
+        if(!port->security.macs.count(frame->src))
         {
-            if(port->secureMacs.size() >= port->securityMax)
+            if(port->security.macs.size() >= port->security.max)
             {
-                ++port->securityViolations;
-                if(port->securityShutdownAction)
-                    port->securityShutdown = true;
+                ++port->security.violations;
+                if(port->security.shutdownAction)
+                    port->security.shutdown = true;
                 port->CountDrop(DropReason::Security);
                 return;
             }
-            port->secureMacs.insert(frame->src);
+            port->security.macs.insert(frame->src);
         }
     }
 
@@ -203,7 +203,7 @@ void Switch::OnFrame(Port *port, const FramePtr &frame)
 
     if(frame->IsBroadcast())
     {
-        if(!stormAllows(port->stormBroadcast))
+        if(!stormAllows(port->storm.broadcast))
         {
             port->CountDrop(DropReason::Storm);
             return;
@@ -211,7 +211,7 @@ void Switch::OnFrame(Port *port, const FramePtr &frame)
     }
     else if(frame->dst.IsGroup())
     {
-        if(!stormAllows(port->stormMulticast))
+        if(!stormAllows(port->storm.multicast))
         {
             port->CountDrop(DropReason::Storm);
             return;
@@ -336,17 +336,17 @@ void Switch::Emit(Port *out, uint16_t vid, const FramePtr &frame)
 
 void Switch::EmitNow(Port *out, uint16_t vid, const FramePtr &frame)
 {
-    if(out->lacpMember)
+    if(out->lacp.member)
     {
         Port *requested = out;
-        out = LacpSelect(out->lacpKey, frame->dst);
+        out = LacpSelect(out->lacp.key, frame->dst);
         if(!out)
         {
             requested->CountDrop(DropReason::Lacp);
             return;
         }
     }
-    else if(stpEnabled && out->stpState != StpPortState::Forwarding)
+    else if(stpEnabled && out->stp.state != StpPortState::Forwarding)
     {
         out->CountDrop(DropReason::Stp);
         return;
@@ -377,19 +377,19 @@ void Switch::EmitNow(Port *out, uint16_t vid, const FramePtr &frame)
 void Switch::Flood(Port *except, uint16_t vlan, const FramePtr &frame)
 {
     std::set<uint16_t> lagKeys;
-    if(except && except->lacpMember)
-        lagKeys.insert(except->lacpKey);
+    if(except && except->lacp.member)
+        lagKeys.insert(except->lacp.key);
     for(Port* p : portList)
     {
         if(p == except)
             continue;
-        if(p->lacpMember)
+        if(p->lacp.member)
         {
-            if(!p->lacpSynced || !p->link)
+            if(!p->lacp.synced || !p->link)
                 continue;
-            if(!lagKeys.insert(p->lacpKey).second)
+            if(!lagKeys.insert(p->lacp.key).second)
                 continue;
-            Port *sel = LacpSelect(p->lacpKey, frame->src, except);
+            Port *sel = LacpSelect(p->lacp.key, frame->src, except);
             if(sel)
                 Emit(sel, vlan, frame);
         }
@@ -440,10 +440,10 @@ void Switch::SetStpEnabled(bool on)
         }
         for(Port* p : portList)
         {
-            p->stpState = StpPortState::Blocking;
-            p->stpRole = StpPortRole::None;
-            p->stpProposal = false;
-            p->stpAgreement = false;
+            p->stp.state = StpPortState::Blocking;
+            p->stp.role = StpPortRole::None;
+            p->stp.proposal = false;
+            p->stp.agreement = false;
         }
         stpRootPriority = stpBridgePriority;
         stpRootMac = stpBridgeMac;
@@ -459,10 +459,10 @@ void Switch::SetStpEnabled(bool on)
         stpTopologyChange = false;
         for(Port* p : portList)
         {
-            p->stpState = StpPortState::Forwarding;
-            p->stpRole = StpPortRole::None;
-            p->stpProposal = false;
-            p->stpAgreement = false;
+            p->stp.state = StpPortState::Forwarding;
+            p->stp.role = StpPortRole::None;
+            p->stp.proposal = false;
+            p->stp.agreement = false;
         }
     }
 }
@@ -486,8 +486,8 @@ void Switch::SetStpRapid(bool rapid)
         {
             for(Port *p : portList)
             {
-                p->stpProposal = false;
-                p->stpAgreement = false;
+                p->stp.proposal = false;
+                p->stp.agreement = false;
             }
         }
         RecomputeStp();
@@ -513,9 +513,9 @@ void Switch::OnStpHello()
 
     for(Port *p : portList)
     {
-        if(p->stpHasBest && now - p->stpBestAt > kMaxAge)
+        if(p->stp.hasBest && now - p->stp.bestAt > kMaxAge)
         {
-            p->stpHasBest = false;
+            p->stp.hasBest = false;
             changed = true;
         }
     }
@@ -533,19 +533,19 @@ void Switch::HandleBpdu(Port *port, const EthernetFrame &frame)
     if(!StpBpdu::TryFromBytes(frame.payload, b)) return;
     if(stpBridgeMacSet && b.bridgeMac == stpBridgeMac) return;
 
-    if(port->stpBpduGuard)
+    if(port->stp.bpduGuard)
     {
-        port->stpErrDisabled = true;
-        ++port->stpBpduGuardCount;
-        port->stpState = StpPortState::Disabled;
-        port->stpRole = StpPortRole::None;
+        port->stp.errDisabled = true;
+        ++port->stp.bpduGuardCount;
+        port->stp.state = StpPortState::Disabled;
+        port->stp.role = StpPortRole::None;
         port->CountDrop(DropReason::BpduGuard);
         RecomputeStp();
         return;
     }
 
-    if(port->stpPortFast)
-        port->stpPortFast = false;
+    if(port->stp.portFast)
+        port->stp.portFast = false;
 
     uint64_t now = clock ? clock->Now() : 0;
     bool tcNew = false;
@@ -562,35 +562,35 @@ void Switch::HandleBpdu(Port *port, const EthernetFrame &frame)
 
     bool fwdTransition = false;
     auto setForwarding = [&](Port *p) {
-        if(p->stpState == StpPortState::Forwarding)
+        if(p->stp.state == StpPortState::Forwarding)
             return;
-        p->stpState = StpPortState::Forwarding;
-        if(!p->stpPortFast)
+        p->stp.state = StpPortState::Forwarding;
+        if(!p->stp.portFast)
             fwdTransition = true;
     };
 
     if(rstp && (b.flags & StpBpdu::kFlagAgreement) &&
-       port->stpRole == StpPortRole::Designated)
+       port->stp.role == StpPortRole::Designated)
     {
         setForwarding(port);
-        port->stpAgreement = false;
-        port->stpProposal = false;
+        port->stp.agreement = false;
+        port->stp.proposal = false;
     }
 
-    StpTuple nw{ b.rootPriority, b.rootMac, b.rootPathCost + port->stpCost,
+    StpTuple nw{ b.rootPriority, b.rootMac, b.rootPathCost + port->stp.cost,
                  b.bridgePriority, b.bridgeMac, b.portId };
 
     bool store = true;
-    if(port->stpHasBest)
+    if(port->stp.hasBest)
     {
-        StpTuple old{ port->stpBest.rootPriority, port->stpBest.rootMac,
-                      port->stpBest.rootPathCost + port->stpCost,
-                      port->stpBest.bridgePriority, port->stpBest.bridgeMac,
-                      port->stpBest.portId };
+        StpTuple old{ port->stp.best.rootPriority, port->stp.best.rootMac,
+                      port->stp.best.rootPathCost + port->stp.cost,
+                      port->stp.best.bridgePriority, port->stp.best.bridgeMac,
+                      port->stp.best.portId };
         if(!Less(nw, old))
         {
             if(!Less(old, nw))
-                port->stpBestAt = now;
+                port->stp.bestAt = now;
             if(fwdTransition) MarkTopologyChange();
             if(fwdTransition || tcNew) SendBpdus();
             return;
@@ -600,22 +600,22 @@ void Switch::HandleBpdu(Port *port, const EthernetFrame &frame)
 
     if(!store) return;
 
-    port->stpBest = b;
-    port->stpHasBest = true;
-    port->stpBestAt = now;
+    port->stp.best = b;
+    port->stp.hasBest = true;
+    port->stp.bestAt = now;
 
     if(rstp && (b.flags & StpBpdu::kFlagProposal))
     {
         for(Port *other : portList)
         {
-            if(other == port || other->stpPortFast || other->stpErrDisabled)
+            if(other == port || other->stp.portFast || other->stp.errDisabled)
                 continue;
-            other->stpState = StpPortState::Blocking;
-            other->stpProposal = false;
-            other->stpAgreement = false;
+            other->stp.state = StpPortState::Blocking;
+            other->stp.proposal = false;
+            other->stp.agreement = false;
         }
-        port->stpAgreement = true;
-        port->stpProposal = false;
+        port->stp.agreement = true;
+        port->stp.proposal = false;
     }
 
     if(stpEnabled) RecomputeStp();
@@ -635,11 +635,11 @@ void Switch::RecomputeStp()
     for(std::size_t i = 0; i < portList.size(); ++i)
     {
         Port* p = portList[i];
-        if(!p->stpHasBest) continue;
-        StpTuple t{ p->stpBest.rootPriority, p->stpBest.rootMac,
-                    p->stpBest.rootPathCost + p->stpCost,
-                    p->stpBest.bridgePriority, p->stpBest.bridgeMac,
-                    p->stpBest.portId };
+        if(!p->stp.hasBest) continue;
+        StpTuple t{ p->stp.best.rootPriority, p->stp.best.rootMac,
+                    p->stp.best.rootPathCost + p->stp.cost,
+                    p->stp.best.bridgePriority, p->stp.best.bridgeMac,
+                    p->stp.best.portId };
         if(Less(t, best)) { best = t; bestPort = int(i); }
     }
 
@@ -658,14 +658,14 @@ void Switch::RecomputeStp()
     {
         Port* p = portList[i];
 
-        if(p->stpErrDisabled)
+        if(p->stp.errDisabled)
         {
-            p->stpRole = StpPortRole::None;
-            p->stpState = StpPortState::Disabled;
+            p->stp.role = StpPortRole::None;
+            p->stp.state = StpPortState::Disabled;
             continue;
         }
 
-        bool wasFwd = (p->stpState == StpPortState::Forwarding);
+        bool wasFwd = (p->stp.state == StpPortState::Forwarding);
         bool isRoot = (int(i) == stpRootPort);
         bool designated = false;
 
@@ -678,91 +678,91 @@ void Switch::RecomputeStp()
             StpTuple mine{ stpRootPriority, stpRootMac, stpRootCost,
                            stpBridgePriority, stpBridgeMac, StpPortId(p) };
             designated = true;
-            if(p->stpHasBest)
+            if(p->stp.hasBest)
             {
-                StpTuple recv{ p->stpBest.rootPriority, p->stpBest.rootMac,
-                               p->stpBest.rootPathCost,
-                               p->stpBest.bridgePriority, p->stpBest.bridgeMac,
-                               p->stpBest.portId };
+                StpTuple recv{ p->stp.best.rootPriority, p->stp.best.rootMac,
+                               p->stp.best.rootPathCost,
+                               p->stp.best.bridgePriority, p->stp.best.bridgeMac,
+                               p->stp.best.portId };
                 designated = Less(mine, recv);
             }
         }
 
         if(designated)
         {
-            p->stpRole = isRoot ? StpPortRole::Root : StpPortRole::Designated;
+            p->stp.role = isRoot ? StpPortRole::Root : StpPortRole::Designated;
 
             if(rstp)
             {
-                if(p->stpPortFast)
+                if(p->stp.portFast)
                 {
-                    p->stpState = StpPortState::Forwarding;
-                    p->stpProposal = false;
-                    p->stpAgreement = false;
+                    p->stp.state = StpPortState::Forwarding;
+                    p->stp.proposal = false;
+                    p->stp.agreement = false;
                     continue;
                 }
 
                 if(isRoot)
                 {
-                    p->stpState = StpPortState::Forwarding;
-                    p->stpProposal = false;
+                    p->stp.state = StpPortState::Forwarding;
+                    p->stp.proposal = false;
                     if(!wasFwd) tcTransition = true;
                     continue;
                 }
 
-                if(p->stpAgreement)
+                if(p->stp.agreement)
                 {
-                    p->stpState = StpPortState::Forwarding;
-                    p->stpAgreement = false;
-                    p->stpProposal = false;
+                    p->stp.state = StpPortState::Forwarding;
+                    p->stp.agreement = false;
+                    p->stp.proposal = false;
                     if(!wasFwd) tcTransition = true;
                     continue;
                 }
 
-                if(p->stpState == StpPortState::Forwarding)
+                if(p->stp.state == StpPortState::Forwarding)
                 {
-                    p->stpProposal = false;
+                    p->stp.proposal = false;
                     continue;
                 }
 
-                p->stpState = StpPortState::Blocking;
-                p->stpProposal = true;
-                if(scheduler && !p->stpFallbackPending)
+                p->stp.state = StpPortState::Blocking;
+                p->stp.proposal = true;
+                if(scheduler && !p->stp.fallbackPending)
                 {
-                    p->stpFallbackPending = true;
+                    p->stp.fallbackPending = true;
                     ScheduleRstpFallback(i);
                 }
                 continue;
             }
 
-            if(p->stpPortFast)
+            if(p->stp.portFast)
             {
-                p->stpState = StpPortState::Forwarding;
+                p->stp.state = StpPortState::Forwarding;
                 continue;
             }
 
-            if(p->stpState == StpPortState::Forwarding ||
-               p->stpState == StpPortState::Listening ||
-               p->stpState == StpPortState::Learning)
+            if(p->stp.state == StpPortState::Forwarding ||
+               p->stp.state == StpPortState::Listening ||
+               p->stp.state == StpPortState::Learning)
             {
                 continue;
             }
 
             if(!scheduler)
             {
-                p->stpState = StpPortState::Forwarding;
+                p->stp.state = StpPortState::Forwarding;
                 continue;
             }
 
-            p->stpState = StpPortState::Listening;
+            p->stp.state = StpPortState::Listening;
             ScheduleStp(i, 1);
         }
         else
         {
-            p->stpRole = StpPortRole::Alternate;
-            p->stpState = StpPortState::Blocking;
-            p->stpProposal = false;
-            p->stpAgreement = false;
+            p->stp.role = StpPortRole::Alternate;
+            p->stp.state = StpPortState::Blocking;
+            p->stp.proposal = false;
+            p->stp.agreement = false;
         }
     }
 
@@ -781,23 +781,23 @@ void Switch::OnStpTimer(std::size_t idx, int phase)
     if(idx >= portList.size()) return;
 
     Port* p = portList[idx];
-    bool forwardRole = (p->stpRole == StpPortRole::Root ||
-                        p->stpRole == StpPortRole::Designated);
+    bool forwardRole = (p->stp.role == StpPortRole::Root ||
+                        p->stp.role == StpPortRole::Designated);
 
     if(!forwardRole)
     {
-        p->stpState = StpPortState::Blocking;
+        p->stp.state = StpPortState::Blocking;
         return;
     }
 
-    if(phase == 1 && p->stpState == StpPortState::Listening)
+    if(phase == 1 && p->stp.state == StpPortState::Listening)
     {
-        p->stpState = StpPortState::Learning;
+        p->stp.state = StpPortState::Learning;
         ScheduleStp(idx, 2);
     }
-    else if(phase == 2 && p->stpState == StpPortState::Learning)
+    else if(phase == 2 && p->stp.state == StpPortState::Learning)
     {
-        p->stpState = StpPortState::Forwarding;
+        p->stp.state = StpPortState::Forwarding;
     }
 }
 
@@ -821,18 +821,18 @@ void Switch::OnRstpFallback(std::size_t idx)
     if(idx >= portList.size()) return;
 
     Port *p = portList[idx];
-    p->stpFallbackPending = false;
-    if(!rstp || !stpEnabled || p->stpErrDisabled)
+    p->stp.fallbackPending = false;
+    if(!rstp || !stpEnabled || p->stp.errDisabled)
         return;
-    if(p->stpRole != StpPortRole::Designated &&
-       p->stpRole != StpPortRole::Root)
+    if(p->stp.role != StpPortRole::Designated &&
+       p->stp.role != StpPortRole::Root)
         return;
-    if(p->stpState == StpPortState::Forwarding)
+    if(p->stp.state == StpPortState::Forwarding)
         return;
 
-    p->stpState = StpPortState::Forwarding;
-    p->stpProposal = false;
-    p->stpAgreement = false;
+    p->stp.state = StpPortState::Forwarding;
+    p->stp.proposal = false;
+    p->stp.agreement = false;
     MarkTopologyChange();
     SendBpdus();
 }
@@ -859,27 +859,27 @@ void Switch::SendBpdu(Port *port)
     if(rstp)
     {
         uint8_t flags = 0;
-        if(port->stpRole == StpPortRole::Root)
+        if(port->stp.role == StpPortRole::Root)
             flags |= StpBpdu::kRoleRoot << 2;
-        else if(port->stpRole == StpPortRole::Designated)
+        else if(port->stp.role == StpPortRole::Designated)
             flags |= StpBpdu::kRoleDesignated << 2;
-        else if(port->stpRole == StpPortRole::Alternate)
+        else if(port->stp.role == StpPortRole::Alternate)
             flags |= StpBpdu::kRoleAlternate << 2;
 
-        if(port->stpState == StpPortState::Learning)
+        if(port->stp.state == StpPortState::Learning)
             flags |= StpBpdu::kFlagLearning;
-        if(port->stpState == StpPortState::Forwarding)
+        if(port->stp.state == StpPortState::Forwarding)
             flags |= StpBpdu::kFlagForwarding;
-        if(port->stpProposal)
+        if(port->stp.proposal)
             flags |= StpBpdu::kFlagProposal;
-        if(port->stpAgreement)
+        if(port->stp.agreement)
             flags |= StpBpdu::kFlagAgreement;
         if(stpTopologyChange)
             flags |= StpBpdu::kFlagTc;
         b.flags = flags;
 
-        port->stpProposal = false;
-        port->stpAgreement = false;
+        port->stp.proposal = false;
+        port->stp.agreement = false;
     }
 
     port->Send(std::make_shared<const EthernetFrame>(
@@ -895,10 +895,10 @@ void Switch::PrintStp() const
     for(std::size_t i = 0; i < portList.size(); ++i)
     {
         Port* p = portList[i];
-        std::cout << "  p" << i << " " << StateName(p->stpState)
-                  << " portfast=" << (p->stpPortFast ? "on" : "off")
-                  << " guard=" << (p->stpBpduGuard ? "on" : "off")
-                  << " err-disabled=" << (p->stpErrDisabled ? "on" : "off")
+        std::cout << "  p" << i << " " << StateName(p->stp.state)
+                  << " portfast=" << (p->stp.portFast ? "on" : "off")
+                  << " guard=" << (p->stp.bpduGuard ? "on" : "off")
+                  << " err-disabled=" << (p->stp.errDisabled ? "on" : "off")
                   << "\n";
     }
 }
@@ -906,23 +906,23 @@ void Switch::PrintStp() const
 void Switch::OnLinkDown(Port *port)
 {
     if(!port) return;
-    if(port->lacpMember)
+    if(port->lacp.member)
     {
-        port->lacpSynced = false;
-        port->lacpSeen = false;
-        port->lacpPartnerState = 0;
+        port->lacp.synced = false;
+        port->lacp.seen = false;
+        port->lacp.partnerState = 0;
         macTable.clear();
         StartLacp();
     }
     if(!stpEnabled) return;
     macTable.clear();
-    if(port->stpErrDisabled)
+    if(port->stp.errDisabled)
         return;
-    port->stpHasBest = false;
-    port->stpState = StpPortState::Blocking;
-    port->stpRole = StpPortRole::Alternate;
-    port->stpProposal = false;
-    port->stpAgreement = false;
+    port->stp.hasBest = false;
+    port->stp.state = StpPortState::Blocking;
+    port->stp.role = StpPortRole::Alternate;
+    port->stp.proposal = false;
+    port->stp.agreement = false;
     RecomputeStp();
     SendBpdus();
 }
@@ -930,21 +930,21 @@ void Switch::OnLinkDown(Port *port)
 void Switch::OnLinkUp(Port *port)
 {
     if(!port) return;
-    if(port->lacpMember)
+    if(port->lacp.member)
     {
-        port->lacpSynced = false;
-        port->lacpSeen = false;
-        port->lacpPartnerState = 0;
+        port->lacp.synced = false;
+        port->lacp.seen = false;
+        port->lacp.partnerState = 0;
         macTable.clear();
         StartLacp();
     }
     if(!stpEnabled) return;
     macTable.clear();
-    if(port->stpErrDisabled)
+    if(port->stp.errDisabled)
         return;
-    port->stpHasBest = false;
-    port->stpProposal = rstp;
-    port->stpAgreement = false;
+    port->stp.hasBest = false;
+    port->stp.proposal = rstp;
+    port->stp.agreement = false;
     RecomputeStp();
     SendBpdus();
 }

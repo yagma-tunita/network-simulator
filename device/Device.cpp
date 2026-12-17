@@ -248,13 +248,13 @@ bool Device::HandleSnmp(Port *port, const FramePtr &frame)
                 idx >= 1 && idx <= portList.size())
         {
             resp.valueType = SnmpMessage::kInteger;
-            resp.intValue = int32_t(portList[idx - 1]->rx);
+            resp.intValue = int32_t(portList[idx - 1]->counters.rx);
         }
         else if(prefix({ 1, 3, 6, 1, 2, 1, 2, 2, 1, 16 }, idx) &&
                 idx >= 1 && idx <= portList.size())
         {
             resp.valueType = SnmpMessage::kInteger;
-            resp.intValue = int32_t(portList[idx - 1]->tx);
+            resp.intValue = int32_t(portList[idx - 1]->counters.tx);
         }
     }
 
@@ -370,13 +370,13 @@ void Device::SnmpProcessPdu(const SnmpMessage &req, SnmpMessage &resp)
                 idx >= 1 && idx <= portList.size())
         {
             resp.valueType = SnmpMessage::kInteger;
-            resp.intValue = int32_t(portList[idx - 1]->rx);
+            resp.intValue = int32_t(portList[idx - 1]->counters.rx);
         }
         else if(prefix({ 1, 3, 6, 1, 2, 1, 2, 2, 1, 16 }, idx) &&
                 idx >= 1 && idx <= portList.size())
         {
             resp.valueType = SnmpMessage::kInteger;
-            resp.intValue = int32_t(portList[idx - 1]->tx);
+            resp.intValue = int32_t(portList[idx - 1]->counters.tx);
         }
     }
 }

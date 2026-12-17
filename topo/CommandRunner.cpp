@@ -75,7 +75,7 @@ namespace
     {
         const Switch *sw = dynamic_cast<const Switch *>(p->owner);
         if(!sw || !sw->stpEnabled) return "up";
-        switch(p->stpState)
+        switch(p->stp.state)
         {
         case StpPortState::Disabled:   return "disabled";
         case StpPortState::Blocking:   return "blocking";
@@ -123,31 +123,31 @@ namespace
                   << ",\"vlan\":" << p->vlan
                   << ",\"tagged\":" << (p->tagged ? "true" : "false")
                   << ",\"state\":" << JsonQuote(StateName(p))
-                  << ",\"security\":" << (p->securityEnabled ? "true" : "false")
-                  << ",\"secureMacs\":" << p->secureMacs.size()
-                  << ",\"securityViolations\":" << p->securityViolations
-                  << ",\"securityShutdown\":" << (p->securityShutdown ? "true" : "false")
-                  << ",\"stormBroadcast\":" << p->stormBroadcast.pps
-                  << ",\"stormMulticast\":" << p->stormMulticast.pps
-                  << ",\"stormDrops\":" << (p->stormBroadcast.drops + p->stormMulticast.drops)
-                  << ",\"lacpKey\":" << p->lacpKey
-                  << ",\"lacpSynced\":" << (p->lacpSynced ? "true" : "false")
-                  << ",\"stpPortFast\":" << (p->stpPortFast ? "true" : "false")
-                  << ",\"stpBpduGuard\":" << (p->stpBpduGuard ? "true" : "false")
-                  << ",\"stpErrDisabled\":" << (p->stpErrDisabled ? "true" : "false")
+                  << ",\"security\":" << (p->security.enabled ? "true" : "false")
+                  << ",\"secureMacs\":" << p->security.macs.size()
+                  << ",\"securityViolations\":" << p->security.violations
+                  << ",\"securityShutdown\":" << (p->security.shutdown ? "true" : "false")
+                  << ",\"stormBroadcast\":" << p->storm.broadcast.pps
+                  << ",\"stormMulticast\":" << p->storm.multicast.pps
+                  << ",\"stormDrops\":" << (p->storm.broadcast.drops + p->storm.multicast.drops)
+                  << ",\"lacpKey\":" << p->lacp.key
+                  << ",\"lacpSynced\":" << (p->lacp.synced ? "true" : "false")
+                  << ",\"stpPortFast\":" << (p->stp.portFast ? "true" : "false")
+                  << ",\"stpBpduGuard\":" << (p->stp.bpduGuard ? "true" : "false")
+                  << ",\"stpErrDisabled\":" << (p->stp.errDisabled ? "true" : "false")
                   << ",\"slaac\":" << (p->slaac ? "true" : "false")
-                  << ",\"qosMark\":" << (p->qosMarkSet ? int(p->qosMark) : -1)
-                  << ",\"qosPps\":" << p->qosPps
-                  << ",\"qosDrops\":" << p->qosDrops
-                  << ",\"rx\":" << p->rx << ",\"tx\":" << p->tx
-                  << ",\"drop\":" << p->drop
+                  << ",\"qosMark\":" << (p->qos.markSet ? int(p->qos.mark) : -1)
+                  << ",\"qosPps\":" << p->qos.pps
+                  << ",\"qosDrops\":" << p->qos.drops
+                  << ",\"rx\":" << p->counters.rx << ",\"tx\":" << p->counters.tx
+                  << ",\"drop\":" << p->counters.drop
                   << ",\"rate\":" << (p->link ? p->link->rateBps : 0)
                   << ",\"nicRate\":" << p->nicRateBps
-                  << ",\"portDown\":" << (p->portDown ? "true" : "false")
-                  << ",\"deviceDown\":" << (p->deviceDown ? "true" : "false")
-                  << ",\"queues\":" << p->queues.size()
-                  << ",\"queueEnabled\":" << (p->queueEnabled ? "true" : "false")
-                  << ",\"queueDrops\":" << [&]() { uint64_t d = 0; for(const Port::PortQueue &q : p->queues) d += q.drops; return d; }()
+                  << ",\"portDown\":" << (p->fault.down ? "true" : "false")
+                  << ",\"deviceDown\":" << (p->fault.deviceDown ? "true" : "false")
+                  << ",\"queues\":" << p->queue.list.size()
+                  << ",\"queueEnabled\":" << (p->queue.enabled ? "true" : "false")
+                  << ",\"queueDrops\":" << [&]() { uint64_t d = 0; for(const Port::PortQueue &q : p->queue.list) d += q.drops; return d; }()
                   << "}";
             }
             o << "]";

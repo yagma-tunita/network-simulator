@@ -120,7 +120,7 @@ const char *TcpStateName(int s)
 const char *PortState(const Port *p)
 {        const Switch *sw = dynamic_cast<const Switch *>(p->owner);
     if(!sw || !sw->stpEnabled) return "up";
-    switch(p->stpState)
+    switch(p->stp.state)
     {
     case StpPortState::Disabled:   return "disabled";
     case StpPortState::Blocking:   return "blocking";

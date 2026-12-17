@@ -3808,6 +3808,24 @@ Conventions:
 
 ---
 
+## Phase 235 — Port fields grouped into named sub-structs (2026-12-17)
+
+- The 118 flat `Port` fields are grouped into eight value structs:
+  `Counters` (rx/tx/drop/dropByReason), `Qos` (mark, tokens, remark, shape,
+  priority), `QueueSet` (enabled, list of `PortQueue`, sched, weights, WRR
+  cursor/credit, `ClassTable`, drain flag), `Stp`, `Security`, `Storm`, `Lacp`
+  and `Fault` (down/deviceDown, MTBF/MTTR, RNG, counters). Top-level `Port`
+  now holds 23 fields; everything else is `p->stp.state`, `p->queue.list[i]`,
+  `p->lacp.key`, `p->counters.rx`, `p->qos.mark`, … (~610 call sites rewritten
+  mechanically across device/, link/, topo/ and the unit tests; the two legacy
+  sources were updated for consistency though they are not part of the build).
+- `Port::ClassTable` (DSCP/PCP → queue) now lives in `queue.classes`, and
+  `Port::CountDrop` writes `counters.drop` / `counters.dropByReason`.
+- Behaviour is unchanged: 2083 unit checks, 227 Windows scenarios, golden
+  state 4/4, golden trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

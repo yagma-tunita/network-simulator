@@ -82,7 +82,7 @@ namespace
     {
         const Switch *sw = dynamic_cast<const Switch *>(p->owner);
         if(!sw || !sw->stpEnabled) return "up";
-        switch(p->stpState)
+        switch(p->stp.state)
         {
         case StpPortState::Disabled:   return "disabled";
         case StpPortState::Blocking:   return "blocking";
@@ -168,7 +168,7 @@ namespace
                 text += p->hasIp ? (p->ip.ToString() + "/" + std::to_string(p->subnet.prefix)) : "(L2)";
                 text += "  vlan=" + std::to_string(p->vlan) + (p->tagged ? " T" : "");
                 text += "  " + std::string(StateName(p));
-                text += "  rx=" + std::to_string(p->rx) + " tx=" + std::to_string(p->tx);
+                text += "  rx=" + std::to_string(p->counters.rx) + " tx=" + std::to_string(p->counters.tx);
                 text += " drop=" + std::to_string(p->drop) + "\r\n";
             }
             if(d->portList.empty()) text += "(no ports)\r\n";
@@ -292,7 +292,7 @@ namespace
     bool BlockedPort(const Port *p)
     {
         const Switch *sw = dynamic_cast<const Switch *>(p->owner);
-        return sw && sw->stpEnabled && p->stpState == StpPortState::Blocking;
+        return sw && sw->stpEnabled && p->stp.state == StpPortState::Blocking;
     }
 
     void UpdateTitle()

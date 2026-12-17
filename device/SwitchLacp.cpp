@@ -31,7 +31,7 @@ namespace
 bool Switch::HasLacpMembers() const
 {
     for(Port *p : portList)
-        if(p->lacpMember)
+        if(p->lacp.member)
             return true;
     return false;
 }
@@ -54,23 +54,23 @@ void Switch::LacpTick(uint64_t gen)
     bool changed = false;
     for(Port *p : portList)
     {
-        if(!p->lacpMember)
+        if(!p->lacp.member)
             continue;
         if(!p->link)
         {
-            if(p->lacpSynced)
+            if(p->lacp.synced)
                 changed = true;
-            p->lacpSynced = false;
-            p->lacpSeen = false;
+            p->lacp.synced = false;
+            p->lacp.seen = false;
             continue;
         }
-        if(p->lacpSeen && now - p->lacpLastRx > Seconds(3))
+        if(p->lacp.seen && now - p->lacp.lastRx > Seconds(3))
         {
-            p->lacpSeen = false;
-            if(p->lacpSynced)
+            p->lacp.seen = false;
+            if(p->lacp.synced)
                 changed = true;
-            p->lacpSynced = false;
-            p->lacpPartnerState = 0;
+            p->lacp.synced = false;
+            p->lacp.partnerState = 0;
         }
         SendLacp(p);
     }
@@ -84,9 +84,9 @@ void Switch::LacpTick(uint64_t gen)
 
 void Switch::SendLacp(Port *port)
 {
-    if(!port || !port->lacpMember || !port->link)
+    if(!port || !port->lacp.member || !port->link)
         return;
-    if(!port->lacpActive && !port->lacpSeen)
+    if(!port->lacp.active && !port->lacp.seen)
         return;
 
     std::size_t idx = 0;
@@ -95,28 +95,28 @@ void Switch::SendLacp(Port *port)
     {
         if(portList[i] == port)
             idx = i;
-        if(portList[i]->lacpMember && portList[i]->lacpKey == port->lacpKey)
+        if(portList[i]->lacp.member && portList[i]->lacp.key == port->lacp.key)
             ++count;
     }
 
     LacpPacket pkt;
     pkt.actor.systemPriority = 32768;
     pkt.actor.system = ComputeBridgeMac();
-    pkt.actor.key = port->lacpKey;
+    pkt.actor.key = port->lacp.key;
     pkt.actor.portPriority = 1;
     pkt.actor.port = uint16_t(idx + 1);
     pkt.actor.state = 0x01;
     if(count > 1)
         pkt.actor.state |= 0x04;
-    if(port->lacpSeen)
+    if(port->lacp.seen)
         pkt.actor.state |= 0x08;
-    if(port->lacpSynced)
+    if(port->lacp.synced)
         pkt.actor.state |= 0x10 | 0x20;
 
-    pkt.partner.system = port->lacpPartnerSystem;
-    pkt.partner.key = port->lacpPartnerKey;
-    pkt.partner.port = port->lacpPartnerPort;
-    pkt.partner.state = port->lacpPartnerState;
+    pkt.partner.system = port->lacp.partnerSystem;
+    pkt.partner.key = port->lacp.partnerKey;
+    pkt.partner.port = port->lacp.partnerPort;
+    pkt.partner.state = port->lacp.partnerState;
 
     port->Send(std::make_shared<const EthernetFrame>(
         LacpMac(), port->mac, EthernetFrame::kSlow, pkt.ToBytes()));
@@ -124,30 +124,30 @@ void Switch::SendLacp(Port *port)
 
 void Switch::HandleLacp(Port *port, const EthernetFrame &frame)
 {
-    if(!port || !port->lacpMember)
+    if(!port || !port->lacp.member)
         return;
 
     LacpPacket pkt;
     if(!LacpPacket::TryFromBytes(frame.payload, pkt))
         return;
-    if(pkt.actor.key == 0 || pkt.actor.key != port->lacpKey)
+    if(pkt.actor.key == 0 || pkt.actor.key != port->lacp.key)
         return;
 
-    port->lacpSeen = true;
-    port->lacpSynced = true;
-    port->lacpLastRx = clock ? clock->Now() : 0;
-    port->lacpPartnerKey = pkt.actor.key;
-    port->lacpPartnerPort = pkt.actor.port;
-    port->lacpPartnerSystem = pkt.actor.system;
-    port->lacpPartnerState = pkt.actor.state;
+    port->lacp.seen = true;
+    port->lacp.synced = true;
+    port->lacp.lastRx = clock ? clock->Now() : 0;
+    port->lacp.partnerKey = pkt.actor.key;
+    port->lacp.partnerPort = pkt.actor.port;
+    port->lacp.partnerSystem = pkt.actor.system;
+    port->lacp.partnerState = pkt.actor.state;
 }
 
 Port *Switch::LacpSelect(uint16_t key, const Mac &hash, Port *except)
 {
     std::vector<Port*> members;
     for(Port *p : portList)
-        if(p != except && p->lacpMember && p->lacpKey == key &&
-           p->lacpSynced && p->link)
+        if(p != except && p->lacp.member && p->lacp.key == key &&
+           p->lacp.synced && p->link)
             members.push_back(p);
     if(members.empty())
         return nullptr;

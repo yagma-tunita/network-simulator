@@ -1273,31 +1273,31 @@ void Router::OnFrame(Port *port, const FramePtr &frame)
 
     ApplyNatEgress(port, egress, pkt);
 
-    if(egress->qosMarkSet)
-        pkt.dscp = egress->qosMark;
-    if(!egress->qosRemark.empty())
+    if(egress->qos.markSet)
+        pkt.dscp = egress->qos.mark;
+    if(!egress->qos.remark.empty())
     {
-        auto rit = egress->qosRemark.find(pkt.dscp);
-        if(rit != egress->qosRemark.end())
+        auto rit = egress->qos.remark.find(pkt.dscp);
+        if(rit != egress->qos.remark.end())
             pkt.dscp = rit->second;
     }
 
-    if(egress->qosPps > 0)
+    if(egress->qos.pps > 0)
     {
         uint64_t now = clock ? clock->Now() : 0;
-        if(now > egress->qosLast)
+        if(now > egress->qos.last)
         {
-            egress->qosTokens += double(now - egress->qosLast) * double(egress->qosPps) /
+            egress->qos.tokens += double(now - egress->qos.last) * double(egress->qos.pps) /
                                  double(kSecond);
-            egress->qosLast = now;
-            if(egress->qosTokens > double(egress->qosPps))
-                egress->qosTokens = double(egress->qosPps);
+            egress->qos.last = now;
+            if(egress->qos.tokens > double(egress->qos.pps))
+                egress->qos.tokens = double(egress->qos.pps);
         }
-        if(egress->qosTokens >= 1.0)
-            egress->qosTokens -= 1.0;
+        if(egress->qos.tokens >= 1.0)
+            egress->qos.tokens -= 1.0;
         else
         {
-            ++egress->qosDrops;
+            ++egress->qos.drops;
             egress->CountDrop(DropReason::Qos);
             return;
         }

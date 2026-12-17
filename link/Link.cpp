@@ -80,7 +80,7 @@ void Link::Transmit(Port *from, const FramePtr &frame)
     Port *to = Other(from);
     if(to == nullptr) return;
 
-    ++from->tx;
+    ++from->counters.tx;
 
     if(lossPct > 0.0)
     {
