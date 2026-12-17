@@ -143,24 +143,6 @@ struct Port
     std::map<uint8_t, uint8_t> qosRemark;
     uint32_t qosShapePps = 0;
     uint64_t qosShapeDrops = 0;
-    bool queueEnabled = false;
-    uint32_t queueCapacity = 0;
-    uint32_t queueCapacityBytes = 0;
-    uint32_t queueEcnThreshold = 0;
-    struct QueuedFrame
-    {
-        FramePtr frame;
-        uint64_t enqueuedAt = 0;
-    };
-    std::deque<QueuedFrame> egressQueue;
-    uint64_t queueDrops = 0;
-    uint64_t queueMaxDepth = 0;
-    uint64_t queueBytes = 0;
-    uint64_t queueMaxBytes = 0;
-    uint64_t queueEcnMarks = 0;
-    uint64_t queueDelaySum = 0;
-    uint64_t queueDelayMax = 0;
-    bool queueDrainPending = false;
     enum QueueMgmt : uint8_t { QueueTailDrop = 0, QueueRed = 1, QueueWred = 2 };
     struct QueueRedProfile
     {
@@ -168,13 +150,41 @@ struct Port
         uint32_t maxBytes = 0;
         double maxP = 0.0;
     };
-    uint8_t queueMgmt = QueueTailDrop;
-    bool queueEcnProb = false;
-    QueueRedProfile queueRed;
-    std::map<uint8_t, QueueRedProfile> queueWred;
-    double queueAvgBytes = 0.0;
-    std::mt19937 queueRng{ 0x51ed5eedu };
-    uint64_t queueRedDrops = 0;
+    struct QueuedFrame
+    {
+        FramePtr frame;
+        uint64_t enqueuedAt = 0;
+    };
+    struct PortQueue
+    {
+        uint32_t capacity = 0;
+        uint32_t capacityBytes = 0;
+        uint32_t ecnThreshold = 0;
+        bool ecnProb = false;
+        uint8_t mgmt = QueueTailDrop;
+        QueueRedProfile red;
+        std::map<uint8_t, QueueRedProfile> wred;
+        double avgBytes = 0.0;
+        std::deque<QueuedFrame> frames;
+        uint64_t bytes = 0;
+        uint64_t drops = 0;
+        uint64_t redDrops = 0;
+        uint64_t ecnMarks = 0;
+        uint64_t maxDepth = 0;
+        uint64_t maxBytes = 0;
+        uint64_t delaySum = 0;
+        uint64_t delayMax = 0;
+        std::mt19937 rng{ 0x51ed5eedu };
+    };
+    bool queueEnabled = false;
+    std::vector<PortQueue> queues;
+    uint8_t queueSched = 0;
+    std::vector<uint32_t> queueWeights;
+    uint8_t wrrCursor = 0;
+    long long wrrCredit = 0;
+    std::map<uint8_t, uint8_t> queueClassByDscp;
+    std::map<uint8_t, uint8_t> queueClassByPcp;
+    bool queueDrainPending = false;
     std::set<uint8_t> qosHigh;
 
     uint32_t stpCost = 19;
@@ -237,6 +247,13 @@ struct Port
     void SetIp(Ipv4 newip, uint8_t prefix);
     void SetPortQueue(bool on, uint32_t capacityPackets = 0,
                       uint32_t capacityBytes = 0, uint32_t ecnThreshold = 0);
+    PortQueue &EnsureQueue(std::size_t index);
+    void ConfigurePortQueue(std::size_t index, uint32_t capacityPackets,
+                            uint32_t capacityBytes, uint32_t ecnThreshold,
+                            uint8_t mgmt, bool ecnProb);
+    void SetQueueSched(uint8_t sched, const std::vector<uint32_t> &weights);
+    std::size_t QueueClassFor(const FramePtr &frame) const;
+    int PickQueue();
     void ScheduleQueueDrain();
     void DrainQueue();
     void Attach(Link *l);

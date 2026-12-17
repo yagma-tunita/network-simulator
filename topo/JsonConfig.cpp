@@ -1569,12 +1569,25 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
             const Port *p = d->portList[i];
             if(!p->queueEnabled)
                 continue;
-            if(!first) out << ",";
-            first = false;
-            out << "{\"port\":" << Quote(kv.first + ":" + std::to_string(i))
-                << ",\"packets\":" << p->queueCapacity
-                << ",\"bytes\":" << p->queueCapacityBytes
-                << ",\"ecn\":" << p->queueEcnThreshold << "}";
+            for(std::size_t qi = 0; qi < p->queues.size(); ++qi)
+            {
+                const Port::PortQueue &pq = p->queues[qi];
+                const char *mgmt = pq.mgmt == Port::QueueRed ? "red"
+                                 : pq.mgmt == Port::QueueWred ? "wred"
+                                 : "tail-drop";
+                if(!first) out << ",";
+                first = false;
+                out << "{\"port\":" << Quote(kv.first + ":" + std::to_string(i))
+                    << ",\"queue\":" << qi
+                    << ",\"packets\":" << pq.capacity
+                    << ",\"bytes\":" << pq.capacityBytes
+                    << ",\"ecn\":" << pq.ecnThreshold
+                    << ",\"mgmt\":" << Quote(mgmt)
+                    << ",\"ecnMode\":" << Quote(pq.ecnProb ? "red-prob" : "threshold")
+                    << ",\"redMin\":" << pq.red.minBytes
+                    << ",\"redMax\":" << pq.red.maxBytes
+                    << ",\"redMaxP\":" << pq.red.maxP << "}";
+            }
         }
     }
     out << "],\n";
@@ -1691,9 +1704,15 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
         {
             QueueSpec qs;
             qs.port = q.S("port");
+            qs.queue = uint32_t(q.N("queue", 0));
             qs.packets = uint32_t(q.N("packets", 0));
             qs.bytes = uint32_t(q.N("bytes", 0));
             qs.ecn = uint32_t(q.N("ecn", 0));
+            qs.mgmt = q.S("mgmt", "tail-drop");
+            qs.ecnMode = q.S("ecnMode", "threshold");
+            qs.redMin = uint32_t(q.N("redMin", 0));
+            qs.redMax = uint32_t(q.N("redMax", 0));
+            qs.redMaxP = q.N("redMaxP", 0.0);
             spec.queues.push_back(std::move(qs));
         }
     }

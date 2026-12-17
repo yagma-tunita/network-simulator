@@ -1,5 +1,6 @@
 #include "ExperimentSpec.hpp"
 #include <map>
+#include <sstream>
 
 void AppendTopologyCommands(const ExperimentSpec &spec,
                             std::vector<std::string> &cmds)
@@ -51,12 +52,27 @@ void AppendTopologyCommands(const ExperimentSpec &spec,
 
     for(const QueueSpec &q : spec.queues)
     {
-        std::string cmd = "port-queue " + q.port + " on " +
-                          std::to_string(q.bytes);
+        std::string cmd = "port-queue " + q.port;
+        if(q.queue != 0)
+            cmd += " prio " + std::to_string(q.queue);
+        cmd += " on " + std::to_string(q.bytes);
         if(q.packets != 0)
             cmd += " " + std::to_string(q.packets);
+        if(q.mgmt != "tail-drop")
+            cmd += " mgmt " + q.mgmt;
         if(q.ecn != 0)
             cmd += " ecn " + std::to_string(q.ecn);
+        if(q.ecnMode != "threshold")
+            cmd += " ecn-mode " + q.ecnMode;
         cmds.push_back(std::move(cmd));
+        if(q.redMax != 0)
+        {
+            std::ostringstream prob;
+            prob << q.redMaxP;
+            cmds.push_back("port-queue " + q.port + " red " +
+                           std::to_string(q.queue) + " " +
+                           std::to_string(q.redMin) + " " +
+                           std::to_string(q.redMax) + " " + prob.str());
+        }
     }
 }

@@ -3626,6 +3626,32 @@ Conventions:
 
 ---
 
+## Phase 228 — Multi-queue ports: SP/WRR scheduling and DSCP/PCP classification (2026-12-17)
+
+- `Port` now owns a vector of `PortQueue` entries (up to 8) instead of a single
+  FIFO; each queue carries its own capacity, ECN threshold/mode, management
+  algorithm, RED/WRED profiles, EWMA average, seeded RNG, counters and delays.
+  `EnsureQueue`/`ConfigurePortQueue` create and configure a queue on demand,
+  seeding each queue RNG from the port MAC and the queue index.
+- Classification: `queueClassByDscp` / `queueClassByPcp` maps (PCP first for
+  tagged frames, then DSCP) select the egress queue, defaulting to queue 0.
+- Scheduling: `queueSched` selects strict priority (highest non-empty queue, the
+  default) or weighted round robin; WRR charges each visit a quantum of
+  weight x 1500 bytes and advances the cursor when the credit runs out.
+- Commands: `port-queue <dev:idx> prio <q> on ...`, `port-sched <dev:idx>
+  sp | wrr <w0> [w1 ...]`, `port-class <dev:idx> <dscp> <q> | pcp <pcp> <q> |
+  clear`; `red`/`wred` now take the queue index instead of requiring 0;
+  `queue-status` prints one header plus a line per queue.
+- JSON `portQueues` entries and `QueueSpec` gained `queue`, `mgmt`, `ecnMode`
+  and the RED profile so the whole port queue configuration round-trips.
+- Tests: `TestQueueSched` (per-queue classification, SP ordering, WRR credit
+  and drain), regenerated `port_queue`/`queue_red`/`queue_wred`/`queue_ecn`
+  `.want` files and new `queue_priority_sp` / `queue_wrr` scenarios.
+- Verified: 2048 unit checks, 231 Windows scenarios, golden state 4/4, golden
+  trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

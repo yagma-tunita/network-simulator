@@ -619,14 +619,14 @@ static void TestPortQueue() {
                     EthernetFrame::kIPv4, std::vector<uint8_t>(20, 0));
     pa->Send(std::make_shared<const EthernetFrame>(f));
   }
-  CHECK(pa->queueDrops == 1);
-  CHECK(pa->queueMaxDepth == 2);
-  CHECK(pa->egressQueue.size() == 2);
+  CHECK(pa->queues[0].drops == 1);
+  CHECK(pa->queues[0].maxDepth == 2);
+  CHECK(pa->queues[0].frames.size() == 2);
   e.RunUntil(Seconds(20));
-  CHECK(pa->egressQueue.empty());
-  CHECK(pa->queueDrops == 1);
-  CHECK(pa->queueDelaySum == 36);
-  CHECK(pa->queueDelayMax == 36);
+  CHECK(pa->queues[0].frames.empty());
+  CHECK(pa->queues[0].drops == 1);
+  CHECK(pa->queues[0].delaySum == 36);
+  CHECK(pa->queues[0].delayMax == 36);
   pa->SetPortQueue(false, 0, 0, 0);
 
   auto makeIpFrame = [&]() {
@@ -637,21 +637,21 @@ static void TestPortQueue() {
         Mac("02:00:00:00:40:02"), Mac("02:00:00:00:40:01"),
         EthernetFrame::kIPv4, ip.ToBytes());
   };
-  uint64_t dropsBefore = pa->queueDrops;
+  uint64_t dropsBefore = pa->queues[0].drops;
   pa->SetPortQueue(true, 10, 100, 0);
   pa->Send(makeIpFrame());
   pa->Send(makeIpFrame());
-  CHECK(pa->queueDrops == dropsBefore + 1);
-  CHECK(pa->queueBytes == 54);
+  CHECK(pa->queues[0].drops == dropsBefore + 1);
+  CHECK(pa->queues[0].bytes == 54);
   pa->SetPortQueue(false, 0, 0, 0);
 
   pa->SetPortQueue(true, 10, 1000, 1);
   pa->Send(makeIpFrame());
   pa->Send(makeIpFrame());
-  CHECK(pa->egressQueue.size() == 2);
-  CHECK(pa->queueEcnMarks == 1);
+  CHECK(pa->queues[0].frames.size() == 2);
+  CHECK(pa->queues[0].ecnMarks == 1);
   IpPacket marked;
-  CHECK(IpPacket::TryFromBytes(pa->egressQueue.back().frame->payload, marked));
+  CHECK(IpPacket::TryFromBytes(pa->queues[0].frames.back().frame->payload, marked));
   CHECK(marked.ecn == 3);
   pa->SetPortQueue(false, 0, 0, 0);
   e.RunUntil(Seconds(30));
@@ -676,12 +676,13 @@ static AqmResult RunAqmBurst(int sends, uint8_t dscp, uint8_t ecn, double avg,
   t.Connect("A", 0, "B", 0, Seconds(1));
   t.SetEngine(&e);
   Port *pa = t.FindPort("A", 0);
-  pa->queueMgmt = mgmt;
-  pa->queueEcnProb = ecnProb;
-  pa->queueRed = red;
-  pa->queueWred = wred;
   pa->SetPortQueue(true, 10000, 0, 0);
-  pa->queueAvgBytes = avg;
+  Port::PortQueue &pq0 = pa->queues[0];
+  pq0.mgmt = mgmt;
+  pq0.ecnProb = ecnProb;
+  pq0.red = red;
+  pq0.wred = wred;
+  pq0.avgBytes = avg;
   for (int i = 0; i < sends; ++i) {
     IpPacket ip(Ipv4("10.41.0.1"), Ipv4("10.41.0.2"), IpPacket::kUdp,
                 std::vector<uint8_t>(20, 0));
@@ -692,9 +693,9 @@ static AqmResult RunAqmBurst(int sends, uint8_t dscp, uint8_t ecn, double avg,
         EthernetFrame::kIPv4, ip.ToBytes()));
   }
   AqmResult r;
-  r.drops = pa->queueDrops;
-  r.marks = pa->queueEcnMarks;
-  r.redDrops = pa->queueRedDrops;
+  r.drops = pa->queues[0].drops;
+  r.marks = pa->queues[0].ecnMarks;
+  r.redDrops = pa->queues[0].redDrops;
   return r;
 }
 
@@ -725,6 +726,54 @@ static void TestQueueAqm() {
   AqmResult wredPass = RunAqmBurst(10, 0, 0, 6000.0, Port::QueueWred, false,
                                    Port::QueueRedProfile{}, wred);
   CHECK(wredPass.drops == 0);
+}
+
+static void TestQueueSched() {
+  Engine e;
+  Topology t;
+  t.AddEndDevice("A");
+  t.AddEndDevice("B");
+  t.AddPort("A", Mac("02:00:00:00:42:01"));
+  t.AddPort("B", Mac("02:00:00:00:42:02"));
+  t.Connect("A", 0, "B", 0, 0);
+  t.SetEngine(&e);
+  Port *pa = t.FindPort("A", 0);
+  pa->ConfigurePortQueue(0, 100, 0, 0, Port::QueueTailDrop, false);
+  pa->ConfigurePortQueue(1, 100, 0, 0, Port::QueueTailDrop, false);
+  pa->queueClassByDscp[46] = 1;
+  pa->queueEnabled = true;
+  auto frame = [](uint8_t dscp) {
+    IpPacket ip(Ipv4("10.42.0.1"), Ipv4("10.42.0.2"), IpPacket::kUdp,
+                std::vector<uint8_t>(20, 0));
+    ip.dscp = dscp;
+    return std::make_shared<const EthernetFrame>(
+        Mac("02:00:00:00:42:02"), Mac("02:00:00:00:42:01"),
+        EthernetFrame::kIPv4, ip.ToBytes());
+  };
+  pa->Send(frame(0));
+  pa->Send(frame(46));
+  CHECK(pa->queues[0].frames.size() == 1);
+  CHECK(pa->queues[1].frames.size() == 1);
+  CHECK(pa->PickQueue() == 1);
+  e.RunUntil(10000);
+  CHECK(pa->queues[0].frames.empty());
+  CHECK(pa->queues[1].frames.empty());
+  pa->SetQueueSched(1, {1, 3});
+  CHECK(pa->queueSched == 1);
+  for (int i = 0; i < 3; ++i) {
+    pa->Send(frame(0));
+    pa->Send(frame(46));
+  }
+  CHECK(pa->PickQueue() == 0);
+  uint64_t credit = pa->wrrCredit;
+  CHECK(credit == 1500);
+  e.RunUntil(100000);
+  CHECK(pa->queues[0].frames.empty());
+  CHECK(pa->queues[1].frames.empty());
+  pa->SetQueueSched(0, {});
+  CHECK(pa->queueSched == 0);
+  pa->queueClassByDscp.clear();
+  CHECK(pa->QueueClassFor(frame(46)) == 0);
 }
 
 static void TestUdpFlow() {
@@ -2779,7 +2828,7 @@ static void TestExperimentSpec() {
   spec.switches.push_back(SwitchSpec{"SW1", 4096, "rstp", true});
   spec.routes.push_back(RouteSpec{"R1", "10.1.0.0/24", "10.0.0.2"});
   spec.routes6.push_back(RouteSpec{"R1", "2001:db8:1::/64", "2001:db8::2"});
-  spec.queues.push_back(QueueSpec{"SW1:0", 5, 1000, 200});
+  spec.queues.push_back(QueueSpec{"SW1:0", 0, 5, 1000, 200});
   std::vector<std::string> cmds;
   AppendTopologyCommands(spec, cmds);
   CHECK(cmds.size() == 13);
@@ -5416,6 +5465,7 @@ TestExperimentSpec();
   TestLinkImpair();
   TestLinkRate();
   TestQueueAqm();
+  TestQueueSched();
   TestDropReasons();
 TestPortQueue();
 TestUdpFlow();

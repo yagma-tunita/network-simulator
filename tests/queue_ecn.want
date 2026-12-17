@@ -1,5 +1,6 @@
 ping reply from 10.72.0.2 seq=1 time=2000000086
-queue A:0 enabled=on capacity=100 capbytes=0 depth=8 max=8 bytes=368 maxbytes=368 ecn=4 ecn-threshold=0 mgmt=red ecn-mode=red-prob avg=70 redmin=0 redmax=50 redmaxp=1 red-drops=0 delay_sum=0 delay_max=0 drops=0
+queue A:0 enabled=on sched=sp nqueues=1
+  q0 capacity=100 capbytes=0 depth=8 max=8 bytes=368 maxbytes=368 ecn=3 ecn-threshold=0 mgmt=red ecn-mode=red-prob avg=70 redmin=0 redmax=50 redmaxp=1 red-drops=0 delay_sum=0 delay_max=0 drops=0
 udp from 10.72.0.1:40000 "one"
 udp from 10.72.0.1:40000 "two"
 udp from 10.72.0.1:40000 "three"
@@ -8,4 +9,5 @@ udp from 10.72.0.1:40000 "five"
 udp from 10.72.0.1:40000 "six"
 udp from 10.72.0.1:40000 "seven"
 udp from 10.72.0.1:40000 "eight"
-queue A:0 enabled=on capacity=100 capbytes=0 depth=0 max=8 bytes=0 maxbytes=368 ecn=4 ecn-threshold=0 mgmt=red ecn-mode=red-prob avg=0 redmin=0 redmax=50 redmaxp=1 red-drops=0 delay_sum=1279 delay_max=321 drops=0
+queue A:0 enabled=on sched=sp nqueues=1
+  q0 capacity=100 capbytes=0 depth=0 max=8 bytes=0 maxbytes=368 ecn=3 ecn-threshold=0 mgmt=red ecn-mode=red-prob avg=0 redmin=0 redmax=50 redmaxp=1 red-drops=0 delay_sum=1279 delay_max=321 drops=0

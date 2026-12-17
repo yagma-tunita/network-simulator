@@ -1777,30 +1777,33 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
     }
     else if (cmd == "port-queue")
     {
+        if (t.size() < 3)
+            throw std::invalid_argument("port-queue <dev:idx> on <bytes> [packets] [mgmt tail-drop|red|wred] [ecn <bytes>] [ecn-mode threshold|red-prob] | prio <q> on ... | red <q> <min> <max> <max-p> | wred <q> <dscp> <min> <max> <max-p> | off");
+        auto ref = ParsePortRef(t[1]);
+        Port *p = topo.FindPort(ref.first, ref.second);
+        if (!p)
+            throw std::invalid_argument("unknown port");
         if (t.size() == 3 && t[2] == "off")
         {
-            auto ref = ParsePortRef(t[1]);
-            Port *p = topo.FindPort(ref.first, ref.second);
-            if (!p)
-                throw std::invalid_argument("unknown port");
             p->SetPortQueue(false, 0, 0, 0);
             return;
         }
-        if (t.size() >= 4 && (t[2] == "red" || t[2] == "wred"))
+        if (t[2] == "red" || t[2] == "wred")
         {
-            auto ref = ParsePortRef(t[1]);
-            Port *p = topo.FindPort(ref.first, ref.second);
-            if (!p)
-                throw std::invalid_argument("unknown port");
-            uint8_t q = uint8_t(std::stoul(t[3]));
-            if (q != 0)
-                throw std::invalid_argument("queue index must be 0");
+            if (t.size() < 5)
+                throw std::invalid_argument(t[2] == "red"
+                    ? "port-queue <dev:idx> red <q> <min-bytes> <max-bytes> <max-p> | clear"
+                    : "port-queue <dev:idx> wred <q> <dscp> <min-bytes> <max-bytes> <max-p> | clear");
+            std::size_t q = std::stoul(t[3]);
+            if (q > 7)
+                throw std::invalid_argument("queue index must be 0..7");
+            Port::PortQueue &pq = p->EnsureQueue(q);
             if (t.size() == 5 && t[4] == "clear")
             {
                 if (t[2] == "red")
-                    p->queueRed = Port::QueueRedProfile{};
+                    pq.red = Port::QueueRedProfile{};
                 else
-                    p->queueWred.clear();
+                    pq.wred.clear();
                 return;
             }
             std::size_t base = (t[2] == "wred") ? 5 : 4;
@@ -1810,7 +1813,12 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                     : "port-queue <dev:idx> wred <q> <dscp> <min-bytes> <max-bytes> <max-p> | clear");
             uint8_t dscp = 0;
             if (t[2] == "wred")
-                dscp = uint8_t(std::stoul(t[4]));
+            {
+                unsigned long d = std::stoul(t[4]);
+                if (d > 63)
+                    throw std::invalid_argument("queue dscp out of range");
+                dscp = uint8_t(d);
+            }
             unsigned long minB = std::stoul(t[base]);
             unsigned long maxB = std::stoul(t[base + 1]);
             double maxP = std::stod(t[base + 2]);
@@ -1823,23 +1831,30 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             prof.maxBytes = uint32_t(maxB);
             prof.maxP = maxP;
             if (t[2] == "red")
-                p->queueRed = prof;
+                pq.red = prof;
             else
-                p->queueWred[dscp] = prof;
+                pq.wred[dscp] = prof;
             return;
         }
-        if (t.size() < 4 || t[2] != "on")
+        std::size_t qidx = 0;
+        std::size_t onPos = 2;
+        if (t[2] == "prio")
+        {
+            if (t.size() < 5)
+                throw std::invalid_argument("port-queue <dev:idx> prio <q> on <bytes> ...");
+            qidx = std::stoul(t[3]);
+            if (qidx > 7)
+                throw std::invalid_argument("queue index must be 0..7");
+            onPos = 4;
+        }
+        if (onPos + 1 >= t.size() || t[onPos] != "on")
             throw std::invalid_argument("port-queue <dev:idx> on <bytes> [packets] [mgmt tail-drop|red|wred] [ecn <bytes>] [ecn-mode threshold|red-prob] | off");
-        auto ref = ParsePortRef(t[1]);
-        Port *p = topo.FindPort(ref.first, ref.second);
-        if (!p)
-            throw std::invalid_argument("unknown port");
-        unsigned long capBytes = std::stoul(t[3]);
+        unsigned long capBytes = std::stoul(t[onPos + 1]);
         unsigned long capPackets = 0;
         unsigned long ecn = 0;
         uint8_t mgmt = Port::QueueTailDrop;
         bool ecnProb = false;
-        for (std::size_t i = 4; i < t.size(); ++i)
+        for (std::size_t i = onPos + 2; i < t.size(); ++i)
         {
             if (t[i] == "mgmt")
             {
@@ -1884,9 +1899,74 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::invalid_argument("queue capacity must be 0..1000000 packets");
         if (ecn > 100000000)
             throw std::invalid_argument("queue ECN threshold must be 0..100000000");
-        p->queueMgmt = mgmt;
-        p->queueEcnProb = ecnProb;
-        p->SetPortQueue(true, uint32_t(capPackets), uint32_t(capBytes), uint32_t(ecn));
+        p->ConfigurePortQueue(qidx, uint32_t(capPackets), uint32_t(capBytes), uint32_t(ecn), mgmt, ecnProb);
+        p->queueEnabled = true;
+    }
+    else if (cmd == "port-sched")
+    {
+        if (t.size() < 3)
+            throw std::invalid_argument("port-sched <dev:idx> sp | wrr <w0> [w1 ...]");
+        auto ref = ParsePortRef(t[1]);
+        Port *p = topo.FindPort(ref.first, ref.second);
+        if (!p)
+            throw std::invalid_argument("unknown port");
+        if (t[2] == "sp")
+        {
+            if (t.size() != 3)
+                throw std::invalid_argument("port-sched <dev:idx> sp");
+            p->SetQueueSched(0, {});
+            return;
+        }
+        if (t[2] == "wrr")
+        {
+            if (t.size() < 4 || t.size() > 11)
+                throw std::invalid_argument("port-sched <dev:idx> wrr <w0> [w1 ...]");
+            std::vector<uint32_t> w;
+            for (std::size_t i = 3; i < t.size(); ++i)
+            {
+                unsigned long v = std::stoul(t[i]);
+                if (v == 0 || v > 1000)
+                    throw std::invalid_argument("wrr weight must be 1..1000");
+                w.push_back(uint32_t(v));
+            }
+            p->SetQueueSched(1, w);
+            return;
+        }
+        throw std::invalid_argument("port-sched <dev:idx> sp | wrr <w0> [w1 ...]");
+    }
+    else if (cmd == "port-class")
+    {
+        if (t.size() < 3)
+            throw std::invalid_argument("port-class <dev:idx> <dscp> <q> | pcp <pcp> <q> | clear");
+        auto ref = ParsePortRef(t[1]);
+        Port *p = topo.FindPort(ref.first, ref.second);
+        if (!p)
+            throw std::invalid_argument("unknown port");
+        if (t[2] == "clear" && t.size() == 3)
+        {
+            p->queueClassByDscp.clear();
+            p->queueClassByPcp.clear();
+            return;
+        }
+        if (t[2] == "pcp" && t.size() == 5)
+        {
+            unsigned long pcp = std::stoul(t[3]);
+            unsigned long q = std::stoul(t[4]);
+            if (pcp > 7 || q > 7)
+                throw std::invalid_argument("pcp and queue must be 0..7");
+            p->queueClassByPcp[uint8_t(pcp)] = uint8_t(q);
+            return;
+        }
+        if (t.size() == 4)
+        {
+            unsigned long dscp = std::stoul(t[2]);
+            unsigned long q = std::stoul(t[3]);
+            if (dscp > 63 || q > 7)
+                throw std::invalid_argument("dscp must be 0..63 and queue 0..7");
+            p->queueClassByDscp[uint8_t(dscp)] = uint8_t(q);
+            return;
+        }
+        throw std::invalid_argument("port-class <dev:idx> <dscp> <q> | pcp <pcp> <q> | clear");
     }
     else if (cmd == "queue-status")
     {
@@ -1896,29 +1976,48 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         Port *p = topo.FindPort(ref.first, ref.second);
         if (!p)
             throw std::invalid_argument("unknown port");
-        const char *mgmtName = p->queueMgmt == Port::QueueRed ? "red"
-                             : p->queueMgmt == Port::QueueWred ? "wred"
-                             : "tail-drop";
         std::cout << "queue " << t[1]
                   << " enabled=" << (p->queueEnabled ? "on" : "off")
-                  << " capacity=" << p->queueCapacity
-                  << " capbytes=" << p->queueCapacityBytes
-                  << " depth=" << p->egressQueue.size()
-                  << " max=" << p->queueMaxDepth
-                  << " bytes=" << p->queueBytes
-                  << " maxbytes=" << p->queueMaxBytes
-                  << " ecn=" << p->queueEcnMarks
-                  << " ecn-threshold=" << p->queueEcnThreshold
-                  << " mgmt=" << mgmtName
-                  << " ecn-mode=" << (p->queueEcnProb ? "red-prob" : "threshold")
-                  << " avg=" << uint64_t(p->queueAvgBytes)
-                  << " redmin=" << p->queueRed.minBytes
-                  << " redmax=" << p->queueRed.maxBytes
-                  << " redmaxp=" << p->queueRed.maxP
-                  << " red-drops=" << p->queueRedDrops
-                  << " delay_sum=" << p->queueDelaySum
-                  << " delay_max=" << p->queueDelayMax
-                  << " drops=" << p->queueDrops << "\n";
+                  << " sched=" << (p->queueSched == 0 ? "sp" : "wrr")
+                  << " nqueues=" << (p->queues.empty() ? std::size_t(1) : p->queues.size());
+        if (!p->queueWeights.empty())
+        {
+            std::cout << " weights=";
+            for (std::size_t i = 0; i < p->queueWeights.size(); ++i)
+            {
+                if (i) std::cout << ",";
+                std::cout << p->queueWeights[i];
+            }
+        }
+        std::cout << "\n";
+        if (p->queues.empty())
+            p->EnsureQueue(0);
+        for (std::size_t i = 0; i < p->queues.size(); ++i)
+        {
+            const Port::PortQueue &pq = p->queues[i];
+            const char *mgmtName = pq.mgmt == Port::QueueRed ? "red"
+                                 : pq.mgmt == Port::QueueWred ? "wred"
+                                 : "tail-drop";
+            std::cout << "  q" << i
+                      << " capacity=" << pq.capacity
+                      << " capbytes=" << pq.capacityBytes
+                      << " depth=" << pq.frames.size()
+                      << " max=" << pq.maxDepth
+                      << " bytes=" << pq.bytes
+                      << " maxbytes=" << pq.maxBytes
+                      << " ecn=" << pq.ecnMarks
+                      << " ecn-threshold=" << pq.ecnThreshold
+                      << " mgmt=" << mgmtName
+                      << " ecn-mode=" << (pq.ecnProb ? "red-prob" : "threshold")
+                      << " avg=" << uint64_t(pq.avgBytes)
+                      << " redmin=" << pq.red.minBytes
+                      << " redmax=" << pq.red.maxBytes
+                      << " redmaxp=" << pq.red.maxP
+                      << " red-drops=" << pq.redDrops
+                      << " delay_sum=" << pq.delaySum
+                      << " delay_max=" << pq.delayMax
+                      << " drops=" << pq.drops << "\n";
+        }
     }
     else if (cmd == "set-link")
     {

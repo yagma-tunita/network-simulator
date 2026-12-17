@@ -88,11 +88,12 @@ namespace
         return prof.maxP * (avgBytes - double(prof.minBytes)) / span;
     }
 
-    uint32_t QueueSeed(const Mac &mac)
+    uint32_t QueueSeed(const Mac &mac, std::size_t index)
     {
         uint32_t h = 2166136261u;
         for(std::size_t i = 0; i < 6; ++i)
             h = (h ^ mac.bytes[i]) * 16777619u;
+        h = (h ^ uint32_t(index)) * 16777619u;
         return h != 0 ? h : 1u;
     }
 }
@@ -131,66 +132,72 @@ void Port::Send(const FramePtr &frame)
 
     if(queueEnabled && owner && owner->scheduler)
     {
+        std::size_t qi = QueueClassFor(frame);
+        if(qi >= queues.size())
+            qi = 0;
+        if(queues.empty())
+            EnsureQueue(0);
+        PortQueue &queue = queues[qi];
         std::size_t bytes = FrameBytes(frame);
-        if((queueCapacity > 0 && egressQueue.size() >= queueCapacity) ||
-           (queueCapacityBytes > 0 && queueBytes + bytes > queueCapacityBytes))
+        if((queue.capacity > 0 && queue.frames.size() >= queue.capacity) ||
+           (queue.capacityBytes > 0 && queue.bytes + bytes > queue.capacityBytes))
         {
-            ++queueDrops;
+            ++queue.drops;
             CountDrop(DropReason::Qos);
             return;
         }
         FramePtr stored = frame;
         bool marked = false;
-        if(queueMgmt != QueueTailDrop)
+        if(queue.mgmt != QueueTailDrop)
         {
-            QueueRedProfile prof = queueRed;
-            if(queueMgmt == QueueWred)
+            QueueRedProfile prof = queue.red;
+            if(queue.mgmt == QueueWred)
             {
-                auto wit = queueWred.find(FrameDscp(frame));
-                if(wit != queueWred.end())
+                auto wit = queue.wred.find(FrameDscp(frame));
+                if(wit != queue.wred.end())
                     prof = wit->second;
             }
-            double p = RedProbability(queueAvgBytes, prof);
+            double p = RedProbability(queue.avgBytes, prof);
             if(p > 0.0)
             {
                 std::uniform_real_distribution<double> dist(0.0, 1.0);
-                if(dist(queueRng) < p)
+                if(dist(queue.rng) < p)
                 {
-                    FramePtr markedFrame = queueEcnProb ? MarkEcn(frame) : frame;
+                    FramePtr markedFrame = queue.ecnProb ? MarkEcn(frame) : frame;
                     if(markedFrame != frame)
                     {
                         stored = markedFrame;
                         marked = true;
-                        ++queueEcnMarks;
+                        ++queue.ecnMarks;
                     }
                     else
                     {
-                        ++queueRedDrops;
-                        ++queueDrops;
+                        ++queue.redDrops;
+                        ++queue.drops;
                         CountDrop(DropReason::Qos);
                         return;
                     }
                 }
             }
         }
-        if(!marked && !queueEcnProb && queueEcnThreshold > 0 &&
-           queueBytes >= queueEcnThreshold)
+        if(!marked && !queue.ecnProb && queue.ecnThreshold > 0 &&
+           queue.bytes >= queue.ecnThreshold)
         {
             FramePtr markedFrame = MarkEcn(frame);
             if(markedFrame != frame)
             {
                 stored = markedFrame;
-                ++queueEcnMarks;
+                ++queue.ecnMarks;
             }
         }
-        queueAvgBytes += (double(queueBytes) - queueAvgBytes) / 16.0;
+        queue.avgBytes += (double(queue.bytes) - queue.avgBytes) / 16.0;
         uint64_t enqueuedAt = owner && owner->clock ? owner->clock->Now() : 0;
-        egressQueue.push_back(QueuedFrame{stored, enqueuedAt});
-        queueBytes += bytes;
-        if(egressQueue.size() > queueMaxDepth)
-            queueMaxDepth = egressQueue.size();
-        if(queueBytes > queueMaxBytes)
-            queueMaxBytes = queueBytes;
+        queue.frames.push_back(QueuedFrame{stored, enqueuedAt});
+        queue.bytes += bytes;
+        if(queue.frames.size() > queue.maxDepth)
+            queue.maxDepth = queue.frames.size();
+        if(queue.bytes > queue.maxBytes)
+            queue.maxBytes = queue.bytes;
         ScheduleQueueDrain();
         return;
     }
@@ -419,22 +426,105 @@ bool Port::HandleIpv6Fragment(FramePtr &frame, const Ipv6Packet &pkt)
     return true;
 }
 
+Port::PortQueue &Port::EnsureQueue(std::size_t index)
+{
+    std::size_t old = queues.size();
+    if(old <= index)
+        queues.resize(index + 1);
+    for(std::size_t i = old; i < queues.size(); ++i)
+        queues[i].rng.seed(QueueSeed(mac, i));
+    return queues[index];
+}
+
+void Port::ConfigurePortQueue(std::size_t index, uint32_t capacityPackets,
+                              uint32_t capacityBytes, uint32_t ecnThreshold,
+                              uint8_t mgmt, bool ecnProb)
+{
+    PortQueue &q = EnsureQueue(index);
+    q.capacity = capacityPackets;
+    q.capacityBytes = capacityBytes;
+    q.ecnThreshold = ecnThreshold;
+    q.mgmt = mgmt;
+    q.ecnProb = ecnProb;
+}
+
+void Port::SetQueueSched(uint8_t sched, const std::vector<uint32_t> &weights)
+{
+    queueSched = sched;
+    queueWeights = weights;
+    wrrCursor = 0;
+    wrrCredit = 0;
+}
+
+std::size_t Port::QueueClassFor(const FramePtr &frame) const
+{
+    if(!queueClassByPcp.empty() && frame->hasVlanTag)
+    {
+        auto it = queueClassByPcp.find(frame->vlanPcp);
+        if(it != queueClassByPcp.end())
+            return it->second;
+    }
+    if(!queueClassByDscp.empty())
+    {
+        auto it = queueClassByDscp.find(FrameDscp(frame));
+        if(it != queueClassByDscp.end())
+            return it->second;
+    }
+    return 0;
+}
+
+int Port::PickQueue()
+{
+    if(queues.empty())
+        return -1;
+    if(queueSched == 0)
+    {
+        for(std::size_t i = queues.size(); i > 0; --i)
+            if(!queues[i - 1].frames.empty())
+                return int(i - 1);
+        return -1;
+    }
+    std::size_t n = queues.size();
+    for(std::size_t tries = 0; tries <= n * 2; ++tries)
+    {
+        std::size_t q = std::size_t(wrrCursor) % n;
+        if(!queues[q].frames.empty())
+        {
+            if(wrrCredit <= 0)
+            {
+                uint32_t w = q < queueWeights.size() ? queueWeights[q] : 1;
+                if(w == 0)
+                    w = 1;
+                wrrCredit = (long long)w * 1500;
+            }
+            return int(q);
+        }
+        wrrCredit = 0;
+        wrrCursor = uint8_t((q + 1) % n);
+    }
+    return -1;
+}
+
 void Port::SetPortQueue(bool on, uint32_t capacityPackets,
                         uint32_t capacityBytes, uint32_t ecnThreshold)
 {
+    PortQueue &q = EnsureQueue(0);
+    q.capacity = capacityPackets;
+    q.capacityBytes = capacityBytes;
+    q.ecnThreshold = ecnThreshold;
+    q.avgBytes = 0.0;
     queueEnabled = on;
-    queueCapacity = capacityPackets;
-    queueCapacityBytes = capacityBytes;
-    queueEcnThreshold = ecnThreshold;
-    queueAvgBytes = 0.0;
-    queueRng.seed(QueueSeed(mac));
-    if(!on && !egressQueue.empty() && link)
+    if(!on && link)
     {
-        std::deque<QueuedFrame> pending = std::move(egressQueue);
-        egressQueue.clear();
-        queueBytes = 0;
-        for(const QueuedFrame &q : pending)
-            link->Transmit(this, q.frame);
+        for(PortQueue &pq : queues)
+        {
+            std::deque<QueuedFrame> pending = std::move(pq.frames);
+            pq.frames.clear();
+            pq.bytes = 0;
+            pq.avgBytes = 0.0;
+            for(const QueuedFrame &f : pending)
+                link->Transmit(this, f.frame);
+        }
     }
 }
 
@@ -454,8 +544,11 @@ void Port::DrainQueue()
     queueDrainPending = false;
     if(!link)
         return;
-    while(!egressQueue.empty())
+    while(true)
     {
+        int picked = PickQueue();
+        if(picked < 0)
+            break;
         uint64_t now = owner && owner->clock ? owner->clock->Now() : 0;
         uint64_t freeAt = link->FreeAt(this);
         if(freeAt > now)
@@ -463,17 +556,28 @@ void Port::DrainQueue()
             ScheduleQueueDrain();
             return;
         }
-        QueuedFrame item = egressQueue.front();
-        egressQueue.pop_front();
+        PortQueue &pq = queues[std::size_t(picked)];
+        QueuedFrame item = pq.frames.front();
+        pq.frames.pop_front();
         std::size_t bytes = FrameBytes(item.frame);
-        queueBytes = queueBytes >= bytes ? queueBytes - bytes : 0;
+        pq.bytes = pq.bytes >= bytes ? pq.bytes - bytes : 0;
         uint64_t delay = now >= item.enqueuedAt ? now - item.enqueuedAt : 0;
-        queueDelaySum += delay;
-        if(delay > queueDelayMax)
-            queueDelayMax = delay;
+        pq.delaySum += delay;
+        if(delay > pq.delayMax)
+            pq.delayMax = delay;
         link->Transmit(this, item.frame);
+        if(queueSched != 0)
+        {
+            wrrCredit -= (long long)bytes;
+            if(wrrCredit <= 0)
+            {
+                wrrCredit = 0;
+                wrrCursor = uint8_t((std::size_t(picked) + 1) % queues.size());
+            }
+        }
     }
-    queueAvgBytes = 0.0;
+    for(PortQueue &pq : queues)
+        pq.avgBytes = 0.0;
 }
 
 void Port::SetIp(Ipv4 newip, uint8_t prefix)

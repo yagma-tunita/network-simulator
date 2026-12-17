@@ -1,0 +1,8 @@
+ping reply from 10.73.0.2 seq=1 time=2000008640
+queue A:0 enabled=on sched=sp nqueues=2
+  q0 capacity=100 capbytes=0 depth=2 max=2 bytes=92 maxbytes=92 ecn=0 ecn-threshold=0 mgmt=tail-drop ecn-mode=threshold avg=2 redmin=0 redmax=0 redmaxp=0 red-drops=0 delay_sum=0 delay_max=0 drops=0
+  q1 capacity=100 capbytes=0 depth=2 max=2 bytes=94 maxbytes=94 ecn=0 ecn-threshold=0 mgmt=tail-drop ecn-mode=threshold avg=2 redmin=0 redmax=0 redmaxp=0 red-drops=0 delay_sum=0 delay_max=0 drops=0
+udp from 10.73.0.1:40000 "high1" dscp=46
+udp from 10.73.0.1:40000 "high2" dscp=46
+udp from 10.73.0.1:40000 "low1"
+udp from 10.73.0.1:40000 "low2"

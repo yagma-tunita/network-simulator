@@ -52,9 +52,15 @@ struct RouteSpec
 struct QueueSpec
 {
     std::string port;
+    uint32_t queue = 0;
     uint32_t packets = 0;
     uint32_t bytes = 0;
     uint32_t ecn = 0;
+    std::string mgmt = "tail-drop";
+    std::string ecnMode = "threshold";
+    uint32_t redMin = 0;
+    uint32_t redMax = 0;
+    double redMaxP = 0.0;
 };
 
 struct ExperimentSpec
