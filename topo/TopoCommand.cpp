@@ -8,6 +8,9 @@
 #include "../device/Port.hpp"
 #include "../link/Link.hpp"
 #include "../engine/Clock.hpp"
+#include "../engine/Engine.hpp"
+#include "../engine/Event.hpp"
+#include "../engine/Scheduler.hpp"
 #include "../core/Ipv4.hpp"
 #include "../core/Ipv4Subnet.hpp"
 #include "../core/Ipv6.hpp"
@@ -27,6 +30,7 @@
 #include <vector>
 #include <map>
 #include <cctype>
+#include <functional>
 
 std::vector<std::string> Tokenize(const std::string &line)
 {
@@ -40,6 +44,18 @@ std::vector<std::string> Tokenize(const std::string &line)
 
 namespace
 {
+    struct FaultAtEvent : Event
+    {
+        std::function<void()> fn;
+        explicit FaultAtEvent(std::function<void()> f) : fn(std::move(f)) {}
+        void Execute(Engine &) override
+        {
+            if(fn)
+                fn();
+        }
+        const char *Name() const override { return "fault-at"; }
+    };
+
     const char *DeviceKind(const Device *d)
     {
         if(dynamic_cast<const Router *>(d)) return "router";
@@ -2018,6 +2034,147 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
                       << " delay_max=" << pq.delayMax
                       << " drops=" << pq.drops << "\n";
         }
+    }
+    else if (cmd == "set-port")
+    {
+        if (t.size() < 3)
+            throw std::invalid_argument("set-port <dev:idx> down|up | mtbf <seconds> [mttr <seconds>]");
+        auto ref = ParsePortRef(t[1]);
+        Port *p = topo.FindPort(ref.first, ref.second);
+        if (!p)
+            throw std::invalid_argument("unknown port");
+        if (t[2] == "down" || t[2] == "up")
+        {
+            if (t.size() != 3)
+                throw std::invalid_argument("set-port <dev:idx> down|up");
+            bool down = t[2] == "down";
+            p->SetPortDown(down);
+            if (down)
+                ++p->faultInjected;
+            return;
+        }
+        if (t[2] == "mtbf")
+        {
+            if (t.size() != 4 && t.size() != 6)
+                throw std::invalid_argument("set-port <dev:idx> mtbf <seconds> [mttr <seconds>]");
+            double mtbf = std::stod(t[3]);
+            if (mtbf < 0.0 || mtbf > 1e9)
+                throw std::invalid_argument("mtbf must be 0..1e9 seconds");
+            uint64_t mttr = 0;
+            if (t.size() == 6)
+            {
+                if (t[4] != "mttr")
+                    throw std::invalid_argument("set-port <dev:idx> mtbf <seconds> [mttr <seconds>]");
+                double m = std::stod(t[5]);
+                if (m < 0.0 || m > 1e9)
+                    throw std::invalid_argument("mttr must be 0..1e9 seconds");
+                mttr = Seconds(uint64_t(m));
+            }
+            p->StartMtbf(mtbf, mttr);
+            return;
+        }
+        throw std::invalid_argument("set-port <dev:idx> down|up | mtbf <seconds> [mttr <seconds>]");
+    }
+    else if (cmd == "set-device")
+    {
+        if (t.size() != 3 || (t[2] != "down" && t[2] != "up"))
+            throw std::invalid_argument("set-device <name> down|up");
+        Device *d = topo.FindDevice(t[1]);
+        if (!d)
+            throw std::invalid_argument("unknown device");
+        bool down = t[2] == "down";
+        for (Port *p : d->portList)
+        {
+            p->SetDeviceDown(down);
+            if (down)
+                ++p->faultInjected;
+        }
+    }
+    else if (cmd == "fault")
+    {
+        if (t.size() == 2 && t[1] == "list")
+        {
+            if (topo.faults.empty())
+            {
+                std::cout << "no faults\n";
+                return;
+            }
+            for (const Topology::FaultSpec &f : topo.faults)
+                std::cout << "fault at=" << f.at << " target=" << f.target
+                          << " action=" << f.action << "\n";
+            return;
+        }
+        if (t.size() == 2 && t[1] == "clear")
+        {
+            for (Topology::FaultSpec &f : topo.faults)
+                if (f.event)
+                    f.event->cancelled = true;
+            topo.faults.clear();
+            return;
+        }
+        if (t.size() != 5 || t[1] != "at" || (t[4] != "down" && t[4] != "up"))
+            throw std::invalid_argument("fault at <time> <dev:idx|device> down|up | list | clear");
+        uint64_t delay = 0;
+        if (!ParseSecondsOrSuffixed(t[2], delay))
+            throw std::invalid_argument("fault at <time> ...");
+        if (!topo.engine)
+            throw std::invalid_argument("fault injection needs an engine");
+        bool down = t[4] == "down";
+        std::function<void()> fn;
+        if (t[3].find(':') != std::string::npos)
+        {
+            auto r = ParsePortRef(t[3]);
+            Port *p = topo.FindPort(r.first, r.second);
+            if (!p)
+                throw std::invalid_argument("unknown port");
+            fn = [p, down]() {
+                p->SetPortDown(down);
+                if (down) ++p->faultInjected;
+            };
+        }
+        else
+        {
+            Device *d = topo.FindDevice(t[3]);
+            if (!d)
+                throw std::invalid_argument("unknown device");
+            fn = [d, down]() {
+                for (Port *p : d->portList)
+                {
+                    p->SetDeviceDown(down);
+                    if (down) ++p->faultInjected;
+                }
+            };
+        }
+        Topology::FaultSpec spec;
+        spec.at = topo.engine->Now() + delay;
+        spec.target = t[3];
+        spec.action = t[4];
+        auto ev = std::make_unique<FaultAtEvent>(std::move(fn));
+        spec.event = ev.get();
+        topo.engine->ScheduleAt(spec.at, std::move(ev));
+        topo.faults.push_back(spec);
+    }
+    else if (cmd == "fault-stats")
+    {
+        if (t.size() != 2)
+            throw std::invalid_argument("fault-stats <device>");
+        Device *d = topo.FindDevice(t[1]);
+        if (!d)
+            throw std::invalid_argument("unknown device");
+        uint64_t injected = 0, random = 0, recovered = 0, down = 0;
+        for (Port *p : d->portList)
+        {
+            injected += p->faultInjected;
+            random += p->faultRandom;
+            recovered += p->faultRecovered;
+            if (p->portDown || p->deviceDown)
+                ++down;
+        }
+        std::cout << "faults " << t[1]
+                  << " injected=" << injected
+                  << " random=" << random
+                  << " recovered=" << recovered
+                  << " down=" << down << "\n";
     }
     else if (cmd == "switch-delay")
     {

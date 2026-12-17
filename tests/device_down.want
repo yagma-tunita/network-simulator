@@ -1,0 +1,5 @@
+ping reply from 10.49.0.2 seq=1 time=86
+ping timeout from 10.49.0.2 seq=2
+faults A injected=1 random=0 recovered=0 down=1
+ping reply from 10.49.0.2 seq=3 time=86
+faults A injected=1 random=0 recovered=0 down=0

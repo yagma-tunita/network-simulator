@@ -1,0 +1,15 @@
+add-device A end
+add-device B end
+add-port A 02:00:00:00:49:01 10.49.0.1/24
+add-port B 02:00:00:00:49:02 10.49.0.2/24
+connect A:0 B:0 0
+ping A 10.49.0.2
+run 5
+set-device A down
+ping A 10.49.0.2
+run 60
+fault-stats A
+set-device A up
+ping A 10.49.0.2
+run 5
+fault-stats A

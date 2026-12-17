@@ -11,6 +11,7 @@
 #include <memory>
 #include <utility>
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -20,6 +21,24 @@ namespace
         explicit PortQueueEvent(Port *p) : port(p) {}
         void Execute(Engine &) override { port->DrainQueue(); }
         const char *Name() const override { return "port-queue"; }
+    };
+
+    struct FaultFailEvent : Event
+    {
+        Port *port;
+        uint64_t gen;
+        FaultFailEvent(Port *p, uint64_t g) : port(p), gen(g) {}
+        void Execute(Engine &) override { port->OnFaultFail(gen); }
+        const char *Name() const override { return "port-fault"; }
+    };
+
+    struct FaultRecoverEvent : Event
+    {
+        Port *port;
+        uint64_t gen;
+        FaultRecoverEvent(Port *p, uint64_t g) : port(p), gen(g) {}
+        void Execute(Engine &) override { port->OnFaultRecover(gen); }
+        const char *Name() const override { return "port-recover"; }
     };
 
     std::size_t FrameBytes(const FramePtr &frame)
@@ -121,12 +140,24 @@ const char *DropReasonName(DropReason reason)
         case DropReason::BpduGuard: return "bpdu-guard";
         case DropReason::DhcpSnooping: return "dhcp-snooping";
         case DropReason::Qos: return "qos";
+        case DropReason::PortDown: return "port-down";
+        case DropReason::DeviceDown: return "device-down";
         default: return "none";
     }
 }
 
 void Port::Send(const FramePtr &frame)
 {
+    if(portDown)
+    {
+        CountDrop(DropReason::PortDown);
+        return;
+    }
+    if(deviceDown)
+    {
+        CountDrop(DropReason::DeviceDown);
+        return;
+    }
     if(!link)
         return;
 
@@ -240,6 +271,16 @@ void Port::Send(const FramePtr &frame)
 void Port::Receive(FramePtr frame)
 {
     ++rx;
+    if(portDown)
+    {
+        CountDrop(DropReason::PortDown);
+        return;
+    }
+    if(deviceDown)
+    {
+        CountDrop(DropReason::DeviceDown);
+        return;
+    }
     if(!owner) return;
 
     if(frame->type == EthernetFrame::kIPv4)
@@ -578,6 +619,78 @@ void Port::DrainQueue()
     }
     for(PortQueue &pq : queues)
         pq.avgBytes = 0.0;
+}
+
+void Port::SetPortDown(bool down)
+{
+    if(portDown == down)
+        return;
+    portDown = down;
+    if(!owner)
+        return;
+    if(down)
+        owner->OnLinkDown(this);
+    else
+        owner->OnLinkUp(this);
+}
+
+void Port::SetDeviceDown(bool down)
+{
+    if(deviceDown == down)
+        return;
+    deviceDown = down;
+    if(!owner)
+        return;
+    if(down)
+        owner->OnLinkDown(this);
+    else
+        owner->OnLinkUp(this);
+}
+
+void Port::StartMtbf(double mtbfSec, uint64_t mttr)
+{
+    mtbfSeconds = mtbfSec;
+    mttrTicks = mttr;
+    ++faultGen;
+    if(mtbfSec <= 0.0 || !owner || !owner->scheduler)
+        return;
+    std::uniform_real_distribution<double> u(0.0, 1.0);
+    double draw = u(faultRng);
+    double secs = -mtbfSec * std::log(1.0 - draw);
+    uint64_t ticks = uint64_t(secs * double(kSecond));
+    if(ticks < 1)
+        ticks = 1;
+    owner->scheduler->ScheduleAfter(ticks,
+        std::make_unique<FaultFailEvent>(this, faultGen));
+}
+
+void Port::OnFaultFail(uint64_t gen)
+{
+    if(gen != faultGen || mtbfSeconds <= 0.0)
+        return;
+    ++faultRandom;
+    SetPortDown(true);
+    if(mttrTicks > 0 && owner && owner->scheduler)
+        owner->scheduler->ScheduleAfter(mttrTicks,
+            std::make_unique<FaultRecoverEvent>(this, gen));
+}
+
+void Port::OnFaultRecover(uint64_t gen)
+{
+    if(gen != faultGen)
+        return;
+    ++faultRecovered;
+    SetPortDown(false);
+    if(!owner || !owner->scheduler || mtbfSeconds <= 0.0)
+        return;
+    std::uniform_real_distribution<double> u(0.0, 1.0);
+    double draw = u(faultRng);
+    double secs = -mtbfSeconds * std::log(1.0 - draw);
+    uint64_t ticks = uint64_t(secs * double(kSecond));
+    if(ticks < 1)
+        ticks = 1;
+    owner->scheduler->ScheduleAfter(ticks,
+        std::make_unique<FaultFailEvent>(this, gen));
 }
 
 void Port::SetIp(Ipv4 newip, uint8_t prefix)

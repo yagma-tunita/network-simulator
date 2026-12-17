@@ -776,6 +776,55 @@ static void TestQueueSched() {
   CHECK(pa->QueueClassFor(frame(46)) == 0);
 }
 
+static void TestFaultModel() {
+  Engine e;
+  Topology t;
+  t.AddEndDevice("A");
+  t.AddEndDevice("B");
+  t.AddPort("A", Mac("02:00:00:00:45:01"), Ipv4("10.45.0.1"), 24);
+  t.AddPort("B", Mac("02:00:00:00:45:02"), Ipv4("10.45.0.2"), 24);
+  t.Connect("A", 0, "B", 0, 0);
+  t.SetEngine(&e);
+  Port *pa = t.FindPort("A", 0);
+  EndDevice *a = dynamic_cast<EndDevice *>(t.FindDevice("A"));
+  CHECK(pa != nullptr && a != nullptr);
+  std::string first = Capture([&]() {
+    a->SendPing(Ipv4("10.45.0.2"));
+    e.RunUntil(e.Now() + Seconds(5));
+  });
+  CHECK(first.find("ping reply") != std::string::npos);
+  pa->SetPortDown(true);
+  CHECK(pa->portDown);
+  std::string down = Capture([&]() {
+    a->SendPing(Ipv4("10.45.0.2"));
+    e.RunUntil(e.Now() + Seconds(60));
+  });
+  CHECK(down.find("ping timeout") != std::string::npos);
+  CHECK(pa->dropByReason[static_cast<std::size_t>(DropReason::PortDown)] > 0);
+  pa->SetPortDown(false);
+  std::string up = Capture([&]() {
+    a->SendPing(Ipv4("10.45.0.2"));
+    e.RunUntil(e.Now() + Seconds(5));
+  });
+  CHECK(up.find("ping reply") != std::string::npos);
+  pa->SetDeviceDown(true);
+  CHECK(pa->deviceDown);
+  std::string devDown = Capture([&]() {
+    a->SendPing(Ipv4("10.45.0.2"));
+    e.RunUntil(e.Now() + Seconds(60));
+  });
+  CHECK(devDown.find("ping timeout") != std::string::npos);
+  CHECK(pa->dropByReason[static_cast<std::size_t>(DropReason::DeviceDown)] > 0);
+  pa->SetDeviceDown(false);
+  pa->StartMtbf(1.0, Seconds(1));
+  e.RunUntil(e.Now() + Seconds(30));
+  CHECK(pa->faultRandom > 0);
+  CHECK(pa->faultRecovered > 0);
+  pa->StartMtbf(0.0, 0);
+  e.RunUntil(e.Now() + Seconds(2));
+  pa->SetPortDown(false);
+}
+
 static uint64_t ExtractPingTime(const std::string &out) {
   std::size_t pos = out.find("time=");
   if (pos == std::string::npos)
@@ -5518,6 +5567,7 @@ TestExperimentSpec();
   TestQueueAqm();
   TestQueueSched();
   TestSwitchFabric();
+  TestFaultModel();
   TestDropReasons();
 TestPortQueue();
 TestUdpFlow();

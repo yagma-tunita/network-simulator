@@ -107,6 +107,8 @@ enum class DropReason : uint8_t
     BpduGuard,
     DhcpSnooping,
     Qos,
+    PortDown,
+    DeviceDown,
     Count
 };
 
@@ -228,6 +230,16 @@ struct Port
     Mac lacpPartnerSystem;
     uint8_t lacpPartnerState = 0;
 
+    bool portDown = false;
+    bool deviceDown = false;
+    double mtbfSeconds = 0.0;
+    uint64_t mttrTicks = 0;
+    std::mt19937 faultRng{ 0x1234abcdu };
+    uint64_t faultGen = 0;
+    uint64_t faultInjected = 0;
+    uint64_t faultRandom = 0;
+    uint64_t faultRecovered = 0;
+
     void CountDrop(DropReason reason)
     {
         ++drop;
@@ -245,6 +257,11 @@ struct Port
     bool HandleIpv6Fragment(FramePtr &frame, const Ipv6Packet &pkt);
 
     void SetIp(Ipv4 newip, uint8_t prefix);
+    void SetPortDown(bool down);
+    void SetDeviceDown(bool down);
+    void StartMtbf(double mtbfSec, uint64_t mttrTicks);
+    void OnFaultFail(uint64_t gen);
+    void OnFaultRecover(uint64_t gen);
     void SetPortQueue(bool on, uint32_t capacityPackets = 0,
                       uint32_t capacityBytes = 0, uint32_t ecnThreshold = 0);
     PortQueue &EnsureQueue(std::size_t index);

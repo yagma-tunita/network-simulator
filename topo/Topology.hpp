@@ -19,6 +19,7 @@ struct Link;
 struct EndDevice;
 struct Switch;
 struct Router;
+struct Event;
 
 struct Topology
 {
@@ -27,10 +28,19 @@ struct Topology
     static constexpr std::size_t kMaxLinks = 65536;
     static constexpr std::size_t kMaxPortsPerDevice = 1024;
 
+    struct FaultSpec
+    {
+        uint64_t at = 0;
+        std::string target;
+        std::string action;
+        Event *event = nullptr;
+    };
+
     Engine *engine = nullptr;
     std::map<std::string, std::unique_ptr<Device>> devices;
     std::vector<std::unique_ptr<Port>> ports;
     std::vector<std::unique_ptr<Link>> links;
+    std::vector<FaultSpec> faults;
 
     Topology();
     ~Topology();

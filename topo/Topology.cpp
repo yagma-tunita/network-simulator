@@ -52,6 +52,7 @@ void Topology::Clear()
     links.clear();
     ports.clear();
     devices.clear();
+    faults.clear();
 }
 
 namespace

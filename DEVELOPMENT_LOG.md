@@ -3675,6 +3675,31 @@ Conventions:
 
 ---
 
+## Phase 230 — Hardware fault model (2026-12-17)
+
+- `Port` gained hard-failure state (`portDown`, `deviceDown`); a failed port
+  drops every frame it tries to send or receive under the new
+  `DropReason::PortDown` / `DropReason::DeviceDown` counters and notifies its
+  owner through the existing `OnLinkDown`/`OnLinkUp` hooks so STP, LACP and
+  the MAC table react the same way they do for a link flap.
+- Commands: `set-port <dev:idx> down|up`, `set-device <name> down|up`,
+  `fault at <time> <dev:idx|device> down|up` (a `fault-at` event scheduled on
+  the engine clock; the time accepts duration suffixes), `fault list`,
+  `fault clear` (cancels the scheduled events), and `fault-stats <device>`.
+- Probabilistic failure: `set-port <dev:idx> mtbf <seconds> [mttr <seconds>]`
+  samples an exponential inter-arrival time from a per-port fixed-seed RNG,
+  takes the port down, and (with MTTR) brings it back and resamples; `mtbf 0`
+  stops the timer. Counters `faultInjected` / `faultRandom` / `faultRecovered`
+  are reported by `fault-stats`.
+- `Topology` keeps the scheduled `faults` list (cleared with the scene).
+- Tests: `TestFaultModel` (port down/up, device down/up, drop reasons, MTBF
+  failure and recovery) plus the `port_down`, `device_down`, `fault_at` and
+  `mtbf_failover` scenarios.
+- Verified: 2078 unit checks, 237 Windows scenarios, golden state 4/4, golden
+  trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

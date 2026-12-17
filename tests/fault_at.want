@@ -1,0 +1,6 @@
+ping reply from 10.47.0.2 seq=1 time=86
+fault at=10000000172 target=A:0 action=down
+fault at=20000000172 target=A:0 action=up
+ping timeout from 10.47.0.2 seq=2
+ping reply from 10.47.0.2 seq=3 time=86
+faults A injected=1 random=0 recovered=0 down=0

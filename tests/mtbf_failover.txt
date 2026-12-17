@@ -1,0 +1,8 @@
+add-device A end
+add-device B end
+add-port A 02:00:00:00:48:01 10.48.0.1/24
+add-port B 02:00:00:00:48:02 10.48.0.2/24
+connect A:0 B:0 0
+set-port A:0 mtbf 5 mttr 1
+run 100
+fault-stats A
