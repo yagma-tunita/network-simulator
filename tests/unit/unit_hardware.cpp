@@ -594,6 +594,46 @@ static void TestGentleRedAndSharedBuffer() {
   CHECK(bad.find("not a switch") != std::string::npos);
 }
 
+static void TestLinkBer() {
+  Engine e;
+  Topology t;
+  t.AddEndDevice("A");
+  t.AddEndDevice("B");
+  t.AddPort("A", Mac("02:00:00:00:4b:01"), Ipv4("10.52.0.1"), 24);
+  t.AddPort("B", Mac("02:00:00:00:4b:02"), Ipv4("10.52.0.2"), 24);
+  t.Connect("A", 0, "B", 0, 0);
+  t.SetEngine(&e);
+  Port *pa = t.FindPort("A", 0);
+  EndDevice *a = dynamic_cast<EndDevice *>(t.FindDevice("A"));
+  CHECK(pa != nullptr && a != nullptr && pa->link != nullptr);
+  Capture([&]() {
+    a->SendPing(Ipv4("10.52.0.2"));
+    e.RunUntil(e.Now() + Seconds(5));
+  });
+  const uint64_t beforeFcs =
+      pa->counters.dropByReason[static_cast<std::size_t>(DropReason::Fcs)];
+  ExecuteCommand(t, Tokenize("set-link A:0 ber 0.005"));
+  CHECK(pa->link->ber > 0.0);
+  Capture([&]() {
+    for (int i = 0; i < 20; ++i)
+      a->SendUdp(Ipv4("10.52.0.2"), 5000, "ber");
+    e.RunUntil(e.Now() + Seconds(5));
+  });
+  CHECK(pa->counters.dropByReason[static_cast<std::size_t>(DropReason::Fcs)] >
+        beforeFcs);
+  CHECK(pa->link->drops[0] > 0);
+  CHECK(std::string(DropReasonName(DropReason::Fcs)) == "fcs");
+  ExecuteCommand(t, Tokenize("set-link A:0 clear"));
+  CHECK(pa->link->ber == 0.0);
+  std::string bad = "";
+  try {
+    ExecuteCommand(t, Tokenize("set-link A:0 ber 0.5"));
+  } catch (const std::exception &ex) {
+    bad = ex.what();
+  }
+  CHECK(bad.find("ber") != std::string::npos);
+}
+
 void RunHardwareTests()
 {
   TestStpBpdu();
@@ -609,5 +649,6 @@ void RunHardwareTests()
   TestFaultRepeat();
   TestLinkMetrics();
   TestGentleRedAndSharedBuffer();
+  TestLinkBer();
   TestPortQueue();
 }

@@ -3917,6 +3917,21 @@ Conventions:
 
 ---
 
+## Phase 241 — Physical layer: per-link BER and FCS drops (2026-12-17)
+
+- `set-link <dev:idx> ber <rate>` (0..1e-2, 0 = clean) sets a per-link bit
+  error rate; `Link::Transmit` draws one uniform sample per frame with
+  `P(error) = 1 - (1-ber)^bits` from the link's deterministic RNG, and drops
+  the frame into the new `DropReason::Fcs` (name `fcs`), counting it in
+  `link->drops` and `drop-stats`. `set-link … clear` resets the BER with the
+  other impairments.
+- New unit test `TestLinkBer` (7 checks) drives traffic over a 5e-3 BER link,
+  checks `dropByReason[Fcs]`/`link->drops`, and verifies the range check.
+- Verified: 2130 unit checks, 227 Windows scenarios, golden state 4/4, golden
+  trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.
