@@ -178,6 +178,7 @@ Port *Topology::AddPort(const std::string &device, const Mac &mac)
     Port *p = up.get();
     p->mac = mac;
     p->owner = dev;
+    p->nicRateBps = dev->EgressRateLimit();
     ports.push_back(std::move(up));
     dev->AddPort(p);
     return p;
@@ -194,6 +195,7 @@ Port *Topology::AddPort(const std::string &device, const Mac &mac,
 
     auto up = std::make_unique<Port>(mac, dev, ip, prefix, nullptr);
     Port *p = up.get();
+    p->nicRateBps = dev->EgressRateLimit();
     ports.push_back(std::move(up));
     dev->AddPort(p);
     return p;

@@ -1667,21 +1667,25 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         {
             const Port *p = d->portList[i];
             const std::string ref = kv.first + ":" + std::to_string(i);
-            for(const auto &c : p->queueClassByDscp)
+            for(std::size_t v = 0; v < p->queueClass.dscp.size(); ++v)
             {
+                if(p->queueClass.dscp[v] < 0)
+                    continue;
                 if(!first) out << ",";
                 first = false;
                 out << "{\"port\":" << Quote(ref)
-                    << ",\"kind\":\"dscp\",\"value\":" << int(c.first)
-                    << ",\"queue\":" << int(c.second) << "}";
+                    << ",\"kind\":\"dscp\",\"value\":" << v
+                    << ",\"queue\":" << int(p->queueClass.dscp[v]) << "}";
             }
-            for(const auto &c : p->queueClassByPcp)
+            for(std::size_t v = 0; v < p->queueClass.pcp.size(); ++v)
             {
+                if(p->queueClass.pcp[v] < 0)
+                    continue;
                 if(!first) out << ",";
                 first = false;
                 out << "{\"port\":" << Quote(ref)
-                    << ",\"kind\":\"pcp\",\"value\":" << int(c.first)
-                    << ",\"queue\":" << int(c.second) << "}";
+                    << ",\"kind\":\"pcp\",\"value\":" << v
+                    << ",\"queue\":" << int(p->queueClass.pcp[v]) << "}";
             }
         }
     }

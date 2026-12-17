@@ -740,7 +740,7 @@ static void TestQueueSched() {
   Port *pa = t.FindPort("A", 0);
   pa->ConfigurePortQueue(0, 100, 0, 0, Port::QueueTailDrop, false);
   pa->ConfigurePortQueue(1, 100, 0, 0, Port::QueueTailDrop, false);
-  pa->queueClassByDscp[46] = 1;
+  pa->queueClass.Set(46, 1);
   pa->queueEnabled = true;
   auto frame = [](uint8_t dscp) {
     IpPacket ip(Ipv4("10.42.0.1"), Ipv4("10.42.0.2"), IpPacket::kUdp,
@@ -772,8 +772,17 @@ static void TestQueueSched() {
   CHECK(pa->queues[1].frames.empty());
   pa->SetQueueSched(0, {});
   CHECK(pa->queueSched == 0);
-  pa->queueClassByDscp.clear();
-  CHECK(pa->QueueClassFor(frame(46)) == 0);
+  pa->queueClass.Clear();
+  uint8_t dscpOut = 0;
+  CHECK(pa->QueueClassIndex(frame(46), dscpOut) == 0);
+  CHECK(dscpOut == 0);
+  pa->queueClass.Set(46, 1);
+  CHECK(pa->QueueClassIndex(frame(46), dscpOut) == 1);
+  CHECK(dscpOut == 46);
+  pa->queueClass.SetPcp(5, 0);
+  CHECK(pa->queueClass.pcp[5] == 0);
+  pa->queueClass.Clear();
+  CHECK(pa->queueClass.Empty());
 }
 
 static void TestFaultModel() {
@@ -867,13 +876,13 @@ static void TestSwitchFabric() {
   }));
   CHECK(slow > base);
   sw->fabricSpeedup = 0.0;
-  a->nicRateBps = 100000000ull;
+  a->SetNicRate(100000000ull);
   uint64_t nic = ExtractPingTime(Capture([&]() {
     a->SendPing(Ipv4("10.44.0.2"));
     e.RunUntil(Seconds(5));
   }));
   CHECK(nic > base);
-  a->nicRateBps = 0;
+  a->SetNicRate(0);
 }
 
 static void TestUdpFlow() {

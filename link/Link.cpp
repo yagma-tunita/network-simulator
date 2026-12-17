@@ -113,7 +113,7 @@ void Link::Transmit(Port *from, const FramePtr &frame)
         uint64_t now = scheduler != nullptr ? scheduler->Now() : 0;
         uint64_t start = busyUntil[dir] > now ? busyUntil[dir] : now;
         uint64_t serialization = SerializationTicks(*f);
-        uint64_t nicCap = from && from->owner ? from->owner->EgressRateLimit() : 0;
+        uint64_t nicCap = from ? from->nicRateBps : 0;
         if(nicCap > 0)
         {
             uint64_t bytes = uint64_t(8) + 14 + f->payload.size() +

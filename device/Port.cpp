@@ -163,7 +163,8 @@ void Port::Send(const FramePtr &frame)
 
     if(queueEnabled && owner && owner->scheduler)
     {
-        std::size_t qi = QueueClassFor(frame);
+        uint8_t dscp = 0xFF;
+        std::size_t qi = QueueClassIndex(frame, dscp);
         if(qi >= queues.size())
             qi = 0;
         if(queues.empty())
@@ -184,7 +185,9 @@ void Port::Send(const FramePtr &frame)
             QueueRedProfile prof = queue.red;
             if(queue.mgmt == QueueWred)
             {
-                auto wit = queue.wred.find(FrameDscp(frame));
+                if(dscp == 0xFF)
+                    dscp = FrameDscp(frame);
+                auto wit = queue.wred.find(dscp);
                 if(wit != queue.wred.end())
                     prof = wit->second;
             }
@@ -497,20 +500,20 @@ void Port::SetQueueSched(uint8_t sched, const std::vector<uint32_t> &weights)
     wrrCredit = 0;
 }
 
-std::size_t Port::QueueClassFor(const FramePtr &frame) const
+std::size_t Port::QueueClassIndex(const FramePtr &frame, uint8_t &dscp) const
 {
-    if(!queueClassByPcp.empty() && frame->hasVlanTag)
+    if(!queueClass.any)
+        return 0;
+    if(frame->hasVlanTag)
     {
-        auto it = queueClassByPcp.find(frame->vlanPcp);
-        if(it != queueClassByPcp.end())
-            return it->second;
+        int8_t pcpClass = queueClass.pcp[frame->vlanPcp & 7u];
+        if(pcpClass >= 0)
+            return std::size_t(pcpClass);
     }
-    if(!queueClassByDscp.empty())
-    {
-        auto it = queueClassByDscp.find(FrameDscp(frame));
-        if(it != queueClassByDscp.end())
-            return it->second;
-    }
+    dscp = FrameDscp(frame);
+    int8_t dscpClass = queueClass.dscp[dscp & 63u];
+    if(dscpClass >= 0)
+        return std::size_t(dscpClass);
     return 0;
 }
 
@@ -573,11 +576,12 @@ void Port::ScheduleQueueDrain()
 {
     if(queueDrainPending || !owner || !owner->scheduler)
         return;
-    queueDrainPending = true;
     uint64_t now = owner->clock ? owner->clock->Now() : 0;
     uint64_t freeAt = link ? link->FreeAt(this) : now;
     uint64_t delay = freeAt > now ? freeAt - now : 0;
-    owner->scheduler->ScheduleAfter(delay, std::make_unique<PortQueueEvent>(this));
+    queueDrainPending = true;
+    owner->scheduler->ScheduleAfter(delay,
+        std::make_unique<PortQueueEvent>(this));
 }
 
 void Port::DrainQueue()

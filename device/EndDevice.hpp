@@ -175,6 +175,7 @@ struct EndDevice : Device
     }
     bool tcpKeepalive = false;
     uint64_t nicRateBps = 0;
+    void SetNicRate(uint64_t bps);
     uint64_t tcpKeepIdle = Seconds(300);
     uint64_t tcpKeepInterval = Seconds(75);
     uint8_t tcpKeepCount = 3;

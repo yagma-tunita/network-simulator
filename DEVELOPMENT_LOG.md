@@ -3745,6 +3745,41 @@ Conventions:
 
 ---
 
+## Phase 233 — Hot-path pass (refactor/perf round, Step P) (2026-12-17)
+
+- `Port::QueueClassFor` became `Port::QueueClassIndex(frame, dscp)` and the
+  classification tables are no longer `std::map`: `PortClassTable` holds
+  `std::array<int8_t,64> dscp` / `std::array<int8_t,8> pcp` (filled with -1,
+  plus an `any` flag) so classification is one indexed load instead of an
+  ordered-map lookup, and the DSCP is parsed at most once per frame and reused
+  for the WRED profile lookup (a `0xFF` sentinel marks "not parsed").
+- The NIC cap is cached on the port (`Port::nicRateBps`); `set-nic` goes
+  through the new `EndDevice::SetNicRate`, which propagates to existing ports,
+  and `Topology::AddPort` seeds new ports from `Device::EgressRateLimit()`, so
+  `Link::Transmit` reads a plain field instead of making a virtual call per
+  frame. `state` JSON reports the cached value.
+- Tried and **rejected**: draining the port queue inline when the wire is free
+  (to remove the per-frame `PortQueueEvent` allocation). It changes the model —
+  a same-timestamp burst no longer piles up in the queue — and the unit tests
+  caught it immediately (16 failures). The event-based drain is kept.
+- Measured (min of 3 runs, same machine, cmake build):
+
+  | Case | before | after |
+  | --- | --- | --- |
+  | `bench 500000` | 7.32M events/s | 7.52M events/s |
+  | load, no queue (2000 frames) | 34.5 ms | 33.0 ms |
+  | load, one queue | 40.4 ms | 38.0 ms |
+  | load, two queues + WRR + DSCP class | 41.9 ms | 40.7 ms |
+
+  Expectation for the remaining work: the structural steps (module split,
+  `Port` field grouping, unit split) are for maintainability; the algorithmic
+  win already landed here is the dispatch change planned in Step T (up to 229
+  string compares per command becomes one hash lookup).
+- Verified: 2083 unit checks, 227 Windows scenarios, golden state 4/4, golden
+  trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

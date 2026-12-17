@@ -7,6 +7,7 @@
 #include "../core/EthernetFrame.hpp"
 #include "StpBpdu.hpp"
 #include <cstdint>
+#include <array>
 #include <map>
 #include <set>
 #include <random>
@@ -184,9 +185,37 @@ struct Port
     std::vector<uint32_t> queueWeights;
     uint8_t wrrCursor = 0;
     long long wrrCredit = 0;
-    std::map<uint8_t, uint8_t> queueClassByDscp;
-    std::map<uint8_t, uint8_t> queueClassByPcp;
+    struct PortClassTable
+    {
+        std::array<int8_t, 64> dscp;
+        std::array<int8_t, 8> pcp;
+        bool any = false;
+        PortClassTable()
+        {
+            dscp.fill(-1);
+            pcp.fill(-1);
+        }
+        void Clear()
+        {
+            dscp.fill(-1);
+            pcp.fill(-1);
+            any = false;
+        }
+        void Set(uint8_t d, int8_t q)
+        {
+            dscp[d & 63u] = q;
+            any = true;
+        }
+        void SetPcp(uint8_t p, int8_t q)
+        {
+            pcp[p & 7u] = q;
+            any = true;
+        }
+        bool Empty() const { return !any; }
+    };
+    PortClassTable queueClass;
     bool queueDrainPending = false;
+    uint64_t nicRateBps = 0;
     std::set<uint8_t> qosHigh;
 
     uint32_t stpCost = 19;
@@ -269,7 +298,7 @@ struct Port
                             uint32_t capacityBytes, uint32_t ecnThreshold,
                             uint8_t mgmt, bool ecnProb);
     void SetQueueSched(uint8_t sched, const std::vector<uint32_t> &weights);
-    std::size_t QueueClassFor(const FramePtr &frame) const;
+    std::size_t QueueClassIndex(const FramePtr &frame, uint8_t &dscp) const;
     int PickQueue();
     void ScheduleQueueDrain();
     void DrainQueue();

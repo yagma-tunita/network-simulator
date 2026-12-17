@@ -142,7 +142,7 @@ namespace
                   << ",\"rx\":" << p->rx << ",\"tx\":" << p->tx
                   << ",\"drop\":" << p->drop
                   << ",\"rate\":" << (p->link ? p->link->rateBps : 0)
-                  << ",\"nicRate\":" << p->owner->EgressRateLimit()
+                  << ",\"nicRate\":" << p->nicRateBps
                   << ",\"portDown\":" << (p->portDown ? "true" : "false")
                   << ",\"deviceDown\":" << (p->deviceDown ? "true" : "false")
                   << ",\"queues\":" << p->queues.size()

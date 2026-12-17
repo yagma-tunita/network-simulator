@@ -1960,8 +1960,7 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             throw std::invalid_argument("unknown port");
         if (t[2] == "clear" && t.size() == 3)
         {
-            p->queueClassByDscp.clear();
-            p->queueClassByPcp.clear();
+            p->queueClass.Clear();
             return;
         }
         if (t[2] == "pcp" && t.size() == 5)
@@ -1970,7 +1969,7 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             unsigned long q = std::stoul(t[4]);
             if (pcp > 7 || q > 7)
                 throw std::invalid_argument("pcp and queue must be 0..7");
-            p->queueClassByPcp[uint8_t(pcp)] = uint8_t(q);
+            p->queueClass.SetPcp(uint8_t(pcp), int8_t(q));
             return;
         }
         if (t.size() == 4)
@@ -1979,7 +1978,7 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             unsigned long q = std::stoul(t[3]);
             if (dscp > 63 || q > 7)
                 throw std::invalid_argument("dscp must be 0..63 and queue 0..7");
-            p->queueClassByDscp[uint8_t(dscp)] = uint8_t(q);
+            p->queueClass.Set(uint8_t(dscp), int8_t(q));
             return;
         }
         throw std::invalid_argument("port-class <dev:idx> <dscp> <q> | pcp <pcp> <q> | clear");
@@ -2207,7 +2206,7 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         EndDevice *e = dynamic_cast<EndDevice *>(topo.FindDevice(t[1]));
         if (!e)
             throw std::invalid_argument("'" + t[1] + "' is not an end device");
-        e->nicRateBps = ParseLinkRate(t[3]);
+        e->SetNicRate(ParseLinkRate(t[3]));
     }
     else if (cmd == "set-link")
     {

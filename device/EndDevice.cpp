@@ -2156,6 +2156,13 @@ void EndDevice::HandleTcp(Port *, const IpPacket &pkt, uint64_t)
     }
 }
 
+void EndDevice::SetNicRate(uint64_t bps)
+{
+    nicRateBps = bps;
+    for(Port *p : portList)
+        p->nicRateBps = bps;
+}
+
 void EndDevice::SendUdp(Ipv4 targetIp, uint16_t dstPort, const std::string &payload,
                         uint16_t srcPort, bool dontFragment, uint8_t dscp,
                         uint8_t ecn)
