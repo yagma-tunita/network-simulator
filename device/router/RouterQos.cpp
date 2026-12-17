@@ -25,7 +25,7 @@ void Router::StartQos()
         return;
     ++qosGen;
     qosEventPending = true;
-    scheduler->ScheduleAfter(1,
+    scheduler->ScheduleAfter(Seconds(1),
         std::make_unique<QosEvent>(this, qosGen));
 }
 
@@ -63,7 +63,7 @@ void Router::QosTick(uint64_t gen)
         ++qosGen;
         qosEventPending = true;
         if(scheduler)
-            scheduler->ScheduleAfter(1,
+            scheduler->ScheduleAfter(Seconds(1),
                 std::make_unique<QosEvent>(this, qosGen));
     }
 }

@@ -213,7 +213,7 @@ void Router::HandleDhcp6Relay(Port *ingress, const Ipv6Packet &pkt,
     if(dhcp6RelayPending.size() >= 64 &&
        dhcp6RelayPending.find(msg.transactionId) == dhcp6RelayPending.end())
         dhcp6RelayPending.erase(dhcp6RelayPending.begin());
-    uint64_t expires = (clock ? clock->Now() : 0) + 60;
+    uint64_t expires = (clock ? clock->Now() : 0) + Seconds(60);
     dhcp6RelayPending[msg.transactionId] = Dhcp6RelayPending{
         ingress, pkt.srcIp, srcMac, expires };
     SendDhcp6RelayPacket(sit->second, forward.ToBytes());

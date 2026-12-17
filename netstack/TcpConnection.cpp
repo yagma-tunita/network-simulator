@@ -635,7 +635,7 @@ void TcpConnection::OpenActive(Ipv4 local, uint16_t lport, Ipv4 remote,
     ssthresh = 65535;
     sndWnd = 8192;
     dupAcks = 0;
-    rto = 50;
+    rto = Seconds(50);
     rttValid = false;
     rttTiming = false;
     state = SynSent;
@@ -673,7 +673,7 @@ void TcpConnection::SendSeg(uint8_t flags, uint32_t seq, uint32_t ack,
         uint32_t scaled = win >> rcvWscale;
         s.window = uint16_t(scaled > 65535 ? 65535 : scaled);
     }
-    uint32_t tv = uint32_t(TcpNow(scheduler));
+    uint32_t tv = uint32_t(TcpNow(scheduler) / kMilli);
     if(flags & TcpSegment::kSyn)
         s.options = BuildSynOptions(uint16_t(mss), rcvWscale, tv, tsRecent);
     else

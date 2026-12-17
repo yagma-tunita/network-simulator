@@ -123,7 +123,7 @@ void Router::BgpScheduleKeepalive(BgpSession &s)
     if(!scheduler || !bgpEnabled)
         return;
     uint64_t gen = ++s.keepGen;
-    scheduler->ScheduleAfter(30,
+    scheduler->ScheduleAfter(Seconds(30),
         std::make_unique<BgpKeepaliveEvent>(this, &s, bgpGen, gen));
 }
 
@@ -135,7 +135,7 @@ void Router::BgpKeepaliveTick(BgpSession &s, uint64_t gen)
         return;
 
     uint64_t now = clock ? clock->Now() : 0;
-    if(now - s.lastRx > 90)
+    if(now - s.lastRx > Seconds(90))
     {
         s.state = 0;
         s.conn.Abort();
@@ -158,7 +158,7 @@ void Router::BgpScheduleReconnect(BgpSession &s)
     if(!scheduler || !bgpEnabled)
         return;
     uint64_t gen = ++s.reconnectGen;
-    scheduler->ScheduleAfter(30,
+    scheduler->ScheduleAfter(Seconds(30),
         std::make_unique<BgpReconnectEvent>(this, &s, bgpGen, gen));
 }
 

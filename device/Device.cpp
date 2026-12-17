@@ -6,6 +6,7 @@
 #include "../core/SnmpV3Message.hpp"
 #include "../core/IpPacket.hpp"
 #include "../core/UdpDatagram.hpp"
+#include "../core/TimeUnits.hpp"
 #include "../engine/Clock.hpp"
 #include "../engine/Scheduler.hpp"
 #include "../engine/Event.hpp"
@@ -66,7 +67,7 @@ void Device::LldpTick(uint64_t gen)
         SendLldp(p);
 
     if(scheduler)
-        scheduler->ScheduleAfter(30,
+        scheduler->ScheduleAfter(Seconds(30),
             std::make_unique<LldpEvent>(this, gen));
 }
 
@@ -102,7 +103,7 @@ bool Device::HandleLldp(Port *port, const FramePtr &frame)
         if(n.port == port && n.chassis == lldp.chassis)
         {
             n.portId = lldp.portId;
-            n.expires = now + lldp.ttl;
+            n.expires = now + Seconds(lldp.ttl);
             return true;
         }
 
@@ -110,7 +111,7 @@ bool Device::HandleLldp(Port *port, const FramePtr &frame)
     n.port = port;
     n.chassis = lldp.chassis;
     n.portId = lldp.portId;
-    n.expires = now + lldp.ttl;
+    n.expires = now + Seconds(lldp.ttl);
     lldpNeighbors.push_back(n);
     return true;
 }
@@ -389,7 +390,7 @@ bool Device::HandleSnmpV3(Port *port, const FramePtr &frame, const IpPacket &ip,
 
     uint64_t now = clock ? clock->Now() : 0;
     int32_t engineTime = now > snmpV3Start
-        ? int32_t(std::min<uint64_t>(now - snmpV3Start, 0x7FFFFFFFull))
+        ? int32_t(std::min<uint64_t>((now - snmpV3Start) / kSecond, 0x7FFFFFFFull))
         : 0;
 
     auto sendReply = [&](const SnmpV3Message &msg) {

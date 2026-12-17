@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "../core/Ipv4.hpp"
 #include "../core/Mac.hpp"
+#include "../core/TimeUnits.hpp"
 
 struct Port;
 struct EthernetFrame;
@@ -18,7 +19,7 @@ struct ArpAgent
         uint64_t lastSeen = 0;
     };
 
-    static constexpr uint64_t kTimeout = 300;
+    static constexpr uint64_t kTimeout = Seconds(300);
 
     std::map<Ipv4, Entry> cache;
     Clock *clock = nullptr;

@@ -10,6 +10,7 @@
 #include "../core/DhcpMessage.hpp"
 #include "../core/DnsMessage.hpp"
 #include "../core/UdpDatagram.hpp"
+#include "../core/TimeUnits.hpp"
 #include "../netstack/TcpConnection.hpp"
 #include <cstdint>
 #include <cstddef>
@@ -47,7 +48,7 @@ struct EndDevice : Device
     };
 
     static constexpr std::size_t kMaxPending = 64;
-    static constexpr uint64_t kPingTimeout = 50;
+    static constexpr uint64_t kPingTimeout = Seconds(50);
     static constexpr std::size_t kMaxTcpConns = 256;
 
     ArpAgent arp;
@@ -69,7 +70,7 @@ struct EndDevice : Device
     uint32_t udpFlowCount = 0;
     uint32_t udpFlowSent = 0;
     uint32_t udpFlowSize = 64;
-    uint64_t udpFlowInterval = 1;
+    uint64_t udpFlowInterval = Seconds(1);
     uint64_t udpFlowGen = 0;
     bool snmpPending = false;
     uint32_t snmpRequestId = 1;
@@ -173,8 +174,8 @@ struct EndDevice : Device
         tcpPortCursor = minimum;
     }
     bool tcpKeepalive = false;
-    uint64_t tcpKeepIdle = 300;
-    uint64_t tcpKeepInterval = 75;
+    uint64_t tcpKeepIdle = Seconds(300);
+    uint64_t tcpKeepInterval = Seconds(75);
     uint8_t tcpKeepCount = 3;
     TcpConnection::CongestionControl tcpCongestion = TcpConnection::Reno;
     bool tcpTlp = true;

@@ -15,6 +15,7 @@
 #include "../core/SnmpMessage.hpp"
 #include "../core/IpPacket.hpp"
 #include "../core/Mac.hpp"
+#include "../core/TimeUnits.hpp"
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -292,7 +293,9 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
 
         auto a = ParsePortRef(t[1]);
         auto b = ParsePortRef(t[2]);
-        uint64_t delay = (t.size() == 4) ? std::stoull(t[3]) : 1;
+        uint64_t delay = Seconds(1);
+        if (t.size() == 4 && !ParseSecondsOrSuffixed(t[3], delay))
+            throw std::invalid_argument("connect <dev:idx> <dev:idx> [delay]");
         topo.Connect(a.first, a.second, b.first, b.second, delay);
     }
     else if (cmd == "add-route")
@@ -1843,7 +1846,10 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
             }
             if (t[2] == "jitter")
             {
-                p->link->SetJitter(uint64_t(std::stoull(t[3])));
+                uint64_t jitter = 0;
+                if (!ParseSecondsOrSuffixed(t[3], jitter))
+                    throw std::invalid_argument("set-link <dev:idx> jitter <duration>");
+                p->link->SetJitter(jitter);
             }
             else
             {
@@ -2223,6 +2229,7 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         unsigned long count = std::stoul(t[4]);
         unsigned long size = std::stoul(t[5]);
         unsigned long interval = std::stoul(t[6]);
+        uint64_t intervalNs = Seconds(interval);
         if (dport == 0 || dport > 65535)
             throw std::invalid_argument("udp flow port out of range");
         if (count == 0 || count > 10000000)
@@ -2232,7 +2239,7 @@ void ExecuteCommand(Topology &topo, const std::vector<std::string> &t)
         if (interval == 0 || interval > 1000000)
             throw std::invalid_argument("udp flow interval must be 1..1000000");
         e->StartUdpFlow(dst, uint16_t(dport), uint32_t(count),
-                        uint32_t(size), uint64_t(interval));
+                        uint32_t(size), intervalNs);
     }
     else if (cmd == "udp-flow-stop")
     {

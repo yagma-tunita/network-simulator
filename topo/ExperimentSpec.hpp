@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "../core/TimeUnits.hpp"
+
 struct DeviceSpec
 {
     std::string name;
@@ -28,7 +30,7 @@ struct LinkSpec
     int aPort = 0;
     std::string bDevice;
     int bPort = 0;
-    uint64_t delay = 1;
+    uint64_t delay = Seconds(1);
 };
 
 struct SwitchSpec

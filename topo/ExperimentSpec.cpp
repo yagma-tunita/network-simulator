@@ -28,7 +28,7 @@ void AppendTopologyCommands(const ExperimentSpec &spec,
     for(const LinkSpec &l : spec.links)
         cmds.push_back("connect " + l.aDevice + ":" + std::to_string(l.aPort) + " " +
                        l.bDevice + ":" + std::to_string(l.bPort) + " " +
-                       std::to_string(l.delay));
+                       std::to_string(l.delay) + "ns");
 
     for(const SwitchSpec &s : spec.switches)
     {

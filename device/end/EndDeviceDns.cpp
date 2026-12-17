@@ -197,7 +197,7 @@ void EndDevice::AddDnsSecondary(const std::string &zoneName,
     DnsSecondaryState state;
     state.primary = primary;
     uint64_t now = clock ? clock->Now() : 0;
-    state.expireAt = now + dnsZones[zone].expire;
+    state.expireAt = now + Seconds(dnsZones[zone].expire);
     dnsSecondaryZones[zone] = state;
     StartDnsSecondaryTransfer(zone, primary);
 }
@@ -352,7 +352,7 @@ void EndDevice::ApplyDnsSecondaryTransfer(
         uint64_t now = clock ? clock->Now() : 0;
         sit->second.expired = false;
         sit->second.initialized = true;
-        sit->second.expireAt = now + dnsZones[zone].expire;
+        sit->second.expireAt = now + Seconds(dnsZones[zone].expire);
         ScheduleDnsSecondary(zone, dnsZones[zone].refresh);
     }
     std::cout << "dns: secondary " << zone << " updated serial "
@@ -388,7 +388,7 @@ void EndDevice::ApplyDnsSecondaryIxfr(
             uint64_t now = clock ? clock->Now() : 0;
             sit->second.expired = false;
             sit->second.initialized = true;
-            sit->second.expireAt = now + z.expire;
+            sit->second.expireAt = now + Seconds(z.expire);
             ScheduleDnsSecondary(zone, z.refresh);
         }
         std::cout << "dns: secondary " << zone << " up-to-date serial "
@@ -583,7 +583,7 @@ void EndDevice::ApplyDnsSecondaryIxfr(
         uint64_t now = clock ? clock->Now() : 0;
         sit->second.expired = false;
         sit->second.initialized = true;
-        sit->second.expireAt = now + z.expire;
+        sit->second.expireAt = now + Seconds(z.expire);
         ScheduleDnsSecondary(zone, z.refresh);
     }
     std::cout << "dns: secondary " << zone << " updated serial "
@@ -727,6 +727,7 @@ void EndDevice::ScheduleDnsSecondary(const std::string &zoneName,
         return;
     if(delay == 0)
         delay = 3600;
+    delay = Seconds(delay);
     uint64_t gen = ++sit->second.gen;
     uint64_t now = clock ? clock->Now() : 0;
     sit->second.refreshAt = now + delay;
@@ -1117,6 +1118,7 @@ void EndDevice::ScheduleDnsRetry(uint64_t delay)
     CancelDnsRetry();
     if(delay == 0)
         delay = dnsTimeout;
+    delay = Seconds(delay);
     uint64_t gen = ++dnsTimerGen;
     std::unique_ptr<DnsRetryEvent> ev =
         std::make_unique<DnsRetryEvent>(this, gen);
@@ -1282,7 +1284,7 @@ void EndDevice::SendDnsIxfrQuery(TcpConnection &conn)
         q.tsig.present = true;
         q.tsig.keyName = dnsTsigClientName;
         q.tsig.algorithm = dnsTsigClientAlgorithm;
-        q.tsig.timeSigned = clock ? clock->Now() : 0;
+        q.tsig.timeSigned = clock ? clock->Now() / kSecond : 0;
         q.tsig.fudge = 300;
         q.tsig.originalId = q.id;
         q.tsig.error = 0;
@@ -1346,7 +1348,7 @@ void EndDevice::OnDnsIxfrData(TcpConnection &conn,
                       m.tsig.originalId == ixfrId;
             if(ok)
             {
-                uint64_t now = clock ? clock->Now() : 0;
+                uint64_t now = clock ? clock->Now() / kSecond : 0;
                 uint64_t ts = m.tsig.timeSigned;
                 uint64_t diff = ts > now ? ts - now : now - ts;
                 ok = diff <= m.tsig.fudge;
@@ -1512,7 +1514,7 @@ void EndDevice::SendDnsAxfrQuery(TcpConnection &conn)
         q.tsig.present = true;
         q.tsig.keyName = dnsTsigClientName;
         q.tsig.algorithm = dnsTsigClientAlgorithm;
-        q.tsig.timeSigned = clock ? clock->Now() : 0;
+        q.tsig.timeSigned = clock ? clock->Now() / kSecond : 0;
         q.tsig.fudge = 300;
         q.tsig.originalId = q.id;
         q.tsig.error = 0;
@@ -1576,7 +1578,7 @@ void EndDevice::OnDnsAxfrData(TcpConnection &conn,
                       m.tsig.originalId == axfrId;
             if(ok)
             {
-                uint64_t now = clock ? clock->Now() : 0;
+                uint64_t now = clock ? clock->Now() / kSecond : 0;
                 uint64_t ts = m.tsig.timeSigned;
                 uint64_t diff = ts > now ? ts - now : now - ts;
                 ok = diff <= m.tsig.fudge;
@@ -1693,7 +1695,7 @@ DnsMessage EndDevice::ProcessDnsUpdate(const DnsMessage &m,
             r.tsig.present = true;
             r.tsig.keyName = m.tsig.keyName;
             r.tsig.algorithm = tsigKey->algorithm;
-            r.tsig.timeSigned = now;
+            r.tsig.timeSigned = now / kSecond;
             r.tsig.fudge = 300;
             r.tsig.originalId = m.id;
             r.tsig.error = 0;
@@ -1724,7 +1726,8 @@ DnsMessage EndDevice::ProcessDnsUpdate(const DnsMessage &m,
         if(ok)
         {
             uint64_t ts = m.tsig.timeSigned;
-            uint64_t diff = ts > now ? ts - now : now - ts;
+            uint64_t nowSec = now / kSecond;
+            uint64_t diff = ts > nowSec ? ts - nowSec : nowSec - ts;
             ok = diff <= m.tsig.fudge;
         }
         if(ok)
@@ -2016,7 +2019,7 @@ void EndDevice::SendDnsUpdate(const Ipv4 &server, const std::string &zone,
         m.tsig.present = true;
         m.tsig.keyName = dnsTsigClientName;
         m.tsig.algorithm = dnsTsigClientAlgorithm;
-        m.tsig.timeSigned = clock ? clock->Now() : 0;
+        m.tsig.timeSigned = clock ? clock->Now() / kSecond : 0;
         m.tsig.fudge = 300;
         m.tsig.originalId = m.id;
         m.tsig.error = 0;
@@ -2858,7 +2861,7 @@ void EndDevice::ProcessDnsResponse(const DnsMessage &m)
         uint64_t now = clock ? clock->Now() : 0;
         DnsCacheEntry entry;
         entry.answers = m.answers;
-        entry.expires = now + ClampDnsTtl(ttl);
+        entry.expires = now + Seconds(ClampDnsTtl(ttl));
         entry.negative = false;
         entry.nxdomain = false;
         StoreDnsCache(cacheKey, entry);
@@ -2879,7 +2882,7 @@ void EndDevice::ProcessDnsResponse(const DnsMessage &m)
         {
             uint64_t now = clock ? clock->Now() : 0;
             DnsCacheEntry entry;
-            entry.expires = now + ClampDnsTtl(negTtl);
+            entry.expires = now + Seconds(ClampDnsTtl(negTtl));
             entry.negative = true;
             entry.nxdomain = m.Rcode() == 3;
             StoreDnsCache(cacheKey, entry);
@@ -3094,7 +3097,8 @@ void EndDevice::HandleDnsTcpQuery(TcpConnection &conn,
         if(ok)
         {
             uint64_t ts = m.tsig.timeSigned;
-            uint64_t diff = ts > now ? ts - now : now - ts;
+            uint64_t nowSec = now / kSecond;
+            uint64_t diff = ts > nowSec ? ts - nowSec : nowSec - ts;
             ok = diff <= m.tsig.fudge;
         }
         if(ok)
@@ -3156,7 +3160,7 @@ void EndDevice::HandleDnsTcpQuery(TcpConnection &conn,
                 chunk.tsig.present = true;
                 chunk.tsig.keyName = m.tsig.keyName;
                 chunk.tsig.algorithm = tsigKey->algorithm;
-                chunk.tsig.timeSigned = now;
+                chunk.tsig.timeSigned = now / kSecond;
                 chunk.tsig.fudge = 300;
                 chunk.tsig.originalId = m.id;
                 chunk.tsig.error = 0;
@@ -3186,7 +3190,7 @@ void EndDevice::HandleDnsTcpQuery(TcpConnection &conn,
         r.tsig.present = true;
         r.tsig.keyName = m.tsig.keyName;
         r.tsig.algorithm = tsigKey->algorithm;
-        r.tsig.timeSigned = now;
+        r.tsig.timeSigned = now / kSecond;
         r.tsig.fudge = 300;
         r.tsig.originalId = m.id;
         r.tsig.error = 0;
@@ -3269,7 +3273,7 @@ void EndDevice::HandleDns(Port *, const IpPacket &pkt, const UdpDatagram &dgram)
                     m.tsig.originalId == dnsUpdateId;
             if(sigOk)
             {
-                uint64_t now = clock ? clock->Now() : 0;
+                uint64_t now = clock ? clock->Now() / kSecond : 0;
                 uint64_t ts = m.tsig.timeSigned;
                 uint64_t diff = ts > now ? ts - now : now - ts;
                 sigOk = diff <= m.tsig.fudge;

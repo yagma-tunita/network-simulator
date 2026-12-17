@@ -172,7 +172,7 @@ void Switch::OnFrame(Port *port, const FramePtr &frame)
             return true;
         if(now > b.last)
         {
-            b.tokens += double(now - b.last) * double(b.pps);
+            b.tokens += double(now - b.last) * double(b.pps) / double(kSecond);
             b.last = now;
             if(b.tokens > double(b.pps))
                 b.tokens = double(b.pps);

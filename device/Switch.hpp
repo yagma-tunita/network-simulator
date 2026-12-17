@@ -3,6 +3,7 @@
 #include "../core/Mac.hpp"
 #include "../core/Ipv4.hpp"
 #include "../core/Ipv6.hpp"
+#include "../core/TimeUnits.hpp"
 #include "Device.hpp"
 #include <unordered_map>
 #include <map>
@@ -36,11 +37,11 @@ struct Switch : Device
         }
     };
 
-    static constexpr uint64_t kAgingTimeout = 300;
-    static constexpr uint64_t kSweepInterval = 50;
-    static constexpr uint64_t kForwardDelay = 15;
-    static constexpr uint64_t kHello = 2;
-    static constexpr uint64_t kMaxAge = 20;
+    static constexpr uint64_t kAgingTimeout = Seconds(300);
+    static constexpr uint64_t kSweepInterval = Seconds(50);
+    static constexpr uint64_t kForwardDelay = Seconds(15);
+    static constexpr uint64_t kHello = Seconds(2);
+    static constexpr uint64_t kMaxAge = Seconds(20);
 
     std::unordered_map<std::pair<uint16_t, Mac>, Entry, MacTableKeyHash>
         macTable;

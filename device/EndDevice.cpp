@@ -1093,11 +1093,11 @@ void EndDevice::SetTcpKeepalive(bool on, uint64_t idle, uint64_t interval,
                                 uint8_t count)
 {
     tcpKeepalive = on;
-    tcpKeepIdle = idle;
-    tcpKeepInterval = interval;
+    tcpKeepIdle = Seconds(idle);
+    tcpKeepInterval = Seconds(interval);
     tcpKeepCount = count;
     for(TcpConnection &c : tcpConns)
-        c.SetKeepalive(on, idle, interval, count);
+        c.SetKeepalive(on, tcpKeepIdle, tcpKeepInterval, count);
 }
 
 TcpConnection &EndDevice::NewTcpConnection()
@@ -1294,7 +1294,7 @@ void EndDevice::SendTcpCookieSynAck(Port *ingress, const IpPacket &pkt,
     if(!ingress)
         return;
 
-    uint64_t bucket = (clock ? clock->Now() : 0) / 30;
+    uint64_t bucket = (clock ? clock->Now() : 0) / Seconds(30);
     uint32_t iss = TcpCookie(ingress, pkt.srcIp, seg.srcPort, clientIsn, bucket);
 
     TcpSegment syn;
@@ -1326,7 +1326,7 @@ bool EndDevice::AcceptTcpCookie(Port *ingress, const IpPacket &pkt,
 
     uint32_t iss = seg.ack - 1;
     uint32_t clientIsn = seg.seq - 1;
-    uint64_t bucket = (clock ? clock->Now() : 0) / 30;
+    uint64_t bucket = (clock ? clock->Now() : 0) / Seconds(30);
     uint32_t expected = TcpCookie(ingress, pkt.srcIp, seg.srcPort, clientIsn, bucket);
     if(iss != expected)
     {
@@ -1773,7 +1773,7 @@ void EndDevice::HandleDhcp(Port *port, const IpPacket &, const UdpDatagram &dgra
             if(it != dhcpLeases.end())
             {
                 ip = it->second.ip;
-                it->second.expires = std::max(it->second.expires, now + 60);
+                it->second.expires = std::max(it->second.expires, now + Seconds(60));
             }
             else
             {
@@ -1791,7 +1791,7 @@ void EndDevice::HandleDhcp(Port *port, const IpPacket &, const UdpDatagram &dgra
                             if(p->hasIp && p->ip == cand) { used = true; break; }
                     if(used)
                         continue;
-                    dhcpLeases[client] = DhcpLease{ cand, now + 60 };
+                    dhcpLeases[client] = DhcpLease{ cand, now + Seconds(60) };
                     ip = cand;
                     found = true;
                     break;
@@ -1849,7 +1849,7 @@ void EndDevice::HandleDhcp(Port *port, const IpPacket &, const UdpDatagram &dgra
             r.serverId = port->ip;
             if(ok)
             {
-                it->second.expires = now + dhcpLeaseTime;
+                it->second.expires = now + Seconds(dhcpLeaseTime);
                 r.yiaddr = it->second.ip;
                 r.hasSubnetMask = true;
                 r.subnetMask = dhcpSubnetMask;
@@ -1927,9 +1927,9 @@ void EndDevice::HandleDhcp(Port *port, const IpPacket &, const UdpDatagram &dgra
             dhcpLeaseSec = (m.hasLease && m.leaseTime > 0)
                                ? m.leaseTime : 3600;
             uint64_t now = clock ? clock->Now() : 0;
-            dhcpLeaseEnd = now + dhcpLeaseSec;
-            dhcpRenewAt = now + dhcpLeaseSec / 2;
-            dhcpRebindAt = now + dhcpLeaseSec * 7 / 8;
+            dhcpLeaseEnd = now + Seconds(dhcpLeaseSec);
+            dhcpRenewAt = now + Seconds(dhcpLeaseSec / 2);
+            dhcpRebindAt = now + Seconds(dhcpLeaseSec * 7 / 8);
 
             dhcpState = 3;
             ScheduleDhcpTimer(dhcpRenewAt);

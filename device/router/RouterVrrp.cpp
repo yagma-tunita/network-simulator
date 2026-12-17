@@ -10,8 +10,10 @@
 
 namespace
 {
-    constexpr uint64_t kAdvertInterval = 1;
-    constexpr uint64_t kMasterDown = 3;
+    constexpr uint64_t kAdvertIntervalSec = 1;
+    constexpr uint64_t kMasterDownSec = 3;
+    constexpr uint64_t kAdvertInterval = Seconds(kAdvertIntervalSec);
+    constexpr uint64_t kMasterDown = Seconds(kMasterDownSec);
 
     struct VrrpTickEvent : Event
     {
@@ -36,7 +38,7 @@ namespace
 
     uint64_t Skew(uint8_t priority)
     {
-        return uint64_t(255 - priority) / 64;
+        return Seconds(uint64_t(255 - priority) / 64);
     }
 }
 
@@ -109,7 +111,7 @@ void Router::SendVrrpAdvert(VrrpGroup &g)
     VrrpPacket p;
     p.vrid = g.vrid;
     p.priority = g.priority;
-    p.advertInterval = uint8_t(kAdvertInterval);
+    p.advertInterval = uint8_t(kAdvertIntervalSec);
     p.addresses = { g.vip };
 
     IpPacket ip(g.port->ip, AllVrrp(), IpPacket::kVrrp, p.ToBytes());
@@ -153,7 +155,7 @@ void Router::HandleVrrp(Port *ingress, const IpPacket &pkt, const Mac &srcMac)
         if(pkt.srcIp == ingress->ip)
             return;
 
-        uint64_t down = now + kMasterDown * p.advertInterval;
+        uint64_t down = now + Seconds(kMasterDownSec * uint64_t(p.advertInterval));
         bool senderWins = p.priority > g.priority ||
                           (p.priority == g.priority &&
                            pkt.srcIp.value > ingress->ip.value);

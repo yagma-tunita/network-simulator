@@ -19,6 +19,7 @@
 #include "../core/Ipv4.hpp"
 #include "../core/Ipv4Subnet.hpp"
 #include "../core/Mac.hpp"
+#include "../core/TimeUnits.hpp"
 #include <iostream>
 #include <cctype>
 #include <sstream>
@@ -880,8 +881,10 @@ namespace
         }
         if (c == "run")
         {
-            const uint64_t kMaxRun = 1000000;
-            uint64_t d = (t.size() > 1) ? std::stoull(t[1]) : 1000;
+            const uint64_t kMaxRun = Seconds(1000000);
+            uint64_t d = Seconds(1000);
+            if (t.size() > 1 && !ParseSecondsOrSuffixed(t[1], d))
+                throw std::invalid_argument("run [duration]");
             if (d > kMaxRun) d = kMaxRun;
             ctx.engine->RunUntil(ctx.engine->Now() + d);
             if (!ctx.quiet)
@@ -897,8 +900,10 @@ namespace
         }
         if (c == "wait")
         {
-            const uint64_t kMaxWait = 1000000;
-            uint64_t d = (t.size() > 1) ? std::stoull(t[1]) : 1;
+            const uint64_t kMaxWait = Seconds(1000000);
+            uint64_t d = Seconds(1);
+            if (t.size() > 1 && !ParseSecondsOrSuffixed(t[1], d))
+                throw std::invalid_argument("wait [duration]");
             if (d > kMaxWait) d = kMaxWait;
             uint64_t target = ctx.engine->Now() + d;
             ctx.engine->ScheduleAfter(d, std::make_unique<NopEvent>());

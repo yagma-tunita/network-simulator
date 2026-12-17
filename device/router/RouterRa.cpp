@@ -10,7 +10,7 @@
 
 namespace
 {
-    constexpr uint64_t kRaInterval = 30;
+    constexpr uint64_t kRaInterval = Seconds(30);
 
     struct RaEvent : Event
     {

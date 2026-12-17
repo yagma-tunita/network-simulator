@@ -13,6 +13,8 @@
 
 namespace
 {
+    constexpr uint16_t kOspfAgeStep = 10;
+
     struct OspfHelloEvent : Event
     {
         Router *router;
@@ -206,7 +208,7 @@ void Router::OspfTick(uint64_t gen)
         {
             OspfLsa &lsa = it->second;
             if(lsa.header.age < 3600)
-                lsa.header.age = uint16_t(lsa.header.age + kOspfHelloInterval);
+                lsa.header.age = uint16_t(lsa.header.age + kOspfAgeStep);
 
             bool own = lsa.header.advRouter.value == ospfRouterId;
             if(own)
@@ -230,7 +232,7 @@ void Router::OspfTick(uint64_t gen)
     {
         OspfLsa &lsa = it->second.lsa;
         if(lsa.header.age < 3600)
-            lsa.header.age = uint16_t(lsa.header.age + kOspfHelloInterval);
+            lsa.header.age = uint16_t(lsa.header.age + kOspfAgeStep);
         bool own = lsa.header.advRouter.value == ospfRouterId;
         if(own)
         {
@@ -288,10 +290,10 @@ void Router::SendOspfHello(Port *p)
     pkt.areaId = ifc->area;
 
     pkt.helloMask = p->subnet.Mask();
-    pkt.helloInterval = uint16_t(kOspfHelloInterval);
+    pkt.helloInterval = kOspfHelloSeconds;
     pkt.helloOptions = 0x02;
     pkt.helloPriority = ifc->priority;
-    pkt.deadInterval = uint32_t(kOspfDeadInterval);
+    pkt.deadInterval = kOspfDeadSeconds;
     pkt.dr = ifc->dr;
     pkt.bdr = ifc->bdr;
 
@@ -325,10 +327,10 @@ void Router::SendOspfVirtualHello(OspfInterface &ifc)
     FillOspfHeader(pkt, *this);
     pkt.areaId = ifc.area;
     pkt.helloMask = Ipv4::Any();
-    pkt.helloInterval = uint16_t(kOspfHelloInterval);
+    pkt.helloInterval = kOspfHelloSeconds;
     pkt.helloOptions = 0x02;
     pkt.helloPriority = 0;
-    pkt.deadInterval = uint32_t(kOspfDeadInterval);
+    pkt.deadInterval = kOspfDeadSeconds;
     pkt.dr = Ipv4::Any();
     pkt.bdr = Ipv4::Any();
     for(const auto &kv : ifc.neighbors)
@@ -453,8 +455,8 @@ void Router::HandleOspfHello(OspfInterface &ifc, Port *ingress,
                              const OspfPacket &pkt,
                              const Mac &srcMac, const Ipv4 &srcIp)
 {
-    if(pkt.helloInterval != uint16_t(kOspfHelloInterval) ||
-       pkt.deadInterval != uint32_t(kOspfDeadInterval))
+    if(pkt.helloInterval != kOspfHelloSeconds ||
+       pkt.deadInterval != uint32_t(kOspfDeadSeconds))
         return;
     if(!ifc.virtualLink && ingress &&
        !(pkt.helloMask == ingress->subnet.Mask()))

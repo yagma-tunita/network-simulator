@@ -131,7 +131,7 @@ void Router::SetPim(bool on, const Ipv4 &rp)
     if(scheduler)
     {
         uint64_t gen = ++pimGen;
-        scheduler->ScheduleAfter(60,
+        scheduler->ScheduleAfter(Seconds(60),
             std::make_unique<PimTickEvent>(this, gen));
     }
 }
@@ -179,7 +179,7 @@ void Router::PimTick(uint64_t gen)
     if(scheduler)
     {
         uint64_t next = ++pimGen;
-        scheduler->ScheduleAfter(60,
+        scheduler->ScheduleAfter(Seconds(60),
             std::make_unique<PimTickEvent>(this, next));
     }
 }

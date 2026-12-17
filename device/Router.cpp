@@ -811,7 +811,7 @@ void Router::ScheduleRipTrigger()
         return;
     ++ripTriggerGen;
     ripTriggerPending = true;
-    scheduler->ScheduleAfter(1,
+    scheduler->ScheduleAfter(Seconds(1),
         std::make_unique<RipTriggerEvent>(this, ripTriggerGen));
 }
 
@@ -1287,8 +1287,8 @@ void Router::OnFrame(Port *port, const FramePtr &frame)
         uint64_t now = clock ? clock->Now() : 0;
         if(now > egress->qosLast)
         {
-            egress->qosTokens += double(now - egress->qosLast) *
-                                 double(egress->qosPps);
+            egress->qosTokens += double(now - egress->qosLast) * double(egress->qosPps) /
+                                 double(kSecond);
             egress->qosLast = now;
             if(egress->qosTokens > double(egress->qosPps))
                 egress->qosTokens = double(egress->qosPps);

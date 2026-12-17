@@ -1,2 +1,2 @@
-ping reply from 10.0.2.1 seq=1 time=14
+ping reply from 10.0.2.1 seq=1 time=14000000000
 lua nat lab done

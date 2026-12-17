@@ -10,8 +10,10 @@
 
 namespace
 {
-    constexpr uint64_t kAdvertInterval = 1;
-    constexpr uint64_t kMasterDown = 3;
+    constexpr uint64_t kAdvertIntervalSec = 1;
+    constexpr uint64_t kMasterDownSec = 3;
+    constexpr uint64_t kAdvertInterval = Seconds(kAdvertIntervalSec);
+    constexpr uint64_t kMasterDown = Seconds(kMasterDownSec);
 
     struct Vrrp6TickEvent : Event
     {
@@ -46,7 +48,7 @@ namespace
 
     uint64_t Skew(uint8_t priority)
     {
-        return uint64_t(255 - priority) / 64;
+        return Seconds(uint64_t(255 - priority) / 64);
     }
 }
 
@@ -119,7 +121,7 @@ void Router::SendVrrp6Advert(Vrrp6Group &g)
     Vrrp6Packet p;
     p.vrid = g.vrid;
     p.priority = g.priority;
-    p.advertInterval = uint16_t(kAdvertInterval);
+    p.advertInterval = uint16_t(kAdvertIntervalSec);
     p.addresses = { g.vip };
     std::vector<uint8_t> payload = p.ToBytes(g.port->ip6, AllVrrp6());
 
@@ -167,7 +169,7 @@ void Router::HandleVrrp6(Port *ingress, const Ipv6Packet &pkt,
         if(pkt.srcIp == ingress->ip6)
             return;
 
-        uint64_t down = now + kMasterDown * p.advertInterval;
+        uint64_t down = now + Seconds(kMasterDownSec * uint64_t(p.advertInterval));
         bool senderWins = p.priority > g.priority ||
                           (p.priority == g.priority &&
                            ingress->ip6 < pkt.srcIp);

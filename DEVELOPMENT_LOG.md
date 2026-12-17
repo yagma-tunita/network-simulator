@@ -3508,6 +3508,38 @@ Conventions:
 
 ---
 
+## Phase 224 — Nanosecond time base (2026-12-17)
+
+- Added `core/TimeUnits.hpp` (header-only): `kNano/kMicro/kMilli/kSecond`,
+  `Nanos/Micros/Millis/Seconds`, `ParseDuration` (bare number = nanoseconds,
+  suffix `ns|us|ms|s`), `ParseSecondsOrSuffixed` (bare number = seconds) and
+  `FormatDuration`.
+- The engine tick is now one nanosecond. The 19 device/netstack time constants
+  and the bare time literals at scheduling call sites (LLDP 30 s, BGP
+  keepalive/reconnect 30 s, PIM 60 s, LACP 1 s, QoS shaping 1 s, RIP trigger
+  1 s, port-queue drain 1 s) are expressed through `Seconds()`.
+- Wire-valued protocol fields keep their seconds form: OSPF/OSPFv3 hello and
+  dead intervals (`kOspfHelloSeconds`/`kOspfDeadSeconds`), VRRP advert interval
+  and master-down (`kAdvertIntervalSec`/`kMasterDownSec`), LSA age steps, TCP
+  timestamp clock (milliseconds) and SYN-cookie bucket (`now / Seconds(30)`).
+- `now` arithmetic that assumed "ticks are seconds" was converted: ARP/ND/LLDP
+  expiry, DHCP lease and offer timers, switch DHCP snooping bindings, DNS
+  secondary/SOA/cache-expiry timers, DNS TSIG time-signed, SNMPv3 engine time,
+  QoS and storm-control token buckets, BGP hold timer, LACP timeout.
+- Scenario-facing time arguments keep their previous meaning: `run`/`wait`
+  bare numbers are seconds, `connect ... [delay]` and `set-link ... jitter`
+  bare numbers are seconds (default 1 s) with `ns|us|ms|s` suffixes available;
+  Lua `run(seconds)` and `topo.connect(..., delay)` behave the same. Typed-spec
+  link delays serialize as `<ns>ns` so save/load round-trips exactly.
+- pcap timestamps now convert ticks to seconds/microseconds.
+- Recomputed the 4 golden state digests, the golden trace hashes and the 8
+  scenario `.want` files that assert raw `time=` / `delay_sum=` / `interval=`
+  values.
+- Verified: 2009 unit checks, 225 Windows scenarios, golden state 4/4, golden
+  trace 4/4, Go tool tests.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

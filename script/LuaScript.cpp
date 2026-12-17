@@ -11,6 +11,7 @@
 #include "../core/Ipv6.hpp"
 #include "../core/Ipv6Subnet.hpp"
 #include "../core/Mac.hpp"
+#include "../core/TimeUnits.hpp"
 #include <lua.hpp>
 #include <iostream>
 #include <fstream>
@@ -374,7 +375,7 @@ end
             return luaL_error(L, "delay must be non-negative");
         try
         {
-            ctx->cmd->topo->Connect(da, ia, db, ib, uint64_t(delay));
+            ctx->cmd->topo->Connect(da, ia, db, ib, Seconds(uint64_t(delay)));
         }
         catch(const std::exception &e)
         {
@@ -654,7 +655,7 @@ end
             if(sec < 0 || sec > 1e9)
                 return luaL_error(L, "run duration out of range");
             ctx->cmd->engine->RunUntil(ctx->cmd->engine->Now() +
-                                       uint64_t(sec));
+                                       Seconds(uint64_t(sec)));
         }
         else
             ctx->cmd->engine->Run();

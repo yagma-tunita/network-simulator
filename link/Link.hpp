@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <random>
 #include "../core/EthernetFrame.hpp"
+#include "../core/TimeUnits.hpp"
 
 struct Port;
 struct Scheduler;
@@ -12,7 +13,7 @@ struct Link
     Port *A = nullptr;
     Port *B = nullptr;
     Scheduler *scheduler = nullptr;
-    uint64_t delay = 1;
+    uint64_t delay = Seconds(1);
     bool enabled = true;
 
     double lossPct = 0.0;

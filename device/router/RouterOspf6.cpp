@@ -200,7 +200,7 @@ void Router::Ospf6Tick(uint64_t gen)
     uint64_t now = clock ? clock->Now() : 0;
     bool changed = false;
 
-    uint64_t elapsed = now >= ospf6LastAge ? now - ospf6LastAge : 0;
+    uint64_t elapsed = now >= ospf6LastAge ? (now - ospf6LastAge) / kSecond : 0;
     ospf6LastAge = now;
     bool refresh = false;
     std::vector<std::pair<uint32_t, Ospf6Lsa>> expired;
@@ -289,8 +289,8 @@ void Router::Ospf6SendHello(Ospf6Interface &ifc)
     FillOspf6Header(h, *this, ifc.area);
     h.helloInterfaceId = ifc.ifaceId;
     h.helloPriority = ifc.virtualLink ? 0 : ifc.priority;
-    h.helloInterval = uint16_t(kOspfHelloInterval);
-    h.deadInterval = uint16_t(kOspfDeadInterval);
+    h.helloInterval = kOspfHelloSeconds;
+    h.deadInterval = kOspfDeadSeconds;
     h.dr = ifc.virtualLink ? Ipv4::Any() : ifc.dr;
     h.bdr = ifc.virtualLink ? Ipv4::Any() : ifc.bdr;
 

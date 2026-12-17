@@ -1,4 +1,5 @@
 #include "Pcap.hpp"
+#include "../core/TimeUnits.hpp"
 
 namespace
 {
@@ -49,8 +50,8 @@ void PcapWriter::Write(uint64_t t, const std::vector<uint8_t> &bytes)
         return;
     }
 
-    Put32(fp, uint32_t(t));
-    Put32(fp, 0);
+    Put32(fp, uint32_t(t / kSecond));
+    Put32(fp, uint32_t((t % kSecond) / kMicro));
     Put32(fp, uint32_t(bytes.size()));
     Put32(fp, uint32_t(bytes.size()));
     if(!bytes.empty())

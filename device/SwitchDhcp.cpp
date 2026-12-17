@@ -61,7 +61,7 @@ bool Switch::ProcessDhcpSnooping(Port *port, const FramePtr &frame)
             b.ip = msg.yiaddr;
             b.port = client;
             b.expires = (msg.hasLease && msg.leaseTime > 0)
-                ? now + msg.leaseTime : now + 300;
+                ? now + Seconds(msg.leaseTime) : now + Seconds(300);
             dhcpBindings[msg.yiaddr] = b;
         }
     }

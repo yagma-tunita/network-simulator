@@ -12,6 +12,7 @@
 #include "../core/OspfPacket.hpp"
 #include "../core/Ospf6Packet.hpp"
 #include "../core/BgpMessage.hpp"
+#include "../core/TimeUnits.hpp"
 #include "../netstack/TcpConnection.hpp"
 #include <map>
 #include <tuple>
@@ -326,11 +327,11 @@ struct Router : Device
     using OspfKey = std::tuple<uint8_t, uint32_t, uint32_t>;
 
     static constexpr std::size_t kMaxPendingPerDest = 32;
-    static constexpr uint64_t kPendingTimeout = 300;
-    static constexpr uint64_t kPendingSweep = 10;
+    static constexpr uint64_t kPendingTimeout = Seconds(300);
+    static constexpr uint64_t kPendingSweep = Seconds(10);
     static constexpr std::size_t kMaxNat = 4096;
-    static constexpr uint64_t kRipInterval = 30;
-    static constexpr uint64_t kRipTimeout = 180;
+    static constexpr uint64_t kRipInterval = Seconds(30);
+    static constexpr uint64_t kRipTimeout = Seconds(180);
     static constexpr uint16_t kRipInfinity = 16;
 
     ArpAgent arp;
@@ -386,8 +387,10 @@ struct Router : Device
     uint64_t ripTriggerGen = 0;
     bool ripTriggerPending = false;
 
-    static constexpr uint64_t kOspfHelloInterval = 10;
-    static constexpr uint64_t kOspfDeadInterval = 40;
+    static constexpr uint16_t kOspfHelloSeconds = 10;
+    static constexpr uint16_t kOspfDeadSeconds = 40;
+    static constexpr uint64_t kOspfHelloInterval = Seconds(kOspfHelloSeconds);
+    static constexpr uint64_t kOspfDeadInterval = Seconds(kOspfDeadSeconds);
 
     bool ospfEnabled = false;
     uint64_t ospfGen = 0;

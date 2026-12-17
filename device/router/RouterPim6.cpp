@@ -131,7 +131,7 @@ void Router::SetPim6(bool on, const Ipv6 &rp)
     if(scheduler)
     {
         uint64_t gen = ++pim6Gen;
-        scheduler->ScheduleAfter(60,
+        scheduler->ScheduleAfter(Seconds(60),
             std::make_unique<Pim6TickEvent>(this, gen));
     }
 }
@@ -179,7 +179,7 @@ void Router::Pim6Tick(uint64_t gen)
     if(scheduler)
     {
         uint64_t next = ++pim6Gen;
-        scheduler->ScheduleAfter(60,
+        scheduler->ScheduleAfter(Seconds(60),
             std::make_unique<Pim6TickEvent>(this, next));
     }
 }

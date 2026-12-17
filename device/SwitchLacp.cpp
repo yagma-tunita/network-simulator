@@ -41,7 +41,7 @@ void Switch::StartLacp()
     ++lacpGen;
     if(!HasLacpMembers() || !scheduler)
         return;
-    scheduler->ScheduleAfter(1,
+    scheduler->ScheduleAfter(Seconds(1),
         std::make_unique<LacpTickEvent>(this, lacpGen));
 }
 
@@ -64,7 +64,7 @@ void Switch::LacpTick(uint64_t gen)
             p->lacpSeen = false;
             continue;
         }
-        if(p->lacpSeen && now - p->lacpLastRx > 3)
+        if(p->lacpSeen && now - p->lacpLastRx > Seconds(3))
         {
             p->lacpSeen = false;
             if(p->lacpSynced)
@@ -78,7 +78,7 @@ void Switch::LacpTick(uint64_t gen)
         macTable.clear();
 
     if(HasLacpMembers() && scheduler)
-        scheduler->ScheduleAfter(1,
+        scheduler->ScheduleAfter(Seconds(1),
             std::make_unique<LacpTickEvent>(this, lacpGen));
 }
 

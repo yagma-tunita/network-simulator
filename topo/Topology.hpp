@@ -10,6 +10,7 @@
 #include "../core/Ipv4.hpp"
 #include "../core/Ipv4Subnet.hpp"
 #include "../core/Mac.hpp"
+#include "../core/TimeUnits.hpp"
 
 struct Engine;
 struct Device;
@@ -46,7 +47,7 @@ struct Topology
 
     Link *Connect(const std::string &devA, std::size_t idxA,
                   const std::string &devB, std::size_t idxB,
-                  uint64_t delay = 1);
+                  uint64_t delay = Seconds(1));
 
     void AddRoute(const std::string &router, const Ipv4Subnet &dst, const Ipv4 &nextHop);
 

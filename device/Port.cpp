@@ -4,6 +4,7 @@
 #include "../core/IpPacket.hpp"
 #include "../core/Ipv6Packet.hpp"
 #include "../core/Ipv6Fragment.hpp"
+#include "../core/TimeUnits.hpp"
 #include "../engine/Clock.hpp"
 #include "../engine/Event.hpp"
 #include "../engine/Scheduler.hpp"
@@ -186,7 +187,7 @@ bool Port::HandleIpFragment(FramePtr &frame, const IpPacket &pkt)
     uint64_t now = owner && owner->clock ? owner->clock->Now() : 0;
     for(auto it = ipFragments.begin(); it != ipFragments.end();)
     {
-        if(now > it->second.lastSeen + 300)
+        if(now > it->second.lastSeen + Seconds(300))
             it = ipFragments.erase(it);
         else
             ++it;
@@ -271,7 +272,7 @@ bool Port::HandleIpv6Fragment(FramePtr &frame, const Ipv6Packet &pkt)
     uint64_t now = owner && owner->clock ? owner->clock->Now() : 0;
     for(auto it = ip6Fragments.begin(); it != ip6Fragments.end();)
     {
-        if(now > it->second.lastSeen + 60)
+        if(now > it->second.lastSeen + Seconds(60))
             it = ip6Fragments.erase(it);
         else
             ++it;
@@ -365,7 +366,7 @@ void Port::ScheduleQueueDrain()
     if(queueDrainPending || !owner || !owner->scheduler)
         return;
     queueDrainPending = true;
-    owner->scheduler->ScheduleAfter(1, std::make_unique<PortQueueEvent>(this));
+    owner->scheduler->ScheduleAfter(Seconds(1), std::make_unique<PortQueueEvent>(this));
 }
 
 void Port::DrainQueue()

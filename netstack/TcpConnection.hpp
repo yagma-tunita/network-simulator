@@ -2,6 +2,7 @@
 
 #include "../core/TcpSegment.hpp"
 #include "../core/Ipv4.hpp"
+#include "../core/TimeUnits.hpp"
 #include <cstdint>
 #include <cstddef>
 #include <vector>
@@ -40,7 +41,7 @@ struct TcpConnection
     uint16_t pathMtu = 1500;
     uint16_t pmtuCeiling = 1500;
     uint64_t pmtuNextProbe = 0;
-    uint64_t pmtuProbeInterval = 60;
+    uint64_t pmtuProbeInterval = Seconds(60);
     std::function<uint16_t()> queryPathMtu;
     bool plpmtudEnabled = false;
     bool plpmtudProbeInFlight = false;
@@ -51,7 +52,7 @@ struct TcpConnection
     uint32_t plpmtudProbeSeq = 0;
     uint32_t plpmtudProbeEnd = 0;
     uint64_t plpmtudNextProbe = 0;
-    uint64_t plpmtudInterval = 1;
+    uint64_t plpmtudInterval = Seconds(1);
     uint16_t SegmentMss() const;
     uint8_t peerWscale = 0;
     uint8_t rcvWscale = 7;
@@ -71,7 +72,7 @@ struct TcpConnection
     bool ackPending = false;
     uint64_t ackGen = 0;
     uint8_t delayedAckSegs = 0;
-    static constexpr uint64_t kDelayedAckDelay = 2;
+    static constexpr uint64_t kDelayedAckDelay = Seconds(2);
 
     std::map<uint32_t, std::vector<uint8_t>> unacked;
     std::map<uint32_t, std::vector<uint8_t>> ooo;
@@ -84,8 +85,8 @@ struct TcpConnection
     Scheduler *scheduler = nullptr;
 
     bool keepaliveEnabled = false;
-    uint64_t keepIdle = 300;
-    uint64_t keepInterval = 75;
+    uint64_t keepIdle = Seconds(300);
+    uint64_t keepInterval = Seconds(75);
     uint8_t keepMaxProbes = 3;
     uint8_t keepProbes = 0;
     uint64_t lastActivity = 0;
@@ -107,9 +108,9 @@ struct TcpConnection
     std::size_t sendOff = 0;
     std::vector<uint8_t> appRx;
 
-    uint64_t rto = 50;
-    uint64_t rtoMin = 20;
-    uint64_t rtoMax = 500;
+    uint64_t rto = Seconds(50);
+    uint64_t rtoMin = Seconds(20);
+    uint64_t rtoMax = Seconds(500);
     double srtt = 0;
     double rttvar = 0;
     bool rttValid = false;
@@ -148,8 +149,8 @@ struct TcpConnection
     uint32_t prrCwndBefore = 0;
 
     void SetScheduler(Scheduler *s);
-    void SetKeepalive(bool on, uint64_t idle = 300, uint64_t interval = 75,
-                      uint8_t probes = 3);
+    void SetKeepalive(bool on, uint64_t idle = Seconds(300),
+                      uint64_t interval = Seconds(75), uint8_t probes = 3);
     void OnKeepaliveEvent(uint64_t gen);
     void UpdateRtt(double sample);
     void OnCongestionLoss(uint64_t now);

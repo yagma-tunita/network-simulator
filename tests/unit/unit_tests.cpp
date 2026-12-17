@@ -36,6 +36,7 @@
 #include "core/SnmpMessage.hpp"
 #include "core/SnmpV3Message.hpp"
 #include "core/TcpSegment.hpp"
+#include "core/TimeUnits.hpp"
 #include "core/UdpDatagram.hpp"
 #include "core/Vrrp6Packet.hpp"
 #include "core/VrrpPacket.hpp"
@@ -462,12 +463,12 @@ static void TestMessagesExtra() {
 static void TestEngineBasics() {
   Engine e;
   int count = 0;
-  e.ScheduleAt(10, std::make_unique<CountEvent>(&count));
-  e.ScheduleAt(5, std::make_unique<CountEvent>(&count));
-  e.RunUntil(5);
+  e.ScheduleAt(Seconds(10), std::make_unique<CountEvent>(&count));
+  e.ScheduleAt(Seconds(5), std::make_unique<CountEvent>(&count));
+  e.RunUntil(Seconds(5));
   CHECK(count == 1);
-  CHECK(e.Now() == 5);
-  e.RunUntil(10);
+  CHECK(e.Now() == Seconds(5));
+  e.RunUntil(Seconds(10));
   CHECK(count == 2);
   e.Reset();
   CHECK(e.Now() == 0);
@@ -484,7 +485,7 @@ static void TestEngineBasics() {
   CountEvent *cancelled = cancelledEv.get();
   ce.ScheduleAt(50, std::move(cancelledEv));
   cancelled->cancelled = true;
-  ce.RunUntil(100);
+  ce.RunUntil(Seconds(100));
   CHECK(ran == 1);
   CHECK(ce.Now() == 10);
   CHECK(ce.queue.Empty());
@@ -621,11 +622,11 @@ static void TestPortQueue() {
   CHECK(pa->queueDrops == 1);
   CHECK(pa->queueMaxDepth == 2);
   CHECK(pa->egressQueue.size() == 2);
-  e.RunUntil(20);
+  e.RunUntil(Seconds(20));
   CHECK(pa->egressQueue.empty());
   CHECK(pa->queueDrops == 1);
-  CHECK(pa->queueDelaySum == 3);
-  CHECK(pa->queueDelayMax == 2);
+  CHECK(pa->queueDelaySum == Seconds(3));
+  CHECK(pa->queueDelayMax == Seconds(2));
   pa->SetPortQueue(0, 0);
 
   auto makeIpFrame = [&]() {
@@ -653,7 +654,7 @@ static void TestPortQueue() {
   CHECK(IpPacket::TryFromBytes(pa->egressQueue.back().frame->payload, marked));
   CHECK(marked.ecn == 3);
   pa->SetPortQueue(0, 0);
-  e.RunUntil(30);
+  e.RunUntil(Seconds(30));
 }
 
 static void TestUdpFlow() {
@@ -669,10 +670,10 @@ static void TestUdpFlow() {
   EndDevice *b = dynamic_cast<EndDevice *>(t.FindDevice("B"));
   CHECK(a != nullptr && b != nullptr);
   a->SendPing(Ipv4("10.51.0.2"));
-  e.RunUntil(20);
+  e.RunUntil(Seconds(20));
   b->SetUdpSink(true, 5000);
   a->StartUdpFlow(Ipv4("10.51.0.2"), 5000, 4, 50, 2);
-  e.RunUntil(60);
+  e.RunUntil(Seconds(60));
   CHECK(a->udpFlowSent == 4);
   CHECK(!a->udpFlowActive);
   CHECK(b->udpSinkPackets == 4);
@@ -706,7 +707,7 @@ static void TestPingEndToEnd() {
   CHECK(a != nullptr);
   std::string out = Capture([&]() {
     a->SendPing(Ipv4("10.0.0.2"));
-    e.RunUntil(1000);
+    e.RunUntil(Seconds(1000));
   });
   CHECK(out.find("ping reply") != std::string::npos);
 }
@@ -728,7 +729,7 @@ static void TestRouteEndToEnd() {
   a->SetGateway(Ipv4("10.0.0.254"));
   std::string out = Capture([&]() {
     a->SendPing(Ipv4("10.0.1.2"));
-    e.RunUntil(1000);
+    e.RunUntil(Seconds(1000));
   });
   CHECK(out.find("ping reply") != std::string::npos);
 }
@@ -750,12 +751,12 @@ static void TestIcmpErrors() {
   a->SetGateway(Ipv4("10.0.0.254"));
   std::string out = Capture([&]() {
     a->SendPing(Ipv4("10.9.9.9"));
-    e.RunUntil(1000);
+    e.RunUntil(Seconds(1000));
   });
   CHECK(out.find("icmp unreachable") != std::string::npos);
   std::string out2 = Capture([&]() {
     a->SendPing(Ipv4("10.0.1.2"), 0, 1);
-    e.RunUntil(2000);
+    e.RunUntil(Seconds(2000));
   });
   CHECK(out2.find("icmp time exceeded") != std::string::npos);
 }
@@ -1245,7 +1246,7 @@ static void TestTraceroute() {
   a->SetGateway(Ipv4("10.0.0.254"));
   std::string out = Capture([&]() {
     a->Traceroute(Ipv4("10.0.1.2"), 5);
-    e.RunUntil(2000);
+    e.RunUntil(Seconds(2000));
   });
   CHECK(out.find("hop 1: 10.0.0.254") != std::string::npos);
   CHECK(out.find("hop 2: 10.0.1.2") != std::string::npos);
@@ -1281,7 +1282,7 @@ static void TestUdpEcho() {
   b->SetUdpEcho(true, 7);
   std::string out = Capture([&]() {
     a->SendUdp(Ipv4("10.0.0.2"), 7, "hello");
-    e.RunUntil(1000);
+    e.RunUntil(Seconds(1000));
   });
   CHECK(out.find("udp from 10.0.0.2:7 \"hello\"") != std::string::npos);
 }
@@ -2718,7 +2719,7 @@ static void TestExperimentSpec() {
   CHECK(cmds[3] == "add-port SW1 11:11:11:11:11:01");
   CHECK(cmds[4] == "set-ip6 SW1:0 2001:db8::1/64");
   CHECK(cmds[5] == "set-trunk SW1:0 10");
-  CHECK(cmds[6] == "connect PC1:0 SW1:0 3");
+  CHECK(cmds[6] == "connect PC1:0 SW1:0 3ns");
   CHECK(cmds[7] == "set-bridge SW1 4096");
   CHECK(cmds[8] == "set-stp-mode SW1 rstp");
   CHECK(cmds[9] == "set-stp SW1 on");
@@ -2829,7 +2830,7 @@ static void TestLinkImpair() {
         Mac("02:00:00:00:30:02"), Mac("02:00:00:00:30:01"),
         EthernetFrame::kIPv4, std::vector<uint8_t>(20, 0)));
   });
-  e.RunUntil(100);
+  e.RunUntil(Seconds(100));
   l->ClearImpair();
   l->SetLoss(0);
   l->SetDup(100);
@@ -2839,7 +2840,7 @@ static void TestLinkImpair() {
         Mac("02:00:00:00:30:02"), Mac("02:00:00:00:30:01"),
         EthernetFrame::kIPv4, std::vector<uint8_t>(20, 0)));
   });
-  e.RunUntil(200);
+  e.RunUntil(Seconds(200));
   l->ClearImpair();
 }
 static void TestAes() {
@@ -3770,7 +3771,7 @@ static void TestTcpEcho() {
   b->SetTcpEcho(true, 80);
   std::string out = Capture([&]() {
     a->TcpEchoClient(Ipv4("10.0.0.2"), 80, "hello");
-    e.RunUntil(2000);
+    e.RunUntil(Seconds(2000));
   });
   CHECK(out.find("tcp-lite echo from 10.0.0.2:80 \"hello\"") !=
         std::string::npos);
@@ -3796,7 +3797,7 @@ static void TestAcl() {
             IpPacket::kIcmp);
   std::string out = Capture([&]() {
     a->SendPing(Ipv4("10.0.1.2"));
-    e.RunUntil(500);
+    e.RunUntil(Seconds(500));
   });
   CHECK(out.find("ping timeout") != std::string::npos);
 }
@@ -3812,7 +3813,7 @@ static void TestTcpCore() {
   b.onData = [&](const std::vector<uint8_t> &d) {
     got.append(reinterpret_cast<const char *>(d.data()), d.size());
   };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   CHECK(b.state == TcpConnection::Established);
   CHECK(a.wsEnabled);
@@ -3824,12 +3825,12 @@ static void TestTcpCore() {
   CHECK(a.tsEnabled);
   CHECK(b.tsEnabled);
   a.SendData({'h', 'e', 'l', 'l', 'o'});
-  e.RunUntil(2000);
+  e.RunUntil(Seconds(2000));
   CHECK(got == "hello");
   a.Close();
-  e.RunUntil(3000);
+  e.RunUntil(Seconds(3000));
   b.Close();
-  e.RunUntil(20000);
+  e.RunUntil(Seconds(20000));
   CHECK(a.state == TcpConnection::Closed);
   CHECK(b.state == TcpConnection::Closed);
 }
@@ -3841,7 +3842,7 @@ static void TestTcpPathMtu() {
   Wire w(&e, &a, &b);
   b.Listen(Ipv4("10.0.0.2"), 80);
   a.OpenActive(Ipv4("10.0.0.1"), 40000, Ipv4("10.0.0.2"), 80, 0);
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   CHECK(a.tsEnabled);
   a.mssLimit = 1460;
@@ -3856,13 +3857,13 @@ static void TestTcpPathMtu() {
   std::size_t got = 0;
   b.onData = [&](const std::vector<uint8_t> &d) { got += d.size(); };
   a.SendData(std::vector<uint8_t>(1200, 0x31));
-  e.RunUntil(20000);
+  e.RunUntil(Seconds(20000));
   CHECK(got == 1200);
   a.peerMss = 1460;
   a.pmtuCeiling = 1500;
   a.pmtuNextProbe = 0;
   a.SendData(std::vector<uint8_t>(100, 0x32));
-  e.RunUntil(40000);
+  e.RunUntil(Seconds(40000));
   CHECK(got == 1300);
   CHECK(a.pathMtu == 1500);
   CHECK(a.mss == 1460);
@@ -3880,7 +3881,7 @@ static void TestTcpSack() {
   b.onData = [&](const std::vector<uint8_t> &d) {
     got.append(reinterpret_cast<const char *>(d.data()), d.size());
   };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   CHECK(a.sackEnabled);
   CHECK(b.sackEnabled);
@@ -3889,7 +3890,7 @@ static void TestTcpSack() {
   w.dropA = true;
   a.SendData({'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j',
               'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't'});
-  e.RunUntil(5000);
+  e.RunUntil(Seconds(5000));
   CHECK(got == "abcdefghijklmnopqrst");
   CHECK(a.totalRetransmits > 0);
   CHECK(!a.inRecovery);
@@ -3902,12 +3903,12 @@ static void TestTcpSimultaneous() {
   Wire w(&e, &a, &b);
   a.OpenActive(Ipv4("10.0.0.1"), 40000, Ipv4("10.0.0.2"), 40001, 1000);
   b.OpenActive(Ipv4("10.0.0.2"), 40001, Ipv4("10.0.0.1"), 40000, 2000);
-  e.RunUntil(2000);
+  e.RunUntil(Seconds(2000));
   CHECK(a.state == TcpConnection::Established);
   CHECK(b.state == TcpConnection::Established);
   a.Close();
   b.Close();
-  e.RunUntil(20000);
+  e.RunUntil(Seconds(20000));
   CHECK(a.state == TcpConnection::Closed);
   CHECK(b.state == TcpConnection::Closed);
 }
@@ -3923,19 +3924,19 @@ static void TestTcpPersist() {
   b.onData = [&](const std::vector<uint8_t> &d) {
     got.append(reinterpret_cast<const char *>(d.data()), d.size());
   };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   b.rcvWnd = 0;
   b.SendSeg(TcpSegment::kAck, b.sndNxt, b.rcvNxt, std::vector<uint8_t>(),
             false);
-  e.RunUntil(1100);
+  e.RunUntil(Seconds(1100));
   CHECK(a.sndWnd == 0);
   a.SendData({'z'});
-  e.RunUntil(2000);
+  e.RunUntil(Seconds(2000));
   b.rcvWnd = 65535;
   b.SendSeg(TcpSegment::kAck, b.sndNxt, b.rcvNxt, std::vector<uint8_t>(),
             false);
-  e.RunUntil(6000);
+  e.RunUntil(Seconds(6000));
   CHECK(got == "z");
 }
 static void TestTcpLimit() {
@@ -3971,12 +3972,12 @@ static void TestTcpDelayedAck() {
   b.onData = [&](const std::vector<uint8_t> &d) {
     got.append(reinterpret_cast<const char *>(d.data()), d.size());
   };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   uint64_t t = e.now;
   a.SendData({'x'});
-  e.RunUntil(t + 2);
+  e.RunUntil(t + Seconds(2));
   CHECK(a.sndUna != a.sndNxt);
-  e.RunUntil(t + 50);
+  e.RunUntil(t + Seconds(50));
   CHECK(a.sndUna == a.sndNxt);
   CHECK(got == "x");
 }
@@ -3992,12 +3993,12 @@ static void TestTcpNagle() {
   b.onData = [&](const std::vector<uint8_t> &d) {
     got.append(reinterpret_cast<const char *>(d.data()), d.size());
   };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   uint64_t t = e.now;
   a.SendData({'a'});
   a.SendData({'b'});
   CHECK(a.sndNxt - a.sndUna == 1);
-  e.RunUntil(t + 100);
+  e.RunUntil(t + Seconds(100));
   CHECK(got == "ab");
 }
 static void TestTcpDsack() {
@@ -4012,10 +4013,10 @@ static void TestTcpDsack() {
   b.onData = [&](const std::vector<uint8_t> &d) {
     got.append(reinterpret_cast<const char *>(d.data()), d.size());
   };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   uint32_t dseq = a.sndNxt;
   a.SendData({'x'});
-  e.RunUntil(1500);
+  e.RunUntil(Seconds(1500));
   CHECK(got == "x");
   CHECK(a.dsacks == 0);
   TcpSegment dup;
@@ -4027,7 +4028,7 @@ static void TestTcpDsack() {
   dup.window = 65535;
   dup.payload = {'x'};
   b.OnSegment(dup, a.localIp);
-  e.RunUntil(2000);
+  e.RunUntil(Seconds(2000));
   CHECK(a.dsacks > 0);
 }
 static void TestTcpLargeTransfer() {
@@ -4041,10 +4042,10 @@ static void TestTcpLargeTransfer() {
   std::vector<uint8_t> big(65536, 0x5a);
   std::size_t got = 0;
   b.onData = [&](const std::vector<uint8_t> &d) { got += d.size(); };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   a.SendData(big);
-  e.RunUntil(200000);
+  e.RunUntil(Seconds(200000));
   CHECK(got == big.size());
 }
 static void TestTcpPaws() {
@@ -4053,13 +4054,16 @@ static void TestTcpPaws() {
   a.SetScheduler(&e);
   b.SetScheduler(&e);
   Wire w(&e, &a, &b);
+  int warm = 0;
+  e.ScheduleAfter(Millis(10), std::make_unique<CountEvent>(&warm));
+  e.RunUntil(Millis(10));
   b.Listen(Ipv4("10.0.0.2"), 80);
   a.OpenActive(Ipv4("10.0.0.1"), 40000, Ipv4("10.0.0.2"), 80, 0);
   std::string got;
   b.onData = [&](const std::vector<uint8_t> &d) {
     got.append(reinterpret_cast<const char *>(d.data()), d.size());
   };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   CHECK(b.tsEnabled);
   CHECK(b.tsRecent > 0);
@@ -4121,9 +4125,12 @@ static void TestTcpPawsRst() {
   a.SetScheduler(&e);
   b.SetScheduler(&e);
   Wire w(&e, &a, &b);
+  int warm = 0;
+  e.ScheduleAfter(Millis(10), std::make_unique<CountEvent>(&warm));
+  e.RunUntil(Millis(10));
   b.Listen(Ipv4("10.0.0.2"), 80);
   a.OpenActive(Ipv4("10.0.0.1"), 40000, Ipv4("10.0.0.2"), 80, 0);
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   CHECK(a.tsEnabled);
   CHECK(a.tsRecent > 0);
@@ -4149,22 +4156,22 @@ static void TestTcpZeroWindowGate() {
   b.onData = [&](const std::vector<uint8_t> &d) {
     got.append(reinterpret_cast<const char *>(d.data()), d.size());
   };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   b.rcvWnd = 0;
   b.SendSeg(TcpSegment::kAck, b.sndNxt, b.rcvNxt, std::vector<uint8_t>(),
             false);
-  e.RunUntil(1100);
+  e.RunUntil(Seconds(1100));
   CHECK(a.sndWnd == 0);
   uint32_t before = a.sndNxt;
   a.SendData({'z'});
-  e.RunUntil(3000);
+  e.RunUntil(Seconds(3000));
   CHECK(a.sndNxt == before);
   CHECK(got.empty());
   b.rcvWnd = 65535;
   b.SendSeg(TcpSegment::kAck, b.sndNxt, b.rcvNxt, std::vector<uint8_t>(),
             false);
-  e.RunUntil(8000);
+  e.RunUntil(Seconds(8000));
   CHECK(got == "z");
   CHECK(a.sndNxt > before);
 }
@@ -4176,7 +4183,7 @@ static void TestTcpRstValidation() {
   Wire w(&e, &a, &b);
   b.Listen(Ipv4("10.0.0.2"), 80);
   a.OpenActive(Ipv4("10.0.0.1"), 40000, Ipv4("10.0.0.2"), 80, 0);
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   TcpSegment rst;
   rst.srcPort = 80;
@@ -4198,11 +4205,11 @@ static void TestTcpRttReset() {
   Wire w(&e, &a, &b);
   b.Listen(Ipv4("10.0.0.2"), 80);
   a.OpenActive(Ipv4("10.0.0.1"), 40000, Ipv4("10.0.0.2"), 80, 1000);
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   CHECK(!a.rttValid);
   a.SendData({'a', 'b'});
-  e.RunUntil(2000);
+  e.RunUntil(Seconds(2000));
   CHECK(a.rttValid);
   CHECK(a.rto >= a.rtoMin);
   CHECK(a.rto <= a.rtoMax);
@@ -4227,11 +4234,11 @@ static void TestTcpRetransmit() {
   b.onData = [&](const std::vector<uint8_t> &d) {
     got.append(reinterpret_cast<const char *>(d.data()), d.size());
   };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   w.dropA = true;
   a.SendData({'x'});
-  e.RunUntil(5000);
+  e.RunUntil(Seconds(5000));
   CHECK(got == "x");
   CHECK(a.totalRetransmits > 0);
 }
@@ -4248,11 +4255,11 @@ static void TestTcpCubic() {
   b.onData = [&](const std::vector<uint8_t> &d) {
     got.append(reinterpret_cast<const char *>(d.data()), d.size());
   };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   w.dropA = true;
   a.SendData({'c', 'u', 'b', 'i', 'c'});
-  e.RunUntil(10000);
+  e.RunUntil(Seconds(10000));
   CHECK(got == "cubic");
   CHECK(a.totalRetransmits > 0);
   CHECK(a.cubicWMax > 0.0);
@@ -4270,11 +4277,11 @@ static void TestTcpTlp() {
   b.onData = [&](const std::vector<uint8_t> &d) {
     got.append(reinterpret_cast<const char *>(d.data()), d.size());
   };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   w.dropA = true;
   a.SendData({'t', 'l', 'p'});
-  e.RunUntil(10000);
+  e.RunUntil(Seconds(10000));
   CHECK(got == "tlp");
   CHECK(a.tlpProbes > 0);
 }
@@ -4291,13 +4298,13 @@ static void TestTcpPrr() {
   b.onData = [&](const std::vector<uint8_t> &d) {
     got.append(reinterpret_cast<const char *>(d.data()), d.size());
   };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   std::vector<uint8_t> data(5000, 'p');
   a.cwnd = 6000;
   w.dropA = true;
   a.SendData(data);
-  e.RunUntil(20000);
+  e.RunUntil(Seconds(20000));
   CHECK(got.size() == data.size());
   CHECK(a.prrAcked > 0);
 }
@@ -4314,14 +4321,14 @@ static void TestTcpRack() {
   b.onData = [&](const std::vector<uint8_t> &d) {
     got.append(reinterpret_cast<const char *>(d.data()), d.size());
   };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   std::vector<uint8_t> data(5000, 'r');
   a.cwnd = 6000;
   a.rackRtt = 1;
   w.dropA = true;
   a.SendData(data);
-  e.RunUntil(20000);
+  e.RunUntil(Seconds(20000));
   CHECK(got.size() == data.size());
   CHECK(a.rackRetransmits > 0);
 }
@@ -4336,11 +4343,11 @@ static void TestTcpPacing() {
   a.OpenActive(Ipv4("10.0.0.1"), 40000, Ipv4("10.0.0.2"), 80, 1000);
   std::size_t got = 0;
   b.onData = [&](const std::vector<uint8_t> &d) { got += d.size(); };
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   std::vector<uint8_t> data(5000, 'p');
   a.SendData(data);
-  e.RunUntil(200000);
+  e.RunUntil(Seconds(200000));
   CHECK(got == data.size());
 }
 static void TestTcpEcn() {
@@ -4351,7 +4358,7 @@ static void TestTcpEcn() {
   Wire w(&e, &a, &b);
   b.Listen(Ipv4("10.0.0.2"), 80);
   a.OpenActive(Ipv4("10.0.0.1"), 40000, Ipv4("10.0.0.2"), 80, 1000);
-  e.RunUntil(1000);
+  e.RunUntil(Seconds(1000));
   CHECK(a.state == TcpConnection::Established);
   CHECK(a.ecnEnabled);
   CHECK(b.ecnEnabled);
@@ -5175,6 +5182,42 @@ static void TestPim6RouterCoverage() {
   r->SetPim6(false, Ipv6());
   CHECK(!r->pim6Enabled);
 }
+static void TestTimeUnits() {
+  CHECK(kNano == 1);
+  CHECK(kMicro == 1000);
+  CHECK(kMilli == 1000000);
+  CHECK(kSecond == 1000000000ull);
+  CHECK(Seconds(1) == kSecond);
+  CHECK(Seconds(30) == 30000000000ull);
+  CHECK(Millis(2) == 2000000ull);
+  uint64_t ns = 0;
+  CHECK(ParseDuration("500ns", ns) && ns == 500);
+  CHECK(ParseDuration("10us", ns) && ns == 10000);
+  CHECK(ParseDuration("2ms", ns) && ns == 2000000);
+  CHECK(ParseDuration("30s", ns) && ns == 30000000000ull);
+  CHECK(ParseDuration("123", ns) && ns == 123);
+  CHECK(!ParseDuration("", ns));
+  CHECK(!ParseDuration("abc", ns));
+  CHECK(!ParseDuration("10xs", ns));
+  CHECK(!ParseDuration("-5s", ns));
+  CHECK(!ParseDuration("10 s", ns));
+  CHECK(!ParseDuration("s", ns));
+  CHECK(ParseSecondsOrSuffixed("20", ns) && ns == 20000000000ull);
+  CHECK(ParseSecondsOrSuffixed("5ms", ns) && ns == 5000000);
+  CHECK(!ParseSecondsOrSuffixed("5x", ns));
+  CHECK(!ParseSecondsOrSuffixed("", ns));
+  CHECK(FormatDuration(0) == "0ns");
+  CHECK(FormatDuration(500) == "500ns");
+  CHECK(FormatDuration(1000) == "1us");
+  CHECK(FormatDuration(1200) == "1.2us");
+  CHECK(FormatDuration(1250) == "1.25us");
+  CHECK(FormatDuration(1005) == "1.005us");
+  CHECK(FormatDuration(1000000) == "1ms");
+  CHECK(FormatDuration(1500000) == "1.5ms");
+  CHECK(FormatDuration(2000000000ull) == "2s");
+  CHECK(FormatDuration(1500000000ull) == "1.5s");
+}
+
 int main() {
   TestIpv4();
   TestSubnet();
@@ -5299,6 +5342,7 @@ TestUdpFlow();
   TestTcpNagle();
   TestTcpLargeTransfer();
   TestTcpPaws();
+  TestTimeUnits();
   std::printf("%d passed, %d failed\n", g_pass, g_fail);
   return g_fail == 0 ? 0 : 1;
 }
