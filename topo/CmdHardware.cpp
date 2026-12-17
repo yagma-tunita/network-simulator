@@ -231,6 +231,57 @@ namespace
     throw std::invalid_argument("port-class <dev:idx> <dscp> <q> | pcp <pcp> <q> | clear");
     }
 
+    void CmdLinkStats([[maybe_unused]] Topology &topo, [[maybe_unused]] const std::vector<std::string> &t)
+    {
+        if (t.size() > 2)
+            throw std::invalid_argument("link-stats [<dev:idx>]");
+        Link *only = nullptr;
+        if (t.size() == 2)
+        {
+            auto ref = ParsePortRef(t[1]);
+            Port *p = topo.FindPort(ref.first, ref.second);
+            if (!p)
+                throw std::invalid_argument("unknown port");
+            if (!p->link)
+                throw std::invalid_argument("port has no link");
+            only = p->link;
+        }
+        const uint64_t now = topo.engine ? topo.engine->Now() : 0;
+        auto nameOf = [&topo](const Device *d) -> std::string {
+            for (const auto &kv : topo.devices)
+                if (kv.second.get() == d)
+                    return kv.first;
+            return "?";
+        };
+        std::size_t printed = 0;
+        for (const std::unique_ptr<Link> &lp : topo.links)
+        {
+            Link *l = lp.get();
+            if (only && l != only)
+                continue;
+            ++printed;
+            const std::string a = (l->A && l->A->owner) ? nameOf(l->A->owner) : "?";
+            const std::string b = (l->B && l->B->owner) ? nameOf(l->B->owner) : "?";
+            std::cout << "link " << a << " <-> " << b
+                      << " rate=" << l->rateBps;
+            for (int d = 0; d < 2; ++d)
+            {
+                const std::string dir = d == 0 ? (a + "->" + b) : (b + "->" + a);
+                double util = now > 0 ? 100.0 * double(l->busyTicks[d]) / double(now)
+                                      : 0.0;
+                std::cout << "  " << dir
+                          << " util=" << util
+                          << "% frames=" << l->frames[d]
+                          << " bytes=" << l->bytes[d]
+                          << " drops=" << l->drops[d]
+                          << " busy=" << FormatDuration(l->busyTicks[d]);
+            }
+            std::cout << "\n";
+        }
+        if (printed == 0 && only == nullptr)
+            std::cout << "no links\n";
+    }
+
     void CmdQueueStatus([[maybe_unused]] Topology &topo, [[maybe_unused]] const std::vector<std::string> &t)
     {
     if (t.size() != 2)
@@ -279,6 +330,8 @@ namespace
                   << " red-drops=" << pq.redDrops
                   << " delay_sum=" << pq.delaySum
                   << " delay_max=" << pq.delayMax
+                  << " served=" << pq.served
+                  << " avg-delay=" << (pq.served ? pq.delaySum / pq.served : 0)
                   << " drops=" << pq.drops << "\n";
     }
     }
@@ -586,6 +639,12 @@ namespace
             throw std::invalid_argument("set-link <dev:idx> rate <bps|10g|25g|100g|400g>");
         p->link->SetRate(ParseLinkRate(t[3]));
     }
+    else if (t[2] == "ber")
+    {
+        if (t.size() != 4)
+            throw std::invalid_argument("set-link <dev:idx> ber <rate>");
+        p->link->SetBer(std::stod(t[3]));
+    }
     else if (t[2] == "loss" || t[2] == "dup" || t[2] == "jitter" ||
              t[2] == "mtu")
     {
@@ -617,7 +676,7 @@ namespace
     }
     else
     {
-        throw std::invalid_argument("set-link <dev:idx> down|up|rate|loss|dup|jitter|mtu|clear");
+        throw std::invalid_argument("set-link <dev:idx> down|up|rate|loss|dup|jitter|mtu|ber|clear");
     }
     }
 
@@ -629,6 +688,7 @@ void RegisterTopoHardwareCommands(std::vector<TopoCmdEntry> &out)
     out.push_back(TopoCmdEntry{ "port-sched", &CmdPortSched });
     out.push_back(TopoCmdEntry{ "port-class", &CmdPortClass });
     out.push_back(TopoCmdEntry{ "queue-status", &CmdQueueStatus });
+    out.push_back(TopoCmdEntry{ "link-stats", &CmdLinkStats });
     out.push_back(TopoCmdEntry{ "set-port", &CmdSetPort });
     out.push_back(TopoCmdEntry{ "set-device", &CmdSetDevice });
     out.push_back(TopoCmdEntry{ "fault", &CmdFault });

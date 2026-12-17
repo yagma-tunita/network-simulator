@@ -478,6 +478,53 @@ static void TestFaultRepeat() {
   pa->SetPortDown(false);
 }
 
+static void TestLinkMetrics() {
+  Engine e;
+  Topology t;
+  t.AddEndDevice("A");
+  t.AddEndDevice("B");
+  t.AddPort("A", Mac("02:00:00:00:49:01"), Ipv4("10.49.0.1"), 24);
+  t.AddPort("B", Mac("02:00:00:00:49:02"), Ipv4("10.49.0.2"), 24);
+  t.Connect("A", 0, "B", 0, 0);
+  t.SetEngine(&e);
+  Port *pa = t.FindPort("A", 0);
+  EndDevice *a = dynamic_cast<EndDevice *>(t.FindDevice("A"));
+  CHECK(pa != nullptr && a != nullptr && pa->link != nullptr);
+  Link *l = pa->link;
+  Capture([&]() {
+    a->SendPing(Ipv4("10.49.0.2"));
+    e.RunUntil(e.Now() + Seconds(5));
+  });
+  CHECK(l->frames[0] >= 2);
+  CHECK(l->bytes[0] > 0);
+  CHECK(l->busyTicks[0] > 0);
+  CHECK(l->drops[0] == 0);
+  std::string out = Capture([&]() {
+    ExecuteCommand(t, Tokenize("link-stats"));
+  });
+  CHECK(out.find("util=") != std::string::npos);
+  CHECK(out.find("frames=") != std::string::npos);
+  std::string one = Capture([&]() {
+    ExecuteCommand(t, Tokenize("link-stats A:0"));
+  });
+  CHECK(one.find("link A <-> B") != std::string::npos);
+
+  pa->SetPortQueue(true, 0, 0, 0);
+  Capture([&]() {
+    for (int i = 0; i < 4; ++i)
+      a->SendUdp(Ipv4("10.49.0.2"), 5000, "x");
+    e.RunUntil(e.Now() + Seconds(5));
+  });
+  CHECK(pa->queue.list[0].served >= 4);
+  CHECK(pa->queue.list[0].maxDepth > 0);
+  std::string q = Capture([&]() {
+    ExecuteCommand(t, Tokenize("queue-status A:0"));
+  });
+  CHECK(q.find("avg-delay=") != std::string::npos);
+  CHECK(q.find("served=") != std::string::npos);
+  pa->SetPortQueue(false);
+}
+
 void RunHardwareTests()
 {
   TestStpBpdu();
@@ -491,5 +538,6 @@ void RunHardwareTests()
   TestSwitchFabric();
   TestFaultModel();
   TestFaultRepeat();
+  TestLinkMetrics();
   TestPortQueue();
 }

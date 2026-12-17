@@ -23,12 +23,18 @@ struct Link
     uint16_t ipIdCounter = 1;
     uint64_t rateBps = 10000000000ull;
     uint64_t busyUntil[2] = { 0, 0 };
+    uint64_t busyTicks[2] = { 0, 0 };
+    uint64_t frames[2] = { 0, 0 };
+    uint64_t bytes[2] = { 0, 0 };
+    uint64_t drops[2] = { 0, 0 };
+    double ber = 0.0;
     std::mt19937 rng{ 0x5eed1234u };
 
     void SetScheduler(Scheduler *s);
     void SetDelay(uint64_t d);
     void SetUp(bool up);
     bool IsUp() const { return enabled; }
+    void SetBer(double rate);
 
     void SetLoss(double pct);
     void SetDup(double pct);

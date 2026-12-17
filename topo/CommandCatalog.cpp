@@ -140,6 +140,7 @@ namespace
         { "port-sched", "port-sched <dev:idx> sp | wrr <w0> [w1 ...]" },
         { "port-class", "port-class <dev:idx> <dscp> <q> | pcp <pcp> <q> | clear" },
         { "queue-status", "queue-status <dev:idx>" },
+        { "link-stats", "link-stats [<dev:idx>]" },
         { "dns-server", "dns-server <device> on|off" },
         { "dns-ttl", "dns-ttl <device> <seconds>" },
         { "dns-negative-ttl", "dns-negative-ttl <device> <seconds>" },

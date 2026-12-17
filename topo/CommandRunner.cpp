@@ -142,6 +142,10 @@ namespace
                   << ",\"rx\":" << p->counters.rx << ",\"tx\":" << p->counters.tx
                   << ",\"drop\":" << p->counters.drop
                   << ",\"rate\":" << (p->link ? p->link->rateBps : 0)
+                  << ",\"linkBusyNs\":" << (p->link ? p->link->busyTicks[p->link->A == p ? 0 : 1] : 0)
+                  << ",\"linkFrames\":" << (p->link ? p->link->frames[p->link->A == p ? 0 : 1] : 0)
+                  << ",\"linkBytes\":" << (p->link ? p->link->bytes[p->link->A == p ? 0 : 1] : 0)
+                  << ",\"linkDrops\":" << (p->link ? p->link->drops[p->link->A == p ? 0 : 1] : 0)
                   << ",\"nicRate\":" << p->nicRateBps
                   << ",\"portDown\":" << (p->fault.down ? "true" : "false")
                   << ",\"deviceDown\":" << (p->fault.deviceDown ? "true" : "false")

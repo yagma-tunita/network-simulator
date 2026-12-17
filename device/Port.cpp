@@ -142,6 +142,7 @@ const char *DropReasonName(DropReason reason)
         case DropReason::Qos: return "qos";
         case DropReason::PortDown: return "port-down";
         case DropReason::DeviceDown: return "device-down";
+        case DropReason::Fcs: return "fcs";
         default: return "none";
     }
 }
@@ -608,6 +609,7 @@ void Port::DrainQueue()
         pq.bytes = pq.bytes >= bytes ? pq.bytes - bytes : 0;
         uint64_t delay = now >= item.enqueuedAt ? now - item.enqueuedAt : 0;
         pq.delaySum += delay;
+        ++pq.served;
         if(delay > pq.delayMax)
             pq.delayMax = delay;
         link->Transmit(this, item.frame);

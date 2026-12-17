@@ -3880,6 +3880,25 @@ Conventions:
 
 ---
 
+## Phase 239 — Link/port metrics: utilisation, per-queue served/avg delay (2026-12-17)
+
+- `Link` accumulates per direction `busyTicks` (serialisation time), `frames`,
+  `bytes` and `drops`; `Transmit` updates them per frame and counts the
+  link-down / loss / MTU / BER drop paths.
+- New command `link-stats [<dev:idx>]` prints, per link and direction,
+  `util=% frames= bytes= drops= busy=` (utilisation = busy time over elapsed
+  time, so a saturated link reads ~100 %).
+- `Port::PortQueue` gained a `served` counter; `queue-status` now ends each
+  queue line with `served=… avg-delay=…` (delaySum / served).
+- `state` JSON reports the four link counters per port (`linkBusyNs`,
+  `linkFrames`, `linkBytes`, `linkDrops`); golden state digests were recomputed
+  for that, and the seven queue `.want` snapshots were regenerated for the two
+  new fields — nothing else in them changed.
+- New unit test `TestLinkMetrics` (14 checks). Verified: 2113 unit checks,
+  227 Windows scenarios, golden state 4/4, golden trace 4/4.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

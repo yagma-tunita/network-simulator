@@ -110,6 +110,7 @@ enum class DropReason : uint8_t
     Qos,
     PortDown,
     DeviceDown,
+    Fcs,
     Count
 };
 
@@ -182,6 +183,7 @@ struct Port
         uint64_t maxDepth = 0;
         uint64_t maxBytes = 0;
         uint64_t delaySum = 0;
+        uint64_t served = 0;
         uint64_t delayMax = 0;
         std::mt19937 rng{ 0x51ed5eedu };
     };

@@ -1,6 +1,6 @@
 ping reply from 10.71.0.2 seq=1 time=2000000086
 queue A:0 enabled=on sched=sp nqueues=1
-  q0 capacity=100 capbytes=0 depth=7 max=7 bytes=308 maxbytes=308 ecn=0 ecn-threshold=0 mgmt=wred ecn-mode=threshold avg=52 redmin=0 redmax=0 redmaxp=0 red-drops=1 delay_sum=0 delay_max=0 drops=1
+  q0 capacity=100 capbytes=0 depth=7 max=7 bytes=308 maxbytes=308 ecn=0 ecn-threshold=0 mgmt=wred ecn-mode=threshold avg=52 redmin=0 redmax=0 redmaxp=0 red-drops=1 delay_sum=0 delay_max=0 served=0 avg-delay=0 drops=1
 udp from 10.71.0.1:40000 "a1" dscp=46
 udp from 10.71.0.1:40000 "a2" dscp=46
 udp from 10.71.0.1:40000 "a3" dscp=46
@@ -9,4 +9,4 @@ udp from 10.71.0.1:40000 "a6" dscp=46
 udp from 10.71.0.1:40000 "b1"
 udp from 10.71.0.1:40000 "b2"
 queue A:0 enabled=on sched=sp nqueues=1
-  q0 capacity=100 capbytes=0 depth=0 max=7 bytes=0 maxbytes=308 ecn=0 ecn-threshold=0 mgmt=wred ecn-mode=threshold avg=0 redmin=0 redmax=0 redmaxp=0 red-drops=1 delay_sum=924 delay_max=264 drops=1
+  q0 capacity=100 capbytes=0 depth=0 max=7 bytes=0 maxbytes=308 ecn=0 ecn-threshold=0 mgmt=wred ecn-mode=threshold avg=0 redmin=0 redmax=0 redmaxp=0 red-drops=1 delay_sum=924 delay_max=264 served=7 avg-delay=132 drops=1

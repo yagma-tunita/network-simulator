@@ -1,4 +1,5 @@
 #include "Link.hpp"
+#include <stdexcept>
 #include "../device/Port.hpp"
 #include "../device/Device.hpp"
 #include "../device/FrameDelivery.hpp"
@@ -53,6 +54,14 @@ void Link::ClearImpair()
     lossPct = 0.0;
     dupPct = 0.0;
     jitter = 0;
+    ber = 0.0;
+}
+
+void Link::SetBer(double rate)
+{
+    if(rate < 0.0 || rate > 1e-2)
+        throw std::invalid_argument("ber must be 0..1e-2");
+    ber = rate;
 }
 
 void Link::SetUp(bool up)
@@ -73,6 +82,7 @@ void Link::Transmit(Port *from, const FramePtr &frame)
 {
     if(!enabled)
     {
+        ++drops[from == A ? 0 : 1];
         from->CountDrop(DropReason::LinkDown);
         return;
     }
@@ -82,11 +92,28 @@ void Link::Transmit(Port *from, const FramePtr &frame)
 
     ++from->counters.tx;
 
+    int dir = (from == A) ? 0 : 1;
+
+    if(ber > 0.0)
+    {
+        uint64_t frameBits = (uint64_t(8) + 14 + frame->payload.size() +
+                              (frame->hasVlanTag ? 4 : 0) + 4) * 8;
+        double perr = 1.0 - std::pow(1.0 - ber, double(frameBits));
+        std::uniform_real_distribution<double> dist(0.0, 1.0);
+        if(dist(rng) < perr)
+        {
+            ++drops[dir];
+            from->CountDrop(DropReason::Fcs);
+            return;
+        }
+    }
+
     if(lossPct > 0.0)
     {
         std::uniform_real_distribution<double> dist(0.0, 100.0);
         if(dist(rng) < lossPct)
         {
+            ++drops[dir];
             from->CountDrop(DropReason::Loss);
             return;
         }
@@ -98,8 +125,6 @@ void Link::Transmit(Port *from, const FramePtr &frame)
         std::uniform_int_distribution<uint64_t> dist(0, jitter);
         extra = dist(rng);
     }
-
-    int dir = (from == A) ? 0 : 1;
 
     auto scheduleDelivery = [&](const FramePtr &f, uint64_t due)
     {
@@ -124,6 +149,11 @@ void Link::Transmit(Port *from, const FramePtr &frame)
             if(nicSer > serialization)
                 serialization = nicSer;
         }
+        uint64_t frameLen = uint64_t(8) + 14 + f->payload.size() +
+                            (f->hasVlanTag ? 4 : 0) + 4;
+        busyTicks[dir] += serialization;
+        ++frames[dir];
+        bytes[dir] += frameLen;
         busyUntil[dir] = start + serialization;
         uint64_t due = start + serialization + delay + extra - now;
         if(scheduler != nullptr)
@@ -144,6 +174,7 @@ void Link::Transmit(Port *from, const FramePtr &frame)
            pkt.dontFragment &&
            frame->payload.size() > mtu)
         {
+            ++drops[dir];
             from->CountDrop(DropReason::Mtu);
             return;
         }
