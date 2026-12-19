@@ -1335,6 +1335,19 @@ serialization is the larger of the link and NIC serialization.
   takes the whole device down (`device-down`).
   `fault-stats <device>` reports injected, random and recovered counters.
 
+### Priority flow control (802.1Qbb PFC)
+
+`pfc <dev:idx> on|off` enables PFC on a port; `pfc <dev:idx> xoff <bytes>` and
+`pfc <dev:idx> xon <bytes>` set the queue thresholds and
+`pfc <dev:idx> pause <duration>` the advertised pause time (default 1 ms).
+When a queue crosses `xoff`, the port sends a MAC-control Pause frame
+(EtherType `0x8808`, opcode `0x0101`, priority-enable vector plus eight 16-bit
+quanta) to its peer and sets XON (quanta 0) once the queue falls back to
+`xon`. A port that receives a pause for priority *i* stops dequeuing queue *i*
+until the pause expires (`quanta * 512` bit times at the link rate) and then
+resumes by itself; the frames stay queued, they are not dropped.
+`pfc <dev:idx> status` prints `enabled/xoff/xon/pause/sent/received`.
+
 All of the above round-trips through `.yn` scenes (`switchHw`, `nicRates`,
 `queueSched`, `queueClasses`, `faults`, `portQueues` with per-queue settings),
 the typed experiment spec and the `state` JSON snapshot.

@@ -3983,6 +3983,32 @@ Conventions:
 
 ---
 
+## Phase 245 — IEEE 802.1Qbb priority flow control (PFC) (2026-12-17)
+
+- New codec `core/PfcFrame.{hpp,cpp}`: payload is 2-byte opcode `0x0101`,
+  2-byte priority-enable vector and 8 x 16-bit quanta (20 bytes), encoded with
+  the existing `ByteIO` helpers; `TryFromBytes` rejects short payloads and a
+  wrong opcode.
+- `Port` gained `PfcState pfc` (`enabled`, `prioMask`, `xoffBytes`, `xonBytes`,
+  `pauseTicks`, `pausedUntil[8]`, `xoffActive[8]`, `sent`, `received`) plus
+  `IsPaused()` and `SendPfcPause()`. `Send` emits XOFF once a queue's bytes
+  reach `xoff` and XON when it falls back to `xon`; the Pause frame is an
+  ordinary link frame (EtherType `0x8808`) so it is serialized, delayed and can
+  be lost like any other frame.
+- `Receive` handles MAC-control frames first: each enabled priority either
+  clears its pause (quanta 0) or pauses for `quanta * 512` bit times at the
+  link rate. `PickQueue` skips paused queues and `DrainQueue` re-arms itself at
+  the earliest pause expiry, so paused frames stay queued instead of dropping.
+- New command `pfc <dev:idx> on|off | xoff <bytes> | xon <bytes> |
+  pause <duration> | status`, registered in the hardware module and the
+  command catalog.
+- Tests: `TestPfcFrame` (unit_core, 9 checks) and `TestPfcFlow` (unit_hardware,
+  14 checks: thresholds, XOFF/XON emission counters, pause applied on the peer,
+  status line, no drops while paused). Verified: 2155 unit checks, 227 Windows
+  scenarios, golden state 4/4, golden trace 4/4, `-Wall -Wextra` clean.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

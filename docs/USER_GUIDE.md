@@ -649,6 +649,10 @@ Reference of the new commands:
 | `fault every <period> <dev:idx\|device> down\|up [<count>]` | repeating fault (count omitted = until `fault clear`) |
 | `fault flap <dev:idx> <down> <up>` | port bounces up/down for ever (cancelled by `fault clear`) |
 | `fault-stats <device>` | injected / random / recovered counters |
+| `pfc <dev:idx> on\|off` | enable 802.1Qbb priority flow control on the port |
+| `pfc <dev:idx> xoff <bytes>` / `xon <bytes>` | queue thresholds that send XOFF / XON |
+| `pfc <dev:idx> pause <duration>` | advertised pause time (quanta = duration x rate / 512) |
+| `pfc <dev:idx> status` | `enabled/xoff/xon/pause/sent/received` |
 
 RED/WRED draws use a per-queue seed derived from the port MAC and queue index,
 so identical scenes always produce identical drops. `queue-status` reports

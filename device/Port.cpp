@@ -1,4 +1,5 @@
 #include "Port.hpp"
+#include "../core/PfcFrame.hpp"
 #include "../link/Link.hpp"
 #include "Device.hpp"
 #include "../core/IpPacket.hpp"
@@ -237,6 +238,16 @@ void Port::Send(const FramePtr &frame)
         uint64_t enqueuedAt = owner && owner->clock ? owner->clock->Now() : 0;
         q.frames.push_back(QueuedFrame{stored, enqueuedAt});
         q.bytes += bytes;
+        if(pfc.enabled && link)
+        {
+            const std::size_t pp = std::size_t(qi) < 8 ? std::size_t(qi) : 0;
+            const bool wantXoff = pfc.xoffBytes > 0 && q.bytes >= pfc.xoffBytes;
+            const bool wantXon = q.bytes <= pfc.xonBytes;
+            if(wantXoff && !pfc.xoffActive[pp])
+                SendPfcPause(pp, true);
+            else if(wantXon && pfc.xoffActive[pp])
+                SendPfcPause(pp, false);
+        }
         if(q.frames.size() > q.maxDepth)
             q.maxDepth = q.frames.size();
         if(q.bytes > q.maxBytes)
@@ -282,6 +293,28 @@ void Port::Send(const FramePtr &frame)
 
 void Port::Receive(FramePtr frame)
 {
+    if(frame && frame->type == Pfc::kEtherType)
+    {
+        Pfc::PfcFrame pf;
+        if(Pfc::PfcFrame::TryFromBytes(frame->payload, pf))
+        {
+            ++pfc.received;
+            const uint64_t rnow = owner && owner->clock ? owner->clock->Now() : 0;
+            const uint64_t rate = link && link->rateBps ? link->rateBps : 10000000000ull;
+            for(std::size_t i = 0; i < 8; ++i)
+            {
+                if(!(pf.enableVector & (1u << i)))
+                    continue;
+                if(pf.quanta[i] == 0)
+                    pfc.pausedUntil[i] = 0;
+                else
+                    pfc.pausedUntil[i] =
+                        rnow + uint64_t(pf.quanta[i]) * 512ull * kSecond / rate;
+            }
+            ScheduleQueueDrain();
+        }
+        return;
+    }
     ++counters.rx;
     if(fault.down)
     {
@@ -526,14 +559,47 @@ std::size_t Port::QueueClassIndex(const FramePtr &frame, uint8_t &dscp) const
     return 0;
 }
 
+bool Port::IsPaused(std::size_t prio, uint64_t now) const
+{
+    return prio < 8 && pfc.pausedUntil[prio] > now;
+}
+
+void Port::SendPfcPause(std::size_t prio, bool xoff)
+{
+    if(prio >= 8 || !link || !link->IsConnected())
+        return;
+    Pfc::PfcFrame pf;
+    pf.enableVector = uint8_t(1u << prio);
+    uint64_t quanta = 0;
+    if(xoff)
+    {
+        const uint64_t rate = link->rateBps ? link->rateBps : 10000000000ull;
+        quanta = pfc.pauseTicks * rate / (512ull * kSecond);
+        if(quanta == 0)
+            quanta = 1;
+        if(quanta > 0xFFFF)
+            quanta = 0xFFFF;
+    }
+    pf.quanta[prio] = uint16_t(quanta);
+    EthernetFrame f;
+    f.dst = Mac(0x01, 0x80, 0xC2, 0x00, 0x00, 0x01);
+    f.src = mac;
+    f.type = Pfc::kEtherType;
+    f.payload = pf.ToBytes();
+    pfc.xoffActive[prio] = xoff;
+    ++pfc.sent;
+    link->Transmit(this, std::make_shared<const EthernetFrame>(f));
+}
+
 int Port::PickQueue()
 {
     if(queue.list.empty())
         return -1;
+    const uint64_t pqNow = owner && owner->clock ? owner->clock->Now() : 0;
     if(queue.sched == 0)
     {
         for(std::size_t i = queue.list.size(); i > 0; --i)
-            if(!queue.list[i - 1].frames.empty())
+            if(!queue.list[i - 1].frames.empty() && !IsPaused(i - 1, pqNow))
                 return int(i - 1);
         return -1;
     }
@@ -541,7 +607,7 @@ int Port::PickQueue()
     for(std::size_t tries = 0; tries <= n * 2; ++tries)
     {
         std::size_t q = std::size_t(queue.wrrCursor) % n;
-        if(!queue.list[q].frames.empty())
+        if(!queue.list[q].frames.empty() && !IsPaused(q, pqNow))
         {
             if(queue.wrrCredit <= 0)
             {
@@ -606,7 +672,21 @@ void Port::DrainQueue()
     {
         int picked = PickQueue();
         if(picked < 0)
+        {
+            const uint64_t dnow = owner && owner->clock ? owner->clock->Now() : 0;
+            uint64_t next = 0;
+            for(std::size_t i = 0; i < queue.list.size() && i < 8; ++i)
+                if(!queue.list[i].frames.empty() && pfc.pausedUntil[i] > dnow &&
+                   (next == 0 || pfc.pausedUntil[i] < next))
+                    next = pfc.pausedUntil[i];
+            if(next > dnow && owner && owner->scheduler && !queue.drainPending)
+            {
+                queue.drainPending = true;
+                owner->scheduler->ScheduleAfter(next - dnow,
+                    std::make_unique<PortQueueEvent>(this));
+            }
             break;
+        }
         uint64_t now = owner && owner->clock ? owner->clock->Now() : 0;
         uint64_t freeAt = link->FreeAt(this);
         if(freeAt > now)

@@ -142,6 +142,7 @@ namespace
         { "queue-status", "queue-status <dev:idx>" },
         { "link-stats", "link-stats [<dev:idx>]" },
         { "switch-buffer", "switch-buffer <switch> <bytes>" },
+        { "pfc", "pfc <dev:idx> on|off | xoff <bytes> | xon <bytes> | pause <duration> | status" },
         { "dns-server", "dns-server <device> on|off" },
         { "dns-ttl", "dns-ttl <device> <seconds>" },
         { "dns-negative-ttl", "dns-negative-ttl <device> <seconds>" },

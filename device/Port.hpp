@@ -128,6 +128,21 @@ struct Port
         uint64_t drops = 0;
     };
 
+    struct PfcState
+    {
+        bool enabled = false;
+        uint8_t prioMask = 0;
+        uint32_t xoffBytes = 0;
+        uint32_t xonBytes = 0;
+        uint64_t pauseTicks = 1000000;
+        uint64_t pausedUntil[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+        bool xoffActive[8] = { false, false, false, false, false, false, false, false };
+        uint64_t sent = 0;
+        uint64_t received = 0;
+    };
+    PfcState pfc;
+    bool IsPaused(std::size_t prio, uint64_t now) const;
+    void SendPfcPause(std::size_t prio, bool xoff);
     struct Counters
     {
         uint64_t rx = 0;

@@ -2,6 +2,18 @@
 
 All notable changes to yanas net are recorded here.
 
+## 0.2.1 — development
+
+- Priority flow control (IEEE 802.1Qbb): `pfc <dev:idx> on|off`,
+  `xoff <bytes>`, `xon <bytes>`, `pause <duration>`, `status`. A queue that
+  crosses `xoff` sends a MAC-control Pause frame (EtherType `0x8808`,
+  opcode `0x0101`, priority-enable vector, 8 x 16-bit quanta) to the peer and
+  sends XON (quanta 0) once it falls back to `xon`; a paused port stops
+  dequeuing that priority until the pause expires and keeps the frames queued
+  (no drops). Pause frames are ordinary link traffic, so they are serialized,
+  delayed and can be lost like any other frame. New codec
+  `core/PfcFrame.{hpp,cpp}`, `Port::PfcState` state and `Port::SendPfcPause`.
+
 ## 0.2.0 — development
 
 Simulator-foundation release. Work is tracked on branch `0.2.0`; the stable

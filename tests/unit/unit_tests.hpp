@@ -13,6 +13,8 @@
 #include "core/DhcpMessage.hpp"
 #include "core/DnsMessage.hpp"
 #include "core/EthernetFrame.hpp"
+#include "core/PfcFrame.hpp"
+#include "core/ByteIO.hpp"
 #include "core/Hmac.hpp"
 #include "core/IcmpMessage.hpp"
 #include "core/Icmpv6Message.hpp"

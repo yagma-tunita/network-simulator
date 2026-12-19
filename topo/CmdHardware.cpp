@@ -600,6 +600,63 @@ namespace
         sw->bufferUsed = 0;
     }
 
+    void CmdPfc([[maybe_unused]] Topology &topo, [[maybe_unused]] const std::vector<std::string> &t)
+    {
+        if (t.size() < 3)
+            throw std::invalid_argument(
+                "pfc <dev:idx> on|off | xoff <bytes> | xon <bytes> | pause <duration> | status");
+        auto ref = ParsePortRef(t[1]);
+        Port *p = topo.FindPort(ref.first, ref.second);
+        if (!p)
+            throw std::invalid_argument("unknown port");
+        if (t[2] == "on")
+        {
+            p->pfc.enabled = true;
+            return;
+        }
+        if (t[2] == "off")
+        {
+            p->pfc.enabled = false;
+            return;
+        }
+        if (t[2] == "xoff" || t[2] == "xon")
+        {
+            if (t.size() != 4)
+                throw std::invalid_argument("pfc <dev:idx> xoff|xon <bytes>");
+            uint64_t v = std::stoull(t[3]);
+            if (v > 0xFFFFFFFFull)
+                throw std::invalid_argument("pfc threshold too large");
+            if (t[2] == "xoff")
+                p->pfc.xoffBytes = uint32_t(v);
+            else
+                p->pfc.xonBytes = uint32_t(v);
+            return;
+        }
+        if (t[2] == "pause")
+        {
+            if (t.size() != 4)
+                throw std::invalid_argument("pfc <dev:idx> pause <duration>");
+            uint64_t ticks = 0;
+            if (!ParseSecondsOrSuffixed(t[3], ticks) || ticks == 0)
+                throw std::invalid_argument("pfc <dev:idx> pause <duration>");
+            p->pfc.pauseTicks = ticks;
+            return;
+        }
+        if (t[2] == "status")
+        {
+            std::cout << "pfc " << t[1]
+                      << " enabled=" << (p->pfc.enabled ? "on" : "off")
+                      << " xoff=" << p->pfc.xoffBytes
+                      << " xon=" << p->pfc.xonBytes
+                      << " pause=" << FormatDuration(p->pfc.pauseTicks)
+                      << " sent=" << p->pfc.sent
+                      << " received=" << p->pfc.received << "\n";
+            return;
+        }
+        throw std::invalid_argument(
+            "pfc <dev:idx> on|off | xoff <bytes> | xon <bytes> | pause <duration> | status");
+    }
+
     void CmdSwitchDelay([[maybe_unused]] Topology &topo, [[maybe_unused]] const std::vector<std::string> &t)
     {
     if (t.size() != 3)
@@ -720,6 +777,7 @@ void RegisterTopoHardwareCommands(std::vector<TopoCmdEntry> &out)
     out.push_back(TopoCmdEntry{ "fault-stats", &CmdFaultStats });
     out.push_back(TopoCmdEntry{ "switch-delay", &CmdSwitchDelay });
     out.push_back(TopoCmdEntry{ "switch-buffer", &CmdSwitchBuffer });
+    out.push_back(TopoCmdEntry{ "pfc", &CmdPfc });
     out.push_back(TopoCmdEntry{ "switch-speedup", &CmdSwitchSpeedup });
     out.push_back(TopoCmdEntry{ "set-nic", &CmdSetNic });
     out.push_back(TopoCmdEntry{ "set-link", &CmdSetLink });

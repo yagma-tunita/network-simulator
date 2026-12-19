@@ -639,6 +639,49 @@ static void TestLinkBer() {
   CHECK(bad.find("ber") != std::string::npos);
 }
 
+static void TestPfcFlow() {
+  Engine e;
+  Topology t;
+  t.AddEndDevice("A");
+  t.AddEndDevice("B");
+  t.AddPort("A", Mac("02:00:00:00:4c:01"), Ipv4("10.53.0.1"), 24);
+  t.AddPort("B", Mac("02:00:00:00:4c:02"), Ipv4("10.53.0.2"), 24);
+  t.Connect("A", 0, "B", 0, 0);
+  t.SetEngine(&e);
+  Port *pa = t.FindPort("A", 0);
+  Port *pb = t.FindPort("B", 0);
+  EndDevice *a = dynamic_cast<EndDevice *>(t.FindDevice("A"));
+  CHECK(pa != nullptr && pb != nullptr && a != nullptr);
+  Capture([&]() {
+    a->SendPing(Ipv4("10.53.0.2"));
+    e.RunUntil(e.Now() + Seconds(5));
+  });
+  ExecuteCommand(t, Tokenize("set-link A:0 rate 100000"));
+  ExecuteCommand(t, Tokenize("port-queue A:0 on 0 100"));
+  ExecuteCommand(t, Tokenize("pfc A:0 on"));
+  ExecuteCommand(t, Tokenize("pfc A:0 xoff 200"));
+  ExecuteCommand(t, Tokenize("pfc A:0 xon 0"));
+  ExecuteCommand(t, Tokenize("pfc A:0 pause 1ms"));
+  CHECK(pa->pfc.enabled);
+  CHECK(pa->pfc.xoffBytes == 200);
+  CHECK(pa->pfc.pauseTicks == kMilli);
+  Capture([&]() {
+    for (int i = 0; i < 10; ++i)
+      a->SendUdp(Ipv4("10.53.0.2"), 5000, "pfc");
+    e.RunUntil(e.Now() + 6 * kMilli);
+  });
+  CHECK(pa->pfc.sent > 0);
+  CHECK(pb->pfc.received > 0);
+  CHECK(pb->pfc.pausedUntil[0] > e.Now());
+  std::string st = Capture([&]() { ExecuteCommand(t, Tokenize("pfc A:0 status")); });
+  CHECK(st.find("pfc A:0 enabled=on") != std::string::npos);
+  CHECK(st.find("xoff=200") != std::string::npos);
+  e.RunUntil(e.Now() + Seconds(5));
+  CHECK(pa->queue.list[0].drops == 0);
+  CHECK(pa->queue.list[0].served >= 10);
+  CHECK(pb->pfc.pausedUntil[0] <= e.Now());
+}
+
 void RunHardwareTests()
 {
   TestStpBpdu();
@@ -655,5 +698,6 @@ void RunHardwareTests()
   TestLinkMetrics();
   TestGentleRedAndSharedBuffer();
   TestLinkBer();
+  TestPfcFlow();
   TestPortQueue();
 }

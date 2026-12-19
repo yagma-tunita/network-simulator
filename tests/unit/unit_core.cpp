@@ -1082,6 +1082,26 @@ static void TestTimeUnits() {
   CHECK(FormatDuration(1500000000ull) == "1.5s");
 }
 
+static void TestPfcFrame() {
+  Pfc::PfcFrame f;
+  f.enableVector = 0x05;
+  f.quanta[0] = 0xFFFF;
+  f.quanta[2] = 1234;
+  std::vector<uint8_t> bytes = f.ToBytes();
+  CHECK(bytes.size() == 20);
+  CHECK(ByteIO::ReadU16(bytes, 0) == 0x0101);
+  CHECK(ByteIO::ReadU16(bytes, 2) == 0x0005);
+  Pfc::PfcFrame out;
+  CHECK(Pfc::PfcFrame::TryFromBytes(bytes, out));
+  CHECK(out.enableVector == 0x05);
+  CHECK(out.quanta[0] == 0xFFFF);
+  CHECK(out.quanta[2] == 1234);
+  CHECK(out.quanta[1] == 0);
+  std::vector<uint8_t> shortBytes(bytes.begin(), bytes.begin() + 8);
+  Pfc::PfcFrame bad;
+  CHECK(!Pfc::PfcFrame::TryFromBytes(shortBytes, bad));
+}
+
 void RunCoreTests()
 {
   TestIpv4();
@@ -1122,4 +1142,5 @@ void RunCoreTests()
   TestSha();
   TestAcl();
   TestTimeUnits();
+  TestPfcFrame();
 }
