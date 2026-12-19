@@ -52,6 +52,7 @@ void Topology::Clear()
     links.clear();
     ports.clear();
     devices.clear();
+    deviceIndex.clear();
     faults.clear();
 }
 
@@ -117,6 +118,7 @@ void Topology::RemoveDevice(const std::string &name)
     }
     d->portList.clear();
     devices.erase(name);
+    deviceIndex.erase(name);
 }
 
 void Topology::Disconnect(const std::string &device, std::size_t idx)
@@ -138,6 +140,8 @@ void Topology::RenameDevice(const std::string &oldName, const std::string &newNa
 
     devices[newName] = std::move(it->second);
     devices.erase(it);
+    deviceIndex.erase(oldName);
+    deviceIndex.erase(newName);
 }
 
 void Topology::SetPortIp(const std::string &device, std::size_t idx,
@@ -229,9 +233,13 @@ void Topology::AddRoute(const std::string &router, const Ipv4Subnet &dst, const 
 
 Device *Topology::FindDevice(const std::string &name)
 {
+    auto hit = deviceIndex.find(name);
+    if(hit != deviceIndex.end())
+        return hit->second;
     auto it = devices.find(name);
     if (it == devices.end())
         throw std::invalid_argument("Topology: unknown device '" + name + "'");
+    deviceIndex.emplace(name, it->second.get());
     return it->second.get();
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <unordered_map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -47,6 +48,7 @@ struct Topology
 
     Engine *engine = nullptr;
     std::map<std::string, std::unique_ptr<Device>> devices;
+    std::unordered_map<std::string, Device *> deviceIndex;
     std::vector<std::unique_ptr<Port>> ports;
     std::vector<std::unique_ptr<Link>> links;
     std::vector<FaultSpec> faults;
