@@ -72,3 +72,4 @@ Testing/
 .cache/
 *.pcap
 tests/netsim_hw_saved.yn
+tests/netsim_pfc_saved.yn

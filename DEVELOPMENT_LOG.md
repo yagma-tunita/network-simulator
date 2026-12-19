@@ -4009,6 +4009,28 @@ Conventions:
 
 ---
 
+## Phase 246 — PFC and switch buffer persistence, queue metrics in state (2026-12-17)
+
+- `.yn` scenes now round-trip the shared switch buffer: the `switchHw` entry
+  gains `"buffer"` when a pool is configured and the reader replays
+  `switch-buffer <dev> <bytes>`; without a pool the entry is byte-identical to
+  before.
+- New `.yn` section `"pfc"` (`port`, `xoff`, `xon`, `pause`) is written for
+  every port with PFC enabled and replayed as `pfc <port> on|xoff|xon|pause`.
+- `state` JSON: `queueStats` (depth, bytes, drops, redDrops, ecnMarks, served,
+  delaySum, delayMax) is emitted per queue when a port has queues enabled, and
+  `pfcEnabled`/`pfcSent`/`pfcReceived` are emitted for ports that have PFC
+  enabled or have sent/received pause frames — so scenes without queues or PFC
+  keep their previous state bytes and the golden digests stay untouched.
+- New scenario `tests/pfc_pause.txt` + `.want`: switch buffer, PFC thresholds,
+  `pfc … status`, `save`/`new`/`load` round-trip, `queue-status` showing
+  `pool=0/4000` after the reload, `link-stats`. `tests/netsim_pfc_saved.yn` is
+  gitignored like the other scene artifacts.
+- Verified: 2155 unit checks, 228 Windows scenarios (was 227), golden state
+  4/4, golden trace 4/4, `-Wall -Wextra` clean.
+
+---
+
 ## Deferred work — terminal UX and Lua (2026-11-29)
 
 - The current terminal interaction is not considered user-friendly enough.

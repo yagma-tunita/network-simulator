@@ -1,0 +1,5 @@
+pfc B:0 enabled=off xoff=0 xon=0 pause=1ms sent=0 received=0
+saved to tests\netsim_pfc_saved.yn
+loaded 15 commands from tests\netsim_pfc_saved.yn
+pfc A:0 enabled=on xoff=200 xon=0 pause=1ms sent=0 received=0
+queue SW:1 enabled=off sched=sp nqueues=1 pool=0/4000

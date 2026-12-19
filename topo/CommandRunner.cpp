@@ -117,6 +117,33 @@ namespace
                         ? (",\"bufferUsed\":" + std::to_string(poolSw->bufferUsed) +
                            ",\"bufferBytes\":" + std::to_string(poolSw->bufferBytes))
                         : std::string();
+                std::string queueStatsFields;
+                if(p->queue.enabled && !p->queue.list.empty())
+                {
+                    queueStatsFields = ",\"queueStats\":[";
+                    for(std::size_t qi = 0; qi < p->queue.list.size(); ++qi)
+                    {
+                        const Port::PortQueue &q = p->queue.list[qi];
+                        if(qi)
+                            queueStatsFields += ",";
+                        queueStatsFields +=
+                            std::string("{\"depth\":") + std::to_string(q.frames.size()) +
+                            ",\"bytes\":" + std::to_string(q.bytes) +
+                            ",\"drops\":" + std::to_string(q.drops) +
+                            ",\"redDrops\":" + std::to_string(q.redDrops) +
+                            ",\"ecnMarks\":" + std::to_string(q.ecnMarks) +
+                            ",\"served\":" + std::to_string(q.served) +
+                            ",\"delaySum\":" + std::to_string(q.delaySum) +
+                            ",\"delayMax\":" + std::to_string(q.delayMax) + "}";
+                    }
+                    queueStatsFields += "]";
+                }
+                std::string pfcFields;
+                if(p->pfc.enabled || p->pfc.sent != 0 || p->pfc.received != 0)
+                    pfcFields = std::string(",\"pfcEnabled\":") +
+                                (p->pfc.enabled ? "true" : "false") +
+                                ",\"pfcSent\":" + std::to_string(p->pfc.sent) +
+                                ",\"pfcReceived\":" + std::to_string(p->pfc.received);
                 o << "{\"index\":" << i
                   << ",\"mac\":" << JsonQuote(p->mac.ToString())
                   << ",\"ip\":" << (p->hasIp
@@ -158,6 +185,8 @@ namespace
                   << ",\"queues\":" << p->queue.list.size()
                   << ",\"queueEnabled\":" << (p->queue.enabled ? "true" : "false")
                   << ",\"queueDrops\":" << [&]() { uint64_t d = 0; for(const Port::PortQueue &q : p->queue.list) d += q.drops; return d; }()
+                  << queueStatsFields
+                  << pfcFields
                   << bufferFields
                   << "}";
             }

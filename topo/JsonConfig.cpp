@@ -1634,11 +1634,36 @@ bool SaveTopologyJson(const Topology &topo, const std::string &path,
         for(const auto &kv : topo.devices)
         {
             const Switch *sw = dynamic_cast<const Switch *>(kv.second.get());
-            if(!sw || (sw->fabricDelay == 0 && sw->fabricSpeedup == 0.0))
+            if(!sw || (sw->fabricDelay == 0 && sw->fabricSpeedup == 0.0 &&
+                       sw->bufferBytes == 0))
                 continue;
-            arr.Item() << "{\"device\":" << Quote(kv.first)
-                       << ",\"delay\":" << sw->fabricDelay
-                       << ",\"speedup\":" << sw->fabricSpeedup << "}";
+            std::ostream &o = arr.Item();
+            o << "{\"device\":" << Quote(kv.first)
+              << ",\"delay\":" << sw->fabricDelay
+              << ",\"speedup\":" << sw->fabricSpeedup;
+            if(sw->bufferBytes != 0)
+                o << ",\"buffer\":" << sw->bufferBytes;
+            o << "}";
+        }
+    }
+    out << "],\n";
+
+    out << "  \"pfc\": [";
+    {
+        JsonArray arr(out);
+        for(const auto &kv : topo.devices)
+        {
+            const Device *d = kv.second.get();
+            for(std::size_t i = 0; i < d->portList.size(); ++i)
+            {
+                const Port *p = d->portList[i];
+                if(!p->pfc.enabled)
+                    continue;
+                arr.Item() << "{\"port\":" << Quote(kv.first + ":" + std::to_string(i))
+                           << ",\"xoff\":" << p->pfc.xoffBytes
+                           << ",\"xon\":" << p->pfc.xonBytes
+                           << ",\"pause\":" << p->pfc.pauseTicks << "}";
+            }
         }
     }
     out << "],\n";
@@ -1861,6 +1886,23 @@ bool ParseConfigJson(const std::string &path, std::vector<std::string> &cmds,
             ss << speedup;
             cmds.push_back("switch-speedup " + dev + " " + ss.str());
         }
+        uint64_t buffer = uint64_t(s.N("buffer", 0));
+        if(buffer != 0)
+            cmds.push_back("switch-buffer " + dev + " " + std::to_string(buffer));
+    });
+
+    ForEachJsonEntry(root, "pfc", [&](const JVal &p) {
+        const std::string ref = p.S("port");
+        cmds.push_back("pfc " + ref + " on");
+        uint64_t xoff = uint64_t(p.N("xoff", 0));
+        uint64_t xon = uint64_t(p.N("xon", 0));
+        uint64_t pause = uint64_t(p.N("pause", 0));
+        if(xoff != 0)
+            cmds.push_back("pfc " + ref + " xoff " + std::to_string(xoff));
+        if(xon != 0)
+            cmds.push_back("pfc " + ref + " xon " + std::to_string(xon));
+        if(pause != 0)
+            cmds.push_back("pfc " + ref + " pause " + std::to_string(pause) + "ns");
     });
 
     ForEachJsonEntry(root, "nicRates", [&](const JVal &n) {
