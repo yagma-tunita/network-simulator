@@ -20,10 +20,11 @@ void Engine::Run()
 {
     stopped = false;
     halted = false;
+    const bool hasStop = bool(shouldStop);
     while(true)
     {
         if(halted) break;
-        if(shouldStop && shouldStop()) { stopped = true; break; }
+        if(hasStop && shouldStop()) { stopped = true; break; }
         if(!Step()) break;
     }
 }
@@ -32,10 +33,11 @@ void Engine::RunUntil(uint64_t time)
 {
     stopped = false;
     halted = false;
+    const bool hasStop = bool(shouldStop);
     while(!queue.Empty() && (queue.Top()->time <= time))
     {
         if(halted) break;
-        if(shouldStop && shouldStop()) { stopped = true; break; }
+        if(hasStop && shouldStop()) { stopped = true; break; }
         Step();
     }
 }
