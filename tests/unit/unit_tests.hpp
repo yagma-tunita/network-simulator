@@ -53,6 +53,7 @@
 #include "device/router/PimRpUtil.hpp"
 #include "engine/Engine.hpp"
 #include "engine/Event.hpp"
+#include "engine/EventPool.hpp"
 #include "engine/Pcap.hpp"
 #include "link/Link.hpp"
 #include "netstack/TcpConnection.hpp"

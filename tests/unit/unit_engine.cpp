@@ -746,10 +746,42 @@ static void TestLint() {
   CHECK(LintTopology(clean, true, out) == 0);
 }
 
+static void TestEventPool() {
+  EventPool pool(128, 4);
+  CHECK(pool.SlotBytes() == 128);
+  std::vector<void *> got;
+  for (int i = 0; i < 10; ++i) {
+    void *p = pool.Allocate(64);
+    CHECK(p != nullptr);
+    got.push_back(p);
+  }
+  CHECK(pool.Live() == 10);
+  CHECK(pool.SlabCount() == 3);
+  CHECK(pool.Allocate(256) == nullptr);
+  pool.Release(got[0]);
+  pool.Release(got[1]);
+  CHECK(pool.Live() == 8);
+  void *a = pool.Allocate(32);
+  void *b = pool.Allocate(32);
+  CHECK(a == got[1]);
+  CHECK(b == got[0]);
+  CHECK(pool.Live() == 10);
+  CHECK(pool.FreeCount() == 0);
+  for (void *p : got)
+    pool.Release(p);
+  pool.Release(a);
+  pool.Release(b);
+  CHECK(pool.Live() == 0);
+  CHECK(pool.FreeCount() == 12);
+  pool.Reset();
+  CHECK(pool.Live() == 0 && pool.SlabCount() == 0 && pool.FreeCount() == 0);
+}
+
 void RunEngineTests()
 {
   TestTopologyCaps();
   TestEngineEventCap();
+  TestEventPool();
   TestEngineBasics();
   TestTopologyBuilder();
   TestPcapCaps();
